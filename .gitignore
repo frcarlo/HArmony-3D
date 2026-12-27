@@ -15,3 +15,8 @@
 !/custom_components/harmony_3d/__init__.py
 !/custom_components/harmony_3d/frontend/panel.js
 !/custom_components/harmony_3d/example.json
+!/custom_components/harmony_3d/model_import.py
+!/harmony.svg
+!/custom_components/harmony_3d/brand/
+!/custom_components/harmony_3d/brand/icon.png
+!/custom_components/harmony_3d/brand/icon@2x.png

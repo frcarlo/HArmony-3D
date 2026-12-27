@@ -1,1 +1,27 @@
-{"config":{"step":{"user":{"title":"HArmony 3D","description":"Show the house model in the sidebar for signed-in users?"}},"abort":{"single_instance_allowed":"Already configured."}}}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HArmony 3D",
+        "description": "Show the house model in the sidebar for signed-in users?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Import house model",
+        "description": "Replaces the current model for all signed-in users. Refresh the panel afterwards.",
+        "data": {
+          "model": "Model (.json)"
+        }
+      }
+    },
+    "error": {
+      "invalid_model": "Invalid or unapproved model file (max. 1 MB)."
+    }
+  }
+}

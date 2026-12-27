@@ -1,0 +1,52 @@
+"""Validate imported models before persistence and again when loading."""
+import hashlib
+import json
+import math
+
+MAX_BYTES = 1_000_000
+MODULES = ("garden.js", "site.js", "living.js", "upper.js", "cellar.js", "interior.js")
+APPROVED = {"9ad9ae512c5da47c65acee9a11a2c6d7c031cb9370bec1c096f77915c8535316"}
+
+
+def validate(data):
+    if isinstance(data, list):
+        data = {"floors": data}
+    if not isinstance(data, dict) or set(data) - {"floors", "modules"}:
+        raise ValueError
+    floors = data.get("floors")
+    if not isinstance(floors, list) or not 1 <= len(floors) <= 16:
+        raise ValueError
+    modules = data.get("modules")
+    if modules is not None:
+        if not isinstance(modules, dict) or set(modules) != set(MODULES):
+            raise ValueError
+        if hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest() not in APPROVED:
+            raise ValueError
+        if [len(f["rooms"]) for f in floors] != [9, 6, 3, 7]:
+            raise ValueError
+    for floor in floors:
+        if not isinstance(floor, dict) or not isinstance(floor.get("name"), str):
+            raise ValueError
+        rooms = floor.get("rooms")
+        if not isinstance(rooms, list) or not 1 <= len(rooms) <= 128:
+            raise ValueError
+        if modules is None and set(floor) - {"name", "rooms"}:
+            raise ValueError
+        for room in rooms:
+            if not isinstance(room, dict) or not isinstance(room.get("label"), str):
+                raise ValueError
+            if modules is None and set(room) - {"label","area","x","y","points","detail"}:
+                raise ValueError
+            if not isinstance(room.get("points"), str) or not isinstance(room.get("area",""), str):
+                raise ValueError
+            points = room["points"].split(" ")
+            if not 3 <= len(points) <= 128:
+                raise ValueError
+            for point in points:
+                x, y = map(float, point.split(","))
+                if not all(math.isfinite(v) and abs(v) <= 100000 for v in (x,y,room["x"],room["y"])):
+                    raise ValueError
+    result = {"floors": floors}
+    if modules:
+        result["modules"] = {name: modules[name] for name in MODULES}
+    return result

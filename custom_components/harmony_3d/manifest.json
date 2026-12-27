@@ -1,15 +1,16 @@
 {
   "domain": "harmony_3d",
   "name": "HArmony 3D",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "config_flow": true,
   "dependencies": [
     "frontend",
     "panel_custom",
-    "http"
+    "http",
+    "file_upload"
   ],
   "codeowners": [],
-  "documentation": "https://www.home-assistant.io/integrations/panel_custom/",
+  "documentation": "https://github.com/frcarlo/HArmony-3D",
   "iot_class": "calculated",
   "single_config_entry": true
 }

@@ -1,1 +1,27 @@
-{"config":{"step":{"user":{"title":"HArmony 3D","description":"Das Hausmodell für angemeldete Nutzer in der Seitenleiste anzeigen?"}},"abort":{"single_instance_allowed":"Das Hausmodell ist bereits eingerichtet."}}}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HArmony 3D",
+        "description": "Das Hausmodell für angemeldete Nutzer in der Seitenleiste anzeigen?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Das Hausmodell ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hausmodell importieren",
+        "description": "Ersetzt das bisherige Modell für alle angemeldeten Benutzer. Danach das Panel neu laden.",
+        "data": {
+          "model": "Modell (.json)"
+        }
+      }
+    },
+    "error": {
+      "invalid_model": "Ungültige oder nicht freigegebene Modelldatei (max. 1 MB)."
+    }
+  }
+}

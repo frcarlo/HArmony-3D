@@ -1,4 +1,4 @@
-import * as T from './three.js?v=0.6.0';
+import * as T from './three.js?v=0.7.0';
 
 // Only the installed integration supplies these modules, never the floor JSON.
 async function loadModules(sources){

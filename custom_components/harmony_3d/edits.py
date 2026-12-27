@@ -1,0 +1,138 @@
+"""Room assignments and furniture added in the panel, stored apart from the imported model."""
+import asyncio
+import math
+import re
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import callback
+from homeassistant.helpers.storage import Store
+
+KEY = "harmony_3d.edits"
+AREA = re.compile(r"[a-z0-9_]{1,255}")
+ENTITY = re.compile(r"[a-z0-9_]{1,64}\.[a-z0-9_]{1,255}")
+LAMP = re.compile(r"light\.[a-z0-9_]{1,255}")
+TYPE = re.compile(r"[a-z]{1,24}")
+
+
+def _text(value, pattern=None, limit=300):
+    if not isinstance(value, str) or not 1 <= len(value) <= limit:
+        raise ValueError
+    if pattern and not pattern.fullmatch(value):
+        raise ValueError
+    return value
+
+
+def _number(value, low, high):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError
+    return round(value, 1)
+
+
+def _ids(values, *patterns):
+    if not isinstance(values, list) or len(values) > 200:
+        raise ValueError
+    for value in values:
+        if not isinstance(value, str) or not any(p.fullmatch(value) for p in patterns):
+            raise ValueError
+    return list(dict.fromkeys(values))
+
+
+def validate_edits(rooms, items):
+    """Return a cleaned copy. Raises ValueError for anything the panel would not write itself."""
+    if not isinstance(rooms, dict) or len(rooms) > 256:
+        raise ValueError
+    if not isinstance(items, list) or len(items) > 500:
+        raise ValueError
+    result = {"rooms": {}, "items": []}
+    for key, room in rooms.items():
+        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide"}:
+            raise ValueError
+        clean = {}
+        if "area" in room:
+            clean["area"] = "" if room["area"] == "" else _text(room["area"], AREA)
+        if "extra" in room:
+            clean["extra"] = _ids(room["extra"], AREA, ENTITY)
+        if "hide" in room:
+            clean["hide"] = _ids(room["hide"], ENTITY)
+        result["rooms"][_text(key)] = clean
+    for item in items:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity"}:
+            raise ValueError
+        clean = {
+            "floor": _text(item.get("floor")),
+            "type": _text(item.get("type"), TYPE),
+            "x": _number(item.get("x"), -100000, 100000),
+            "z": _number(item.get("z"), -100000, 100000),
+            "turn": _number(item.get("turn"), 0, 360),
+            "w": _number(item.get("w"), 5, 1000),
+            "d": _number(item.get("d"), 5, 1000),
+        }
+        if "entity" in item:
+            clean["entity"] = _text(item["entity"], LAMP)
+        result["items"].append(clean)
+    return result
+
+
+class Edits:
+    """Storage with a revision, so two open panels never overwrite each other unnoticed."""
+
+    def __init__(self, hass):
+        self.store = Store(hass, 1, KEY)
+        self.lock = asyncio.Lock()
+        self.data = None
+
+    async def load(self):
+        if self.data is None:
+            saved = await self.store.async_load() or {"revision": 0, "rooms": {}, "items": []}
+            self.data = {"revision": int(saved["revision"]), **validate_edits(saved["rooms"], saved["items"])}
+        return self.data
+
+
+@callback
+def async_register(hass):
+    edits = Edits(hass)
+
+    @websocket_api.websocket_command({vol.Required("type"): "harmony_3d/edits/get"})
+    @websocket_api.async_response
+    async def get(hass, connection, msg):
+        try:
+            async with edits.lock:
+                data = await edits.load()
+        except (ValueError, KeyError, TypeError):
+            connection.send_error(msg["id"], "invalid_storage", "Stored edits cannot be read")
+            return
+        connection.send_result(msg["id"], data)
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "harmony_3d/edits/save",
+        vol.Required("revision"): int,
+        vol.Required("rooms"): dict,
+        vol.Required("items"): list,
+    })
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def save(hass, connection, msg):
+        try:
+            clean = validate_edits(msg["rooms"], msg["items"])
+        except (ValueError, TypeError, OverflowError):
+            connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Invalid edits")
+            return
+        async with edits.lock:
+            try:
+                current = await edits.load()
+            except (ValueError, KeyError, TypeError):
+                connection.send_error(msg["id"], "invalid_storage", "Stored edits cannot be read")
+                return
+            if current["revision"] != msg["revision"]:
+                connection.send_error(msg["id"], "conflict", "Edits changed elsewhere")
+                return
+            data = {"revision": current["revision"] + 1, **clean}
+            await edits.store.async_save(data)
+            edits.data = data
+        connection.send_result(msg["id"], data)
+
+    websocket_api.async_register_command(hass, get)
+    websocket_api.async_register_command(hass, save)

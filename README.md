@@ -55,3 +55,10 @@ Oben auf der Raumkarte stehen Temperatur und Luftfeuchte. Maßgeblich sind die S
 Lichtgruppen zählen nicht zusätzlich zu ihren Lampen. Der Fensterstatus eines Thermostats und doppelt über Matter eingebundene Geräte entfallen. Schalter und Steckdosen lösen kein Symbol am Raumnamen mehr aus, weil viele davon dauerhaft an sind.
 
 Erweiterte Modellpakete können einem Raum unter extra weitere Bereichs- oder Entitäts-IDs zuordnen. Unter outside in der ersten Etage stehen Bereiche für das Grundstück.
+
+## Räume bearbeiten · 0.13.0
+Administratoren finden in der Raumkarte die Schaltfläche „Raum bearbeiten“. Unter „Geräte“ lässt sich der Home-Assistant-Bereich des Raums wählen. Einzelne Geräte können ausgeblendet oder aus anderen Bereichen ergänzt werden. Das ändert nur die Anzeige im Panel, die Bereiche in Home Assistant bleiben unberührt.
+
+Unter „Möbel“ stehen Betten, Sofas, Tische, Schränke, Sanitärobjekte, Pflanzen und Lampen bereit. Ein Tipp stellt das Möbelstück in den Raum. Es lässt sich im Modell ziehen, mit den Pfeiltasten verschieben, drehen und in Breite und Tiefe anpassen. Eine Decken-, Steh- oder Tischlampe kann mit einem Licht des Raums verknüpft werden und leuchtet dann an ihrem Platz in dessen Farbe und Helligkeit. Pro Etage strahlen bis zu acht verknüpfte Lampen in den Raum, weitere leuchten nur selbst.
+
+Änderungen gelten erst nach „Speichern“ und danach für alle Benutzer. Offene Panels zeigen sie nach dem Neuladen. Sie liegen getrennt vom Modell im Home-Assistant-Speicher und bleiben bei einem neuen Import erhalten, solange Etage und Raum gleich heißen. Möbel, die zum importierten Modell gehören, lassen sich nicht verschieben.

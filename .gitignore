@@ -20,3 +20,5 @@
 !/custom_components/harmony_3d/brand/
 !/custom_components/harmony_3d/brand/icon.png
 !/custom_components/harmony_3d/brand/icon@2x.png
+!/custom_components/harmony_3d/edits.py
+!/custom_components/harmony_3d/frontend/editor.js

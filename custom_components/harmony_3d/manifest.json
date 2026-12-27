@@ -1,13 +1,14 @@
 {
   "domain": "harmony_3d",
   "name": "HArmony 3D",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "config_flow": true,
   "dependencies": [
     "frontend",
     "panel_custom",
     "http",
-    "file_upload"
+    "file_upload",
+    "websocket_api"
   ],
   "codeowners": [],
   "documentation": "https://github.com/frcarlo/HArmony-3D",

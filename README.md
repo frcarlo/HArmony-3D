@@ -22,3 +22,8 @@ In HACS unter den benutzerdefinierten Repositories https://github.com/frcarlo/HA
 Unter Konfigurieren eine JSON-Datei auswählen und bestätigen. Danach das Panel neu laden. Der Import ersetzt das vorherige Modell. Die Daten bleiben im Home-Assistant-Speicher außerhalb des Komponentenordners und haben Vorrang vor harmony_3d.json. Die Originaldatei als Sicherung aufbewahren. Alle angemeldeten Benutzer können das Modell sehen.
 
 Für eigene Pläne example.json als Vorlage nehmen. Die maximale Dateigröße beträgt 1 MB. Erweiterte Modellpakete dürfen nur exakt freigegebene Skriptversionen enthalten. Keine fremden Skripte oder Zugangsdaten einfügen.
+
+## Licht, Sonne und Geräte · 0.8.0
+Der Sonnenstand wird aus dem in Home Assistant hinterlegten Standort und der aktuellen Uhrzeit berechnet. Ohne Standort gilt ein Punkt in Mitteldeutschland. Licht, Schatten und Hintergrund folgen der Tageszeit, nachts bleibt ein schwaches Mondlicht. Mit dem Regler unter dem Modell lässt sich eine andere Uhrzeit des heutigen Tages einstellen, „Jetzt“ kehrt zur Live-Zeit zurück. „Schatten“ schaltet die Schattenberechnung ab, etwa auf schwächeren Tablets. Die Einstellung bleibt im Browser gespeichert.
+
+Aktive Geräte erscheinen an den Raumbeschriftungen: eingeschaltete Lampen, laufende Wiedergabe, heizende oder kühlende Thermostate, Lüfter, Schalter, Saugroboter, Bewegung und offene Fenster oder Türen. Eingeschaltete Lampen beleuchten den Raum im Modell in ihrer Farbe und Helligkeit. Etagen mit eingeschaltetem Licht tragen einen Punkt in der Navigation. Die Zuordnung läuft wie bisher über den Home-Assistant-Bereich. Die Position der Lampe im Raum ist angenommen, nicht gemessen.

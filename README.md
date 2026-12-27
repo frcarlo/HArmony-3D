@@ -46,3 +46,12 @@ Die Raumkarte erscheint erst, wenn ein Raum geöffnet wird. Lichter lassen sich 
 
 ## Erdgeschoss im Garten · 0.11.0
 Das aufgeschnittene Erdgeschoss steht jetzt auf dem Grundstück, mit Terrasse, Rasen, Zufahrt, Hecken und Bäumen. Bäume, die beim Drehen die Räume verdecken würden, blenden sich aus. Der Rasen endet einige Meter hinter der Terrasse, das vollständige Grundstück zeigt weiterhin der Lageplan. Die Darstellung setzt ein privates Modell mit Grundstück voraus und nutzt die vorhandenen Daten ohne erneuten Import.
+
+## Geräteliste für große Installationen · 0.12.0
+Die Raumkarte zeigt zuerst Lichter, Rollläden, Heizung, Medien und Lüfter, danach Fenster, Türen und Präsenz. Übrige Messwerte, Schalter und nicht erreichbare Geräte liegen eingeklappt unter „Weitere“. Diagnose- und Konfigurationswerte sowie einzelne LED-Segmente erscheinen nicht.
+
+Oben auf der Raumkarte stehen Temperatur und Luftfeuchte. Maßgeblich sind die Sensoren, die in Home Assistant beim jeweiligen Bereich hinterlegt sind. Fehlen sie, gilt der Wert des Thermostats.
+
+Lichtgruppen zählen nicht zusätzlich zu ihren Lampen. Der Fensterstatus eines Thermostats und doppelt über Matter eingebundene Geräte entfallen. Schalter und Steckdosen lösen kein Symbol am Raumnamen mehr aus, weil viele davon dauerhaft an sind.
+
+Erweiterte Modellpakete können einem Raum unter extra weitere Bereichs- oder Entitäts-IDs zuordnen. Unter outside in der ersten Etage stehen Bereiche für das Grundstück.

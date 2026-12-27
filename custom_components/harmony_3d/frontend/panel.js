@@ -1,4 +1,4 @@
-import * as T from './three.js?v=0.11.0';
+import * as T from './three.js?v=0.12.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -19,7 +19,6 @@ const ICONS={
   media:'<path d="M8 5v14l11-7z"/>',
   climate:'<path d="M12 2c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.6 1.4-4.2 2.6-5.3.2 2 1.1 3.2 2.4 3.6C11 8 11 5 12 2z"/>',
   fan:'<g id="b"><path d="M12 10.5c-1.2-2.4-1.4-6 1.2-7.4 2.5-1.3 4.2 2 2 4.6z"/></g><use href="#b" transform="rotate(120 12 12)"/><use href="#b" transform="rotate(240 12 12)"/><circle cx="12" cy="12" r="2"/>',
-  power:'<path d="M16 7V3h-2v4h-4V3H8v4a2 2 0 0 0-2 2v5.5L9.5 18v3h5v-3l3.5-3.5V9a2 2 0 0 0-2-2z"/>',
   presence:'<circle cx="12" cy="6" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2z"/>',
   open:'<path d="M4 3h12v18H4zm2 2v14h8V5zm10 0 4 2v14l-4-2z"/>',
   vacuum:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="#fff"/>'
@@ -33,6 +32,24 @@ const WEATHER={
 };
 const weatherIcon=(state,night)=>/snow|hail/.test(state)?'snow':/rain|pour|lightning/.test(state)?'rain':state==='clear-night'||(night&&state==='sunny')?'moon':state==='sunny'?'sun':'cloud';
 const DOMAINS=/^(light|sensor|binary_sensor|switch|cover|climate|media_player|fan|vacuum|humidifier)\./;
+// Settings, diagnostics and single LED segments belong to a device page, not to a room.
+const isDevice=(e,s)=>!e.hidden&&!e.entity_category&&DOMAINS.test(e.entity_id)&&
+  !(e.entity_id.startsWith('light.')&&(/segment[ _]?\d+/i.test(e.entity_id+' '+(s?.attributes.friendly_name||''))||/(_screen|status_led|indicator_\d+|_dnd)$/.test(e.entity_id)));
+// A light group counts only when none of its members is in the same room already.
+function withoutGroups(states){
+  const ids=new Set(states.map(s=>s.entity_id));
+  return states.filter(s=>{const m=s.attributes.entity_id;return !(s.entity_id.startsWith('light.')&&Array.isArray(m)&&m.some(id=>ids.has(id)))})
+}
+const offline=s=>!s||['unavailable','unknown'].includes(s.state);
+const CONTROLS=['light','cover','climate','media_player','fan','humidifier','vacuum'];
+const CONTACTS=['door','window','opening','garage_door','occupancy','presence'];
+// Position in the room list. Everything without a rank is folded away under "Weitere".
+function rank(s){
+  const domain=s.entity_id.split('.')[0],type=s.attributes.device_class,i=CONTROLS.indexOf(domain);
+  if(offline(s)||(domain==='media_player'&&!['playing','buffering','on'].includes(s.state)))return -1;
+  if(i>=0)return i;
+  return domain==='binary_sensor'&&CONTACTS.includes(type)?10+CONTACTS.indexOf(type):-1
+}
 // Which entity states count as an active device, and under which badge.
 function activity(s){
   const [domain]=s.entity_id.split('.'),a=s.attributes||{},on=s.state==='on';
@@ -41,7 +58,6 @@ function activity(s){
   if(domain==='media_player')return s.state==='playing'&&'media';
   if(domain==='climate')return ['heating','cooling','drying'].includes(a.hvac_action)&&'climate';
   if(domain==='fan'||domain==='humidifier')return on&&'fan';
-  if(domain==='switch')return on&&'power';
   if(domain==='vacuum')return s.state==='cleaning'&&'vacuum';
   if(domain==='binary_sensor'&&on){
     if(['motion','occupancy','presence'].includes(a.device_class))return 'presence';
@@ -239,12 +255,19 @@ class House extends HTMLElement {
   }
   set hass(h){
     const first=!this.h;this.h=h;if(!this.ready)return;
-    this.devices();this.activity();this.overview();if(first)this.sunlight()
+    if(first){this.update();this.sunlight();return}
+    // Large installations report changes many times a second.
+    this.pending??=setTimeout(()=>this.update(),150)
+  }
+  update(){
+    clearTimeout(this.pending);this.pending=null;
+    if(!this.ready||!this.h)return;
+    this.devices();this.activity();this.overview()
   }
   set narrow(v){this.classList.toggle('narrow',!!v)}
   connectedCallback(){this.start()}
   disconnectedCallback(){
-    cancelAnimationFrame(this.slide);
+    cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false
   }
   clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
@@ -299,6 +322,8 @@ class House extends HTMLElement {
     p{color:var(--soft);margin:12px 0;font-size:14px}p:empty{display:none}
     #summary{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 4px}#summary:empty{display:none}
     #summary span{display:inline-flex;align-items:center;gap:5px;color:var(--on);font-size:13px}#summary svg{width:14px;height:14px}
+    #climate{font-size:15px;font-weight:600;margin-top:4px}#climate:empty{display:none}
+    details{border-top:1px solid var(--line)}details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--soft);font-size:14px}
     #devices{margin-top:12px;color:var(--soft);font-size:13px}
     .row{display:flex;align-items:center;gap:10px;min-height:46px;border-top:1px solid var(--line);color:var(--ink);font-size:14px}
     .row>button:first-child{flex:1;min-width:0;min-height:46px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0;background:none;text-align:left;overflow-wrap:anywhere}
@@ -322,7 +347,7 @@ class House extends HTMLElement {
     <div id="cards"></div><div id="angles" hidden></div>
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
-    <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><button id="tree" class="plain">Weihnachtsdeko</button></aside>
+    <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><button id="tree" class="plain">Weihnachtsdeko</button></aside>
     <nav aria-label="Etagen"></nav></main>`;
     this.$=$;const fig=$('figure');
     this.plan.forEach(({name},i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>this.build(i);$('nav').append(b)});
@@ -378,7 +403,7 @@ class House extends HTMLElement {
     this.site=this.api.makeSite(T,this.plan[0].site);
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
-    this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();this.shade();
+    this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
     $('figure').querySelectorAll('button').forEach(b=>b.remove());
     $('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('active',k===this.plan.length));
     const bar=$('#angles');bar.replaceChildren();bar.hidden=false;
@@ -392,7 +417,7 @@ class House extends HTMLElement {
     $('#tree').onclick=()=>{const l=this.site.leaves;l.visible=!l.visible;this.site.shrubs.visible=l.visible;$('#tree').textContent=l.visible?'Bäume ausblenden':'Bäume einblenden';this.draw()};
     $('#status').textContent=' · Skizze ohne Vermessung';
     const go=document.createElement('button');go.className='plain';go.textContent=this.plan[0].name+' nach Norden ausrichten';
-    go.onclick=()=>{this.build(0);$('#north').click()};$('#devices').append(go);
+    go.onclick=()=>{this.build(0);$('#north').click()};$('#live').append(go);this.last=null;this.devices();
     this.panes=windowSurfaces(this.scene,true,this.plan);this.updateWindows();
     this.garden(0)
   }
@@ -445,7 +470,7 @@ class House extends HTMLElement {
       if(r.divider)box(...r.divider,0x829494);
       // One idle lamp per mapped room keeps the light count stable, so shaders never recompile on state changes.
       let lamp=null;
-      if(r.area&&!r.live){
+      if((r.area||r.extra)&&!r.live){
         const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]),reach=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs));
         lamp=new T.PointLight(0xffd29a,0,Math.max(260,reach*.9),1.4);lamp.position.set(r.x,175,r.y);scene.add(lamp)
       }
@@ -592,30 +617,42 @@ class House extends HTMLElement {
       used.push([x,y,rw]);label.style.left=x+'px';label.style.top=y+'px'
     }
   }
-  // Entities of one HA area (entity area first, device area as fallback), indexed once per registry update.
-  inArea(area){
-    const h=this.h;if(!h||!area)return [];
+  // Entities of a room: its HA area (entity area first, device area as fallback) plus the areas or
+  // entity IDs listed under "extra" in the plan. The index is built once per registry update.
+  entitiesOf(r){
+    const h=this.h;if(!h||!r)return [];
     if(!this.areaIndex||this.registry!==h.entities||this.deviceRegistry!==h.devices){
       this.registry=h.entities;this.deviceRegistry=h.devices;this.areaIndex={};
-      for(const e of Object.values(h.entities||{})){
-        const id=!e.hidden&&(e.area_id||h.devices?.[e.device_id]?.area_id);
-        if(id&&DOMAINS.test(e.entity_id))(this.areaIndex[id]??=[]).push(e.entity_id)
+      const all=Object.values(h.entities||{}),name=id=>h.states[id]?.attributes.friendly_name||'';
+      const thermostats=new Set(all.filter(e=>e.entity_id.startsWith('climate.')&&e.device_id).map(e=>e.device_id));
+      for(const e of all){
+        const id=isDevice(e,h.states[e.entity_id])&&(e.area_id||h.devices?.[e.device_id]?.area_id);
+        // Thermostats repeat the state of the real window contacts.
+        if(!id||(thermostats.has(e.device_id)&&e.entity_id.startsWith('binary_sensor.')))continue;
+        (this.areaIndex[id]??=[]).push(e.entity_id)
+      }
+      // The same device connected a second time through Matter.
+      for(const [id,list] of Object.entries(this.areaIndex)){
+        const known=new Set(list.map(e=>e.split('.')[0]+name(e)));
+        this.areaIndex[id]=list.filter(e=>!(name(e).endsWith(' (Matter)')&&known.has(e.split('.')[0]+name(e).slice(0,-9))))
       }
     }
-    return (this.areaIndex[area]||[]).map(id=>h.states[id]).filter(Boolean)
+    const ids=new Set(this.areaIndex[r.area]||[]);
+    for(const x of Array.isArray(r.extra)?r.extra:[])for(const id of x.includes('.')?[x]:this.areaIndex[x]||[])ids.add(id);
+    return [...ids].map(id=>h.states[id]).filter(Boolean)
   }
   updateWindows(){
     if(!this.panes?.length)return false;
     const states=this.h?.states||this.snapshot||{},values=new Map();
     for(const {room} of this.panes){
       if(values.has(room))continue;
-      const entities=new Map(this.inArea(room.area).map(s=>[s.entity_id,s]));
+      const entities=new Map(this.entitiesOf(room).map(s=>[s.entity_id,s]));
       if(room.live)for(const [id] of this.plan[0].living||[]){
         if(states[id])entities.set(id,{...states[id],entity_id:id})
       }
       const positions=[],color=new T.Color(0);
       let power=0;
-      for(const s of entities.values()){
+      for(const s of withoutGroups([...entities.values()])){
         if(isBlind(s)){
           const pos=coverPosition(s);if(pos!==null)positions.push(pos)
         }
@@ -649,16 +686,16 @@ class House extends HTMLElement {
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
     const scan=r=>{
       const found={},lights=[];
-      const entities=new Map(this.inArea(r.area).map(s=>[s.entity_id,s]));
+      const entities=new Map(this.entitiesOf(r).map(s=>[s.entity_id,s]));
       if(r.live)for(const id of living)if(h.states[id])entities.set(id,h.states[id]);
-      for(const s of entities.values()){
+      for(const s of withoutGroups([...entities.values()])){
         const kind=activity(s);if(!kind)continue;
         found[kind]=(found[kind]||0)+1;
         if(kind==='light'&&!(r.live&&living.has(s.entity_id)))lights.push([lightColor(s.attributes).getHex(),s.attributes.brightness??255])
       }
       return {found,lights}
     };
-    const floors=this.plan.map(f=>f.rooms.some(r=>r.area&&scan(r).found.light));
+    const floors=this.plan.map(f=>f.rooms.some(r=>(r.area||r.extra)&&scan(r).found.light));
     const rooms=this.rooms&&!this.site?this.rooms.map(scan):[];
     const key=JSON.stringify([floors,rooms,this.night>.5]);
     if(!force&&!changed&&key===this.signature)return false;this.signature=key;
@@ -675,7 +712,7 @@ class House extends HTMLElement {
         label.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>');
         label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
       }
-      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',power:'Schalter an',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
+      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
       if(base.material.emissive)base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0)
     });
@@ -684,7 +721,7 @@ class House extends HTMLElement {
   }
   summary(found={}){
     const out=this.$('#summary');out.replaceChildren();if(this.site)return;
-    const words={blind:['Rollladen unten oder teilweise offen','Rollläden unten oder teilweise offen'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],power:['Schalter an','Schalter an'],presence:['Anwesenheit','Anwesenheit'],open:['offen','offen'],vacuum:['saugt','saugen']};
+    const words={blind:['Rollladen (teilweise) zu','Rollläden (teilweise) zu'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],presence:['Anwesenheit','Anwesenheit'],open:['offen','offen'],vacuum:['saugt','saugen']};
     for(const kind of Object.keys(ICONS).filter(k=>found[k])){
       const n=found[kind],tag=document.createElement('span');
       tag.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>';
@@ -752,37 +789,62 @@ class House extends HTMLElement {
     this.setCard(card);this.summary(this.roomStatus?.[j]?.found);this.last=null;this.devices()
   }
   devices(){
-    if(this.site)return;
-    const h=this.h,$=this.$,out=$('#devices'),r=this.rooms[this.index];
-    $('#status').textContent=h?'':' · Lokale Vorschau';
-    if(this.sync){
+    if(this.site&&!(this.h&&this.plan[0].outside))return;
+    const h=this.h,$=this.$,out=$('#devices'),r=this.site?{area:'',extra:this.plan[0].outside,title:'Außenbereich'}:this.rooms[this.index];
+    if(!this.site)$('#status').textContent=h?'':' · Lokale Vorschau';
+    if(this.sync&&!this.site){
       const live=$('#live');
       const add=(id,name,state,enabled)=>live.append(this.row(id,name,state,(h?.states||this.snapshot||{})[id]?.state==='on',!!h&&enabled));
       if(this.sync(h?h.states:(this.snapshot||{}),add,live,r.live))this.draw();
       if(!h&&this.snapshot)$('#status').textContent=' · Momentaufnahme';
     }
     if(!h){out.textContent=r.area?'Vorgesehener HA-Bereich · '+r.area:'Noch kein Bereich zugeordnet';return}
-    const area=r.area;
-    const entities=this.inArea(area).sort((a,b)=>Number(b.entity_id.startsWith('light.'))-Number(a.entity_id.startsWith('light.')));
-    const rows=entities.filter(s=>!r.live||!this.plan[0].living?.some(([id])=>id===s.entity_id)).map(s=>[s.entity_id,s.attributes.friendly_name||s.entity_id,isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s)]);
-    const key=JSON.stringify([h.areas?.[area]?.name,rows]);if(key===this.last)return;this.last=key;
-    out.textContent=area?(h.areas?.[area]?.name||area):'Kein Bereich zugeordnet';
-    if(area&&!rows.length)out.append(' · Keine sichtbaren Geräte');
-    for(const [id,name,state,on] of rows)out.append(this.row(id,name,state,on,true))
+    const area=r.area,fixed=new Set(r.live?(this.plan[0].living||[]).map(([id])=>id):[]);
+    this.climate(r);
+    const all=this.entitiesOf(r).filter(s=>!fixed.has(s.entity_id)).map(s=>({s,rank:rank(s),name:s.attributes.friendly_name||s.entity_id}))
+      .sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
+    const main=all.filter(e=>e.rank>=0),more=all.filter(e=>e.rank<0);
+    // Rebuild only when the set of devices changes. Otherwise a sensor update could swallow a tap.
+    const key=JSON.stringify([this.floor,this.index,h.areas?.[area]?.name,main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
+    if(key!==this.last){
+      this.last=key;this.rows=new Map();
+      out.textContent=r.title||(area?(h.areas?.[area]?.name||area):'Kein Bereich zugeordnet');
+      if(area&&!main.length)out.append(' · Keine steuerbaren Geräte');
+      const add=(list,target)=>list.forEach(({s:{entity_id:id},name})=>{const row=this.row(id,name,'',false,true);this.rows.set(id,row);target.append(row)});
+      add(main,out);
+      if(more.length){
+        const box=document.createElement('details'),title=document.createElement('summary');
+        title.textContent='Weitere ('+more.length+')';box.append(title);add(more,box);out.append(box)
+      }
+    }
+    for(const {s} of all)this.rows.get(s.entity_id).update(isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s))
+  }
+  // Room climate: the sensors chosen for the area in Home Assistant first, then the thermostat.
+  climate(r){
+    const h=this.h,a=h.areas?.[r.area],read=id=>{const s=h.states[id];return s&&!offline(s)&&Number.isFinite(+s.state)?+s.state:null};
+    const thermostats=this.entitiesOf(r).filter(s=>s.entity_id.startsWith('climate.')&&!offline(s));
+    const pick=(id,name)=>(id?read(id):null)??thermostats.map(s=>s.attributes[name]).find(Number.isFinite)??null;
+    // Without either, a single temperature sensor in the room is unambiguous.
+    const only=this.entitiesOf(r).filter(s=>s.attributes.device_class==='temperature'&&!offline(s));
+    const t=pick(a?.temperature_entity_id,'current_temperature')??(only.length===1?read(only[0].entity_id):null),f=pick(a?.humidity_entity_id,'current_humidity');
+    this.$('#climate').textContent=[t!==null?t.toLocaleString('de-DE',{maximumFractionDigits:1})+' °C':'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
   }
   // One device: the name opens the Home Assistant dialog, lights also get a switch.
   row(id,name,state,on,enabled){
-    const row=document.createElement('div'),b=document.createElement('button'),v=document.createElement('b');
-    row.className='row';row.classList.toggle('on',on);b.textContent=name;v.textContent=state;b.append(v);b.disabled=!enabled;
+    const row=document.createElement('div'),b=document.createElement('button'),v=document.createElement('b');let t;
+    row.className='row';b.textContent=name;b.append(v);b.disabled=!enabled;
     b.onclick=()=>this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));
     row.append(b);
     if(id.startsWith('light.')){
-      const t=document.createElement('button');t.className='switch';t.setAttribute('role','switch');
-      t.setAttribute('aria-checked',on);t.setAttribute('aria-label',name);
-      t.disabled=!enabled||!['on','off'].includes(this.h?.states[id]?.state);
+      t=document.createElement('button');t.className='switch';t.setAttribute('role','switch');
+      t.setAttribute('aria-label',name);
       t.onclick=()=>this.h.callService('light','toggle',{entity_id:id});row.append(t)
     }
-    return row
+    row.update=(state,on)=>{
+      row.classList.toggle('on',on);if(v.textContent!==state)v.textContent=state;
+      t?.setAttribute('aria-checked',on);if(t)t.disabled=!enabled||!['on','off'].includes(this.h?.states[id]?.state)
+    };
+    row.update(state,on);return row
   }
   // Weather next to the title and up to three cards for what is going on in the whole house.
   overview(){
@@ -792,7 +854,7 @@ class House extends HTMLElement {
     const seen=new Set(),lights=[],open=[],media=[];
     this.plan.forEach((f,i)=>f.rooms.forEach((r,j)=>{
       const extra=r.live?living.map(id=>h.states[id]).filter(Boolean):[];
-      for(const s of [...this.inArea(r.area),...extra]){
+      for(const s of withoutGroups([...this.entitiesOf(r),...extra])){
         if(seen.has(s.entity_id))continue;seen.add(s.entity_id);
         const kind=activity(s),list={light:lights,open,media}[kind];
         if(list)list.push({s,i,j,room:r.label})

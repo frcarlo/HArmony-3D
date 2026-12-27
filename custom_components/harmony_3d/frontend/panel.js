@@ -1,4 +1,4 @@
-import * as T from './three.js?v=0.8.0';
+import * as T from './three.js?v=0.8.1';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -153,10 +153,11 @@ class House extends HTMLElement {
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
     fig.onpointerdown=e=>{if(e.target.closest('button'))return;fig.setPointerCapture(e.pointerId);this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
     fig.onpointermove=e=>{if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.draw()};
+    fig.onpointerup=e=>{const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6)this.pick(e)};
     fig.onlostpointercapture=()=>this.drag=null;
     this.observer=new ResizeObserver(()=>this.draw());this.observer.observe(fig);if(this.floor===-1)this.showSite();else this.build(this.floor)
   }
-  reset(){this.angle=this.site?0:-.32;this.pitch=this.site?1.5707:.98;this.zoom=1;this.draw()}
+  reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:-.32;this.pitch=this.site?1.5707:.98;this.zoom=1;this.draw()}
   showSite(){
     const $=this.$;
     this.$('#live').replaceChildren();this.sync=null;this.clearScene();this.eye=null;this.model=null;this.parts=[];this.floor=-1;
@@ -222,7 +223,7 @@ class House extends HTMLElement {
     this.bounds=new T.Box3();this.sync=i===0&&level.living?this.api.living?.(T,scene,this.model,level.living):null;
     this.parts=this.rooms.map((r,j)=>{
       $('select').add(new Option(r.label,j));
-      let label=document.createElement('button');label.textContent=r.label;label.onclick=()=>this.select(j);if(this.renderer)$('figure').append(label);
+      let label=document.createElement('button');label.textContent=r.label;label.onclick=()=>this.open(j);if(this.renderer)$('figure').append(label);
       const pts=r.points.split(' ').map(p=>p.split(',').map(Number)),shape=new T.Shape(pts.map(([x,z])=>new T.Vector2(x,-z)));
       const base=mesh(new T.ExtrudeGeometry(shape,{depth:22,bevelEnabled:false}),0xd8c6aa,0,-22,0);base.rotation.x=-Math.PI/2;
       pts.forEach(([x,z],k)=>{
@@ -239,7 +240,8 @@ class House extends HTMLElement {
         const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]),reach=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs));
         lamp=new T.PointLight(0xffd29a,0,Math.max(260,reach*.9),1.4);lamp.position.set(r.x,175,r.y);scene.add(lamp)
       }
-      return {base,label,lamp,pos:new T.Vector3(r.x,72,r.y)}
+      const area=new T.Box3();pts.forEach(([x,z])=>area.expandByPoint(new T.Vector3(x,0,z)));
+      return {base,label,lamp,pts,area,pos:new T.Vector3(r.x,72,r.y)}
     });
     this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0)
@@ -278,11 +280,46 @@ class House extends HTMLElement {
     });
     this.mode(true);this.draw()
   }
+  // A click without dragging opens the room under the pointer.
+  pick(e){
+    if(this.site||this.eye||!this.parts||!this.renderer||e.target.closest('button'))return;
+    const f=this.$('figure').getBoundingClientRect(),ray=new T.Raycaster();
+    ray.setFromCamera(new T.Vector2((e.clientX-f.left)/f.width*2-1,1-(e.clientY-f.top)/f.height*2),this.camera);
+    const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
+    const inside=(pts,x,z)=>{let hit=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [a,b]=pts[i],[c,d]=pts[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit}return hit};
+    for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
+      if(!object.isMesh||!shown(object))continue;
+      const j=this.parts.findIndex(p=>p.pts&&inside(p.pts,point.x,point.z));
+      if(j>=0){this.open(j);return}
+    }
+  }
+  // Fly the overview camera into the room, then switch to its interior view when one exists.
+  open(j){
+    if(this.site||this.eye||!this.renderer){this.select(j);return}
+    const part=this.parts[j],r=this.rooms[j],target=part.area.clone().expandByScalar(45);
+    const interior=this.model&&r.views,same=this.frame&&this.index===j;
+    this.select(j);
+    if(!interior&&same){this.fly(this.bounds,()=>this.frame=null);return}
+    this.fly(target,()=>{if(interior){this.frame=null;this.enter(0)}})
+  }
+  fly(target,done){
+    cancelAnimationFrame(this.flight);
+    const from=(this.frame||this.bounds).clone(),start=performance.now();
+    const pitch=this.pitch,steep=Math.max(pitch,1.12);
+    const time=matchMedia('(prefers-reduced-motion: reduce)').matches?0:520;
+    const step=now=>{
+      const t=time?Math.min(1,(now-start)/time):1,k=t<.5?4*t*t*t:1-(-2*t+2)**3/2;
+      this.frame=new T.Box3(from.min.clone().lerp(target.min,k),from.max.clone().lerp(target.max,k));
+      this.pitch=pitch+(steep-pitch)*k;this.draw();
+      if(t<1)this.flight=requestAnimationFrame(step);else done?.()
+    };
+    this.flight=requestAnimationFrame(step)
+  }
   leave(){this.eye=null;this.mode(false);this.reset()}
   draw(){
     if(!this.renderer||!this.parts)return;
     const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;if(!w||!h)return;
-    const cam=this.camera,a=this.angle,p=this.pitch,W=this.site?770:this.bounds.max.x-this.bounds.min.x,D=this.site?1020:this.bounds.max.z-this.bounds.min.z;
+    const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||this.bounds,W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;
     if(this.width!==w||this.height!==h){this.renderer.setSize(w,h,false);this.width=w;this.height=h}
     if(this.eye){
       const lens=this.lens;lens.aspect=w/h;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
@@ -291,7 +328,7 @@ class House extends HTMLElement {
     }
     const bearing=a+(this.site?0:(this.api.siteYaw||0));
     this.$('#north span').style.transform='rotate('+Math.atan2(Math.sin(bearing),Math.cos(bearing)*Math.sin(p))+'rad)';
-    const c=this.site?new T.Vector3(0,30,0):this.bounds.getCenter(new T.Vector3()).setY(28);
+    const c=this.site?new T.Vector3(0,30,0):view.getCenter(new T.Vector3()).setY(28);
     cam.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(3000).add(c);cam.lookAt(c);
     const X=Math.abs(Math.cos(a)),Z=Math.abs(Math.sin(a)),scale=1.12*Math.max((W*X+D*Z)/w,((W*Z+D*X)*Math.sin(p)+130*Math.cos(p))/h)/this.zoom;
     Object.assign(cam,{left:-w*scale/2,right:w*scale/2,top:h*scale/2,bottom:-h*scale/2});cam.updateProjectionMatrix();
@@ -299,6 +336,8 @@ class House extends HTMLElement {
     const used=[];
     for(const {pos,label} of this.parts){
       let v=pos.clone().project(cam),x=(v.x+1)*w/2,y=(1-v.y)*h/2;
+      // While zoomed into a room, labels of rooms outside the view are hidden instead of piling up at the edges.
+      label.style.visibility=this.frame&&(Math.abs(v.x)>1.02||Math.abs(v.y)>1.02)?'hidden':'';
       const rw=label.offsetWidth/2+2,rh=label.offsetHeight/2+2;
       x=Math.max(rw,Math.min(w-rw,x));
       for(let step of [0,1,-1,2,-2,3,-3,4,-4]){

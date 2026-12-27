@@ -30,3 +30,11 @@ Aktive Geräte erscheinen an den Raumbeschriftungen: eingeschaltete Lampen, lauf
 
 ## Räume öffnen · 0.8.1
 Ein Klick oder Tipp auf eine Raumfläche oder Raumbeschriftung öffnet den Raum. Die Kamera fährt hinein und wechselt in die Innenansicht, falls es eine gibt. Räume ohne Innenansicht werden herangezoomt, ein zweiter Klick auf denselben Raum oder „Zurücksetzen“ zeigt wieder die ganze Etage. Ziehen dreht die Ansicht weiterhin, ohne einen Raum zu öffnen. Die Auswahlliste in der Seitenleiste wählt einen Raum nur aus.
+
+## Rollläden und beleuchtete Fenster · 0.9.0
+
+In der Außenansicht leuchten die Fenster bei Dämmerung und nachts, wenn im zugehörigen Raum Licht brennt. Farbe und Helligkeit folgen den Lampen. Ein geschlossener Rollladen verdeckt das Licht vollständig. Mit dem Zeitregler lässt sich der Effekt auch tagsüber prüfen.
+
+Das Panel liest die Öffnung aus Home Assistant. 0 % bedeutet geschlossen, 100 % bedeutet offen. Bei mehreren Rollläden im selben Bereich zeigt das Modell den Mittelwert der bekannten Positionen. Die Geräteliste zeigt jeden Wert einzeln. Ein Symbol am Raumnamen weist auf teilweise oder ganz geschlossene Rollläden hin. Nicht verfügbare Geräte gehen nicht in die Berechnung ein.
+
+Das vorhandene private Modell funktioniert ohne erneuten Import. Die Darstellung nutzt die senkrechten Fenster im Modell. Bei einfachen Grundrissen ohne Fenster bleiben das Raumsymbol und die Geräteliste verfügbar.

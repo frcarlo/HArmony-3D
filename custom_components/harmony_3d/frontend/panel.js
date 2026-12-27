@@ -1,4 +1,4 @@
-import * as T from './three.js?v=0.8.1';
+import * as T from './three.js?v=0.9.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -14,6 +14,7 @@ function solar(date,lat,lon){
   }
 }
 const ICONS={
+  blind:'<path d="M2 3h20v3H2zM4 7h16v3H4zm0 4h16v3H4zm0 4h16v2H4zm7 3h2v3h-2z"/>',
   light:'<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2M9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9z"/>',
   media:'<path d="M8 5v14l11-7z"/>',
   climate:'<path d="M12 2c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.6 1.4-4.2 2.6-5.3.2 2 1.1 3.2 2.4 3.6C11 8 11 5 12 2z"/>',
@@ -27,6 +28,7 @@ const DOMAINS=/^(light|sensor|binary_sensor|switch|cover|climate|media_player|fa
 // Which entity states count as an active device, and under which badge.
 function activity(s){
   const [domain]=s.entity_id.split('.'),a=s.attributes||{},on=s.state==='on';
+  if(isBlind(s)&&coverPosition(s)!==null&&coverPosition(s)<100)return 'blind';
   if(domain==='light')return on&&'light';
   if(domain==='media_player')return s.state==='playing'&&'media';
   if(domain==='climate')return ['heating','cooling','drying'].includes(a.hvac_action)&&'climate';
@@ -40,6 +42,101 @@ function activity(s){
   return false
 }
 const lightColor=a=>Array.isArray(a.rgb_color)?new T.Color().setRGB(...a.rgb_color.map(v=>v/255),T.SRGBColorSpace):new T.Color(0xffd29a);
+function coverPosition(s){
+  if(!s||!['open','closed','opening','closing'].includes(s.state))return null;
+  const pos=s.attributes.current_position;
+  return Number.isFinite(pos)?T.MathUtils.clamp(pos,0,100):s.state==='closed'?0:s.state==='open'?100:null
+}
+function isBlind(s){
+  if(!s.entity_id.startsWith('cover.'))return false;
+  const type=s.attributes.device_class;
+  return ['blind','shutter','shade','curtain'].includes(type)||
+    (!type&&/roll[oaä]|jalous|shutter|blind|shade|plissee/i.test(s.entity_id+' '+s.attributes.friendly_name))
+}
+function containsPoint(pts,x,z){
+  let hit=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+    const [a,b]=pts[i],[c,d]=pts[j];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit
+  }
+  return hit
+}
+
+// The approved model batches glass and frames with the rest of the building.
+// Read the local box transforms once, keeping the imported geometry untouched.
+function windowSurfaces(root,site,plan,floor){
+  if(!root)return [];
+  const levels=plan.map(f=>f.rooms.map(r=>r.points.split(' ').map(p=>p.split(',').map(Number))));
+  const extent=rooms=>Math.max(...rooms.flat().map(p=>p[0]));
+  const right=extent(levels[0]),panes=[],frames=[];
+  function register(parent,x,y,z,w,h,d){
+    const level=site?Math.floor(y/266):floor,rooms=levels[level];
+    if(!rooms)return;
+    const side=w<d,width=side?d:w;
+    const localX=x-(site&&level?right-extent(rooms):0);
+    // Exterior panes sit a few centimetres outside the walls.
+    const inset=site?12:0;
+    const px=T.MathUtils.clamp(localX+(side?(localX>extent(rooms)/2?-inset:inset):0),1,extent(rooms)-1);
+    const pz=T.MathUtils.clamp(z+(side?0:inset),1,Math.max(...rooms.flat().map(p=>p[1]))-1);
+    const index=rooms.findIndex(pts=>containsPoint(pts,px,pz));
+    if(index<0)return;
+    const room=plan[level].rooms[index];
+    // The original living-room module already draws its own interior blind.
+    if(!site&&room.live&&plan[0].living)return;
+    const sign=(side?px>extent(rooms)/2:pz>Math.max(...rooms.flat().map(p=>p[1]))/2)?1:-1;
+    const offset=(site?1:-1)*sign*((side?w:d)/2+2);
+    panes.push({room,parent,x:x+(side?offset:0),y,z:z+(side?0:offset),side,width,h})
+  }
+  const matrix=new T.Matrix4(),color=new T.Color();
+  root.traverse(o=>{
+    if(o.geometry?.type!=='BoxGeometry')return;
+    if(!o.isInstancedMesh){
+      if(site&&o.material.color.getHex()===0x507279){
+        const {width:w,height:h,depth:d}=o.geometry.parameters;
+        // The entrance and stairwell have separate, detailed panes in front.
+        if(w<d||h<200)register(o.parent,...o.position.toArray(),w,h,d)
+      }
+      return
+    }
+    if(!o.instanceColor)return;
+    for(let i=0;i<o.count;i++){
+      o.getColorAt(i,color);const tint=color.getHex();
+      o.getMatrixAt(i,matrix);
+      const m=matrix.elements,[x,y,z]=m.slice(12,15),w=m[0],h=m[5],d=m[10];
+      if(site?[0x415159,0x79959b,0xb4ccd6,0xb9c9cd].includes(tint):
+        [0xbadbe7,0x89b5d7].includes(tint)&&Math.abs(m[6])<.01){
+        register(o.parent,x,y,z,w,h,d)
+      }else if(!site&&floor===0&&tint===0x392b24&&h===5&&Math.min(w,d)===8){
+        // Ground-floor openings have no glass. Pair the horizontal frame rails.
+        const lower=frames.find(f=>f.x===x&&f.z===z&&f.w===w&&f.d===d);
+        if(lower)register(o.parent,x,(y+lower.y)/2,z,w,Math.abs(y-lower.y)-5,d);
+        else frames.push({x,y,z,w,d})
+      }
+    }
+  });
+  let glowMap;
+  if(site){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+    const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(32,26,3,32,26,49);
+    gradient.addColorStop(0,'#ffffff');gradient.addColorStop(.7,'#ffe9c9');gradient.addColorStop(1,'#c79a70');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+    glowMap=new T.CanvasTexture(canvas);glowMap.colorSpace=T.SRGBColorSpace
+  }
+  for(const p of panes){
+    const {parent,x,y,z,side,width,h}=p;
+    const box=new T.BoxGeometry(side?1:width,1,side?width:1);
+    if(site){
+      p.glow=new T.Mesh(box,new T.MeshBasicMaterial({map:glowMap,toneMapped:false,transparent:true,depthWrite:false}));
+      p.glow.position.set(x,y,z);p.glow.scale.y=h;p.glow.visible=false;parent.add(p.glow)
+    }
+    const texture=new T.DataTexture(new Uint8Array([135,138,139,255,225,222,210,255,214,211,199,255,202,199,189,255]),1,4);
+    texture.wrapT=T.RepeatWrapping;texture.colorSpace=T.SRGBColorSpace;texture.needsUpdate=true;
+    p.blind=new T.Mesh(box,new T.MeshStandardMaterial({map:texture,roughness:.8}));
+    p.blind.position.set(x,y,z);p.blind.visible=false;parent.add(p.blind)
+  }
+  return panes
+}
+
 const store=(key,value)=>{try{if(value===undefined)return localStorage.getItem('harmony3d.'+key);localStorage.setItem('harmony3d.'+key,value)}catch{return null}};
 
 // Only the installed integration supplies these modules, never the floor JSON.
@@ -73,7 +170,7 @@ class House extends HTMLElement {
   disconnectedCallback(){
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false
   }
-  clearScene(){this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose()})}
+  clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose()})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
     const root=this.shadowRoot,$=q=>root.querySelector(q);
@@ -185,6 +282,7 @@ class House extends HTMLElement {
     $('#status').textContent='Luftbildskizze · ohne Vermessung';
     const go=document.createElement('button');go.textContent=this.plan[0].name+' nach Norden ausrichten';
     go.onclick=()=>{this.build(0);$('#north').click()};$('#devices').append(go);
+    this.panes=windowSurfaces(this.scene,true,this.plan);this.updateWindows();
     this.garden(0)
   }
   garden(i){
@@ -243,6 +341,7 @@ class House extends HTMLElement {
       const area=new T.Box3();pts.forEach(([x,z])=>area.expandByPoint(new T.Vector3(x,0,z)));
       return {base,label,lamp,pts,area,pos:new T.Vector3(r.x,72,r.y)}
     });
+    this.panes=windowSurfaces(this.model?.inside,false,this.plan,i);
     this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0)
   }
@@ -286,10 +385,9 @@ class House extends HTMLElement {
     const f=this.$('figure').getBoundingClientRect(),ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2((e.clientX-f.left)/f.width*2-1,1-(e.clientY-f.top)/f.height*2),this.camera);
     const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
-    const inside=(pts,x,z)=>{let hit=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [a,b]=pts[i],[c,d]=pts[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit}return hit};
     for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
       if(!object.isMesh||!shown(object))continue;
-      const j=this.parts.findIndex(p=>p.pts&&inside(p.pts,point.x,point.z));
+      const j=this.parts.findIndex(p=>p.pts&&containsPoint(p.pts,point.x,point.z));
       if(j>=0){this.open(j);return}
     }
   }
@@ -350,7 +448,7 @@ class House extends HTMLElement {
   // Entities of one HA area (entity area first, device area as fallback), indexed once per registry update.
   inArea(area){
     const h=this.h;if(!h||!area)return [];
-    if(this.registry!==h.entities||this.deviceRegistry!==h.devices){
+    if(!this.areaIndex||this.registry!==h.entities||this.deviceRegistry!==h.devices){
       this.registry=h.entities;this.deviceRegistry=h.devices;this.areaIndex={};
       for(const e of Object.values(h.entities||{})){
         const id=!e.hidden&&(e.area_id||h.devices?.[e.device_id]?.area_id);
@@ -359,13 +457,54 @@ class House extends HTMLElement {
     }
     return (this.areaIndex[area]||[]).map(id=>h.states[id]).filter(Boolean)
   }
+  updateWindows(){
+    if(!this.panes?.length)return false;
+    const states=this.h?.states||this.snapshot||{},values=new Map();
+    for(const {room} of this.panes){
+      if(values.has(room))continue;
+      const entities=new Map(this.inArea(room.area).map(s=>[s.entity_id,s]));
+      if(room.live)for(const [id] of this.plan[0].living||[]){
+        if(states[id])entities.set(id,{...states[id],entity_id:id})
+      }
+      const positions=[],color=new T.Color(0);
+      let power=0;
+      for(const s of entities.values()){
+        if(isBlind(s)){
+          const pos=coverPosition(s);if(pos!==null)positions.push(pos)
+        }
+        if(s.entity_id.startsWith('light.')&&s.state==='on'){
+          const b=(s.attributes.brightness??255)/255;
+          color.add(lightColor(s.attributes).multiplyScalar(b));power+=b
+        }
+      }
+      if(power)color.multiplyScalar(1/power);
+      const open=positions.length?positions.reduce((a,b)=>a+b)/positions.length/100:1;
+      values.set(room,{open,color,opacity:this.night*Math.min(1,power)})
+    }
+    const key=JSON.stringify([...values.values()]);
+    if(key===this.windowKey)return false;
+    this.windowKey=key;
+    for(const {room,blind,glow,y,h} of this.panes){
+      const {open,color,opacity}=values.get(room);
+      blind.visible=open<1;blind.scale.y=h*(1-open);blind.position.y=y+h*open/2;
+      blind.material.map.repeat.y=blind.scale.y/5;
+      if(glow){
+        glow.visible=open>0&&opacity>0;glow.scale.y=h*open;glow.position.y=y-h*(1-open)/2;
+        glow.material.color.copy(color).multiplyScalar(1.25);glow.material.opacity=opacity
+      }
+    }
+    return true
+  }
   // Mark floors and rooms with active devices and switch the room lamps. Returns true after redrawing.
   activity(force){
+    const changed=this.updateWindows();
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
     const scan=r=>{
       const found={},lights=[];
-      for(const s of this.inArea(r.area)){
+      const entities=new Map(this.inArea(r.area).map(s=>[s.entity_id,s]));
+      if(r.live)for(const id of living)if(h.states[id])entities.set(id,h.states[id]);
+      for(const s of entities.values()){
         const kind=activity(s);if(!kind)continue;
         found[kind]=(found[kind]||0)+1;
         if(kind==='light'&&!(r.live&&living.has(s.entity_id)))lights.push([lightColor(s.attributes).getHex(),s.attributes.brightness??255])
@@ -375,7 +514,7 @@ class House extends HTMLElement {
     const floors=this.plan.map(f=>f.rooms.some(r=>r.area&&scan(r).found.light));
     const rooms=this.rooms&&!this.site?this.rooms.map(scan):[];
     const key=JSON.stringify([floors,rooms,this.night>.5]);
-    if(!force&&key===this.signature)return false;this.signature=key;
+    if(!force&&!changed&&key===this.signature)return false;this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
     rooms.forEach(({found,lights},j)=>{
       const part=this.parts[j];if(!part?.label)return;
@@ -389,16 +528,16 @@ class House extends HTMLElement {
         label.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>');
         label.lastChild.style.fill=kind==='light'?'#'+color.clone().lerp(new T.Color(0xc78a12),.45).getHexString():kind==='climate'?'#d0612b':'#2f6f64'
       }
-      label.title=Object.entries(found).map(([k,n])=>n+'× '+{light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',power:'Schalter an',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
+      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',power:'Schalter an',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
       if(base.material.emissive)base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0)
     });
-    this.summary(rooms[this.index]?.found);
+    this.roomStatus=rooms;this.summary(rooms[this.index]?.found);
     this.draw();return true
   }
   summary(found={}){
     const out=this.$('#summary');out.replaceChildren();if(this.site)return;
-    const words={light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],power:['Schalter an','Schalter an'],presence:['Anwesenheit','Anwesenheit'],open:['offen','offen'],vacuum:['saugt','saugen']};
+    const words={blind:['Rollladen unten oder teilweise offen','Rollläden unten oder teilweise offen'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],power:['Schalter an','Schalter an'],presence:['Anwesenheit','Anwesenheit'],open:['offen','offen'],vacuum:['saugt','saugen']};
     for(const kind of Object.keys(ICONS).filter(k=>found[k])){
       const n=found[kind],tag=document.createElement('span');
       tag.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>';
@@ -454,7 +593,8 @@ class House extends HTMLElement {
     $('#now').classList.toggle('active',this.clock==null);
     $('#shadows').classList.toggle('active',this.shadows);
     $('#shadows').hidden=!this.renderer;
-    if(this.rooms&&!this.site&&redraw!==false)this.activity(true);
+    if(redraw&&this.site)this.updateWindows();
+    if(redraw&&this.rooms&&this.activity(true))return;
     if(redraw)this.draw()
   }
   select(j){
@@ -463,7 +603,7 @@ class House extends HTMLElement {
     if(this.eye&&r.views)this.enter(0);
     else if(this.eye)this.leave();
     else {this.mode(false);this.draw()}
-    this.last=null;this.devices()
+    this.summary(this.roomStatus?.[j]?.found);this.last=null;this.devices()
   }
   devices(){
     if(this.site)return;
@@ -483,7 +623,7 @@ class House extends HTMLElement {
     if(!h){out.textContent=r.area?'Vorgesehener HA-Bereich · '+r.area:'Noch kein Bereich zugeordnet';return}
     const area=r.area;
     const entities=this.inArea(area).sort((a,b)=>Number(b.entity_id.startsWith('light.'))-Number(a.entity_id.startsWith('light.')));
-    const rows=entities.filter(s=>!r.live||!this.plan[0].living?.some(([id])=>id===s.entity_id)).map(s=>[s.entity_id,s.attributes.friendly_name||s.entity_id,h.formatEntityState?.(s)??s.state,!!activity(s)]);
+    const rows=entities.filter(s=>!r.live||!this.plan[0].living?.some(([id])=>id===s.entity_id)).map(s=>[s.entity_id,s.attributes.friendly_name||s.entity_id,isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s)]);
     const key=JSON.stringify([h.areas?.[area]?.name,rows]);if(key===this.last)return;this.last=key;
     out.textContent=area?(h.areas?.[area]?.name||area):'Kein Bereich zugeordnet';
     if(area&&!rows.length)out.append(' · Keine sichtbaren Geräte');

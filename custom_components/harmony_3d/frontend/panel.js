@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.13.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.13.0';
+import * as T from './three.js?v=0.14.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.14.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -66,6 +66,15 @@ function activity(s){
   }
   return false
 }
+// Current draw in watts, or null for everything that is not a readable power sensor.
+function watts(s){
+  const unit={W:1,kW:1000,MW:1e6}[s?.attributes.unit_of_measurement],v=parseFloat(s?.state);
+  return s?.attributes.device_class==='power'&&unit&&!offline(s)&&Number.isFinite(v)&&v>=0?v*unit:null
+}
+const digits=(v,n)=>v.toLocaleString('de-DE',{maximumFractionDigits:n});
+const showPower=w=>w>=1000?digits(w/1000,1)+'\u00a0kW':digits(w,w<10?1:0)+'\u00a0W';
+const showEnergy=k=>digits(k,k<10?1:0)+'\u00a0kWh';
+const BOLT='<path d="M13 2 5 13.500h5.500L9.500 22 19 10h-6z"/>';
 const LAMPS=8; // Placed lamps per floor that light up their surroundings. Further ones only glow.
 const lightColor=a=>Array.isArray(a.rgb_color)?new T.Color().setRGB(...a.rgb_color.map(v=>v/255),T.SRGBColorSpace):new T.Color(0xffd29a);
 function coverPosition(s){
@@ -273,7 +282,100 @@ class House extends HTMLElement {
   update(){
     clearTimeout(this.pending);this.pending=null;
     if(!this.ready||!this.h)return;
-    this.devices();this.activity();this.overview()
+    this.devices();this.activity();this.overview();this.loadEnergy()
+  }
+  // Devices and meters of the Home Assistant energy dashboard with today's use. Optional: without the
+  // dashboard only the current draw is shown.
+  async loadEnergy(){
+    const h=this.h,now=Date.now();
+    if(!h?.callWS||now-(this.energyTime||0)<300000)return;
+    this.energyTime=now;
+    try{
+      const prefs=await h.callWS({type:'energy/get_prefs'}),sources=prefs.energy_sources||[],devices=prefs.device_consumption||[];
+      // The grid used to be stored as a list of flows.
+      const meters=sources.filter(s=>['grid','gas','water'].includes(s.type)).flatMap(s=>s.flow_from?s.flow_from.map(f=>({type:s.type,id:f.stat_energy_from,rate:f.stat_rate})):[{type:s.type,id:s.stat_energy_from,rate:s.stat_rate}]).filter(m=>m.id);
+      const today={},ids=[...new Set([...devices.map(d=>d.stat_consumption),...meters.map(m=>m.id)])];
+      if(ids.length){
+        const start=new Date();start.setHours(0,0,0,0);
+        const stats=await h.callWS({type:'recorder/statistics_during_period',start_time:start.toISOString(),statistic_ids:ids,period:'5minute',types:['change'],units:{energy:'kWh',volume:'m³'}});
+        for(const [id,rows] of Object.entries(stats))if(rows.length)today[id]=Math.max(0,rows.reduce((sum,row)=>sum+(row.change||0),0))
+      }
+      this.energy={devices,meters,today,sources:new Set(sources.filter(s=>['solar','battery'].includes(s.type)).map(s=>s.stat_rate).filter(Boolean))}
+    }catch(error){
+      // "not_found": the dashboard has never been set up.
+      if(error?.code!=='not_found')console.warn('HArmony 3D: energy data not available',error);
+      return
+    }
+    if(this.ready){this.devices();this.overview()}
+  }
+  // Power sensors of a room with their current draw and, if known, today's use.
+  consumers(r){
+    const states=this.entitiesOf(r),here=new Set(states.map(s=>s.entity_id)),energy=this.energy,list=new Map();
+    for(const s of states){
+      const w=watts(s);
+      if(w!==null&&!energy?.sources.has(s.entity_id))list.set(s.entity_id,{id:s.entity_id,name:s.attributes.friendly_name||s.entity_id,w,device:this.h.entities[s.entity_id]?.device_id})
+    }
+    for(const d of energy?.devices||[]){
+      const id=[d.stat_rate,d.stat_consumption].find(id=>here.has(id));if(!id)continue;
+      const entry=list.get(id)||{id,name:this.h.states[id].attributes.friendly_name||id,w:null};
+      list.set(id,Object.assign(entry,{name:d.name||entry.name,kwh:energy.today[d.stat_consumption],stat:d.stat_consumption,parent:d.included_in_stat}))
+    }
+    return [...list.values()]
+  }
+  // Totals without counting anything twice: sub-meters behind another listed meter, and the phases
+  // of a device that also reports their sum.
+  total(list){
+    const stats=new Set(list.map(e=>e.stat).filter(Boolean)),top=list.filter(e=>!e.parent||!stats.has(e.parent)),devices=new Map();let w=0,kwh=null;
+    for(const e of top){
+      if(e.kwh!=null)kwh=(kwh||0)+e.kwh;
+      if(e.w!=null){const key=e.device||e.id;devices.set(key,[...(devices.get(key)||[]),e.w])}
+    }
+    for(const values of devices.values()){
+      const sum=values.reduce((a,b)=>a+b,0),max=Math.max(...values);
+      w+=values.length>2&&Math.abs(sum-2*max)<=2+max*.03?max:sum
+    }
+    return {w,kwh,measured:devices.size>0}
+  }
+  // Consumption of the open room, or of the whole house on the site view.
+  usage(){
+    const box=this.$('#power'),h=this.h;if(!box)return;
+    let entries=[],title='';
+    if(h&&this.site){
+      const {list,sum}=this.house(),e=this.energy,name={grid:'Netzbezug',gas:'Gas',water:'Wasser'};
+      if(list.length)entries.push({id:null,name:'Strom, einzeln gemessen',text:this.usageText(sum)});
+      for(const m of e?.meters||[]){
+        const v=e.today[m.id],s=h.states[m.id];if(v==null)continue;
+        const power=/Wh$/.test(s?.attributes.unit_of_measurement||'')||m.type==='grid';
+        entries.push({id:s?m.id:null,name:name[m.type],text:'heute\u00a0'+(power?showEnergy(v):m.type==='water'?digits(v*1000,0)+'\u00a0l':digits(v,2)+'\u00a0m³')})
+      }
+      title='Verbrauch im Haus'
+    }else if(h&&this.rooms){
+      const list=this.consumers(this.rooms[this.index]).sort((a,b)=>(b.w||0)-(a.w||0)||(b.kwh||0)-(a.kwh||0)||a.name.localeCompare(b.name,'de'));
+      entries=list.map(e=>({id:e.id,name:e.name,text:this.usageText(e)}));
+      if(list.length)title='Verbrauch '+this.usageText(this.total(list))
+    }
+    box.hidden=!entries.length;if(box.hidden){this.usageKey=null;return}
+    box.querySelector('summary').textContent=title;
+    // Rows keep their order while the card is open, so nothing jumps away under a finger.
+    const key=JSON.stringify([!!this.site,this.floor,this.index,entries.map(e=>e.id+e.name).sort()]);
+    if(key!==this.usageKey){
+      if(!this.usageKey||JSON.parse(this.usageKey).slice(0,3).join()!==[!!this.site,this.floor,this.index].join())box.open=!!this.site;
+      this.usageKey=key;this.usageRows=new Map();box.querySelectorAll('.row').forEach(e=>e.remove());
+      for(const e of entries){const row=this.row(e.id||'',e.name,'',false,!!e.id);this.usageRows.set(e.id+e.name,row);box.append(row)}
+    }
+    for(const e of entries)this.usageRows.get(e.id+e.name).update(e.text,false)
+  }
+  usageText({w,kwh,measured=true}){return [w!=null&&measured?showPower(w):'',kwh!=null?'heute\u00a0'+showEnergy(kwh):''].filter(Boolean).join(' · ')||'–'}
+  // Everything measured in the house, each sensor once, with the room it belongs to.
+  house(){
+    const seen=new Set(),list=[],rooms=[];
+    const add=(r,place)=>{
+      const own=this.consumers(r).filter(e=>!seen.has(e.id)&&seen.add(e.id));
+      list.push(...own);if(place&&own.length)rooms.push({...place,w:this.total(own).w})
+    };
+    this.plan.forEach((f,i)=>f.rooms.forEach((r,j)=>add(r,{i,j,room:r.label})));
+    if(this.plan[0].outside)add({area:'',extra:this.plan[0].outside});
+    return {list,rooms:rooms.sort((a,b)=>b.w-a.w),sum:this.total(list)}
   }
   // Assignments and furniture made in the editor. Without them the imported model is shown unchanged.
   async loadEdits(){
@@ -291,7 +393,7 @@ class House extends HTMLElement {
   }
   applyEdits(){
     this.assignRooms();
-    this.last=this.signature=this.overviewKey=null;
+    this.last=this.signature=this.overviewKey=this.usageKey=null;
     if(!this.site)this.parts?.forEach((part,j)=>part.lamp??=this.roomLamp(this.rooms[j],part.pts));
     this.furnish();this.update()
   }
@@ -406,7 +508,7 @@ class House extends HTMLElement {
     <div id="cards"></div><div id="angles" hidden></div>
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
-    <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
+    <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
     <nav aria-label="Etagen"></nav></main>`;
     this.$=$;const fig=$('figure');
     this.plan.forEach(({name},i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>this.build(i);$('nav').append(b)});
@@ -427,7 +529,7 @@ class House extends HTMLElement {
     $('#now').onclick=()=>{this.clock=null;this.sunlight()};
     $('#shadows').onclick=()=>{this.shadows=!this.shadows;store('shadows',this.shadows?'on':'off');this.sunlight()};
     this.timer=setInterval(()=>{if(this.clock==null)this.sunlight()},60000);
-    this.width=0;this.height=0;this.overviewKey=null;this.shift=0;this.ready=true;
+    this.width=0;this.height=0;this.overviewKey=this.usageKey=null;this.shift=0;this.ready=true;
     $('select').onchange=e=>this.select(+e.target.value);
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
@@ -860,6 +962,7 @@ class House extends HTMLElement {
     this.setCard(card);this.summary(this.roomStatus?.[j]?.found);this.last=null;this.devices()
   }
   devices(){
+    this.usage();
     if(this.site&&!(this.h&&this.plan[0].outside)){this.$('#edit').hidden=true;return}
     this.$('#edit').hidden=!!this.site||!this.renderer||!this.edits||!this.h?.user?.is_admin;
     const h=this.h,$=this.$,out=$('#devices'),r=this.site?{area:'',extra:this.plan[0].outside,title:'Außenbereich'}:this.rooms[this.index];
@@ -875,7 +978,8 @@ class House extends HTMLElement {
     this.climate(r);
     // Devices added by hand in the editor are never folded away.
     const added=new Set(r.base&&r.extra!==r.base.extra?r.extra.filter(id=>!r.base.extra?.includes(id)):[]);
-    const all=this.entitiesOf(r).filter(s=>!fixed.has(s.entity_id)).map(s=>({s,rank:added.has(s.entity_id)&&rank(s)<0?20:rank(s),name:s.attributes.friendly_name||s.entity_id}))
+    const metered=new Set(this.site?[]:this.consumers(r).map(e=>e.id));
+    const all=this.entitiesOf(r).filter(s=>!fixed.has(s.entity_id)&&(added.has(s.entity_id)||!metered.has(s.entity_id))).map(s=>({s,rank:added.has(s.entity_id)&&rank(s)<0?20:rank(s),name:s.attributes.friendly_name||s.entity_id}))
       .sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
     const main=all.filter(e=>e.rank>=0),more=all.filter(e=>e.rank<0);
     // Rebuild only when the set of devices changes. Otherwise a sensor update could swallow a tap.
@@ -938,8 +1042,17 @@ class House extends HTMLElement {
     if(lights.length)cards.push([names(lights).includes(',')?'Lichter an':'Licht an',names(lights),'light',lights[0]]);
     if(media.length){const {s,room}=media[0],a=s.attributes;cards.push([a.media_title||'Wiedergabe',[a.media_artist,room].filter(Boolean).join(' · '),'media',media[0],a.entity_picture])}
     if(open.length)cards.push([open.length===1?'Fenster/Tür offen':open.length+' Fenster/Türen offen',names(open),'open',open[0]]);
+    const {rooms,sum}=this.house(),grid=(this.energy?.meters||[]).filter(m=>m.type==='grid').map(m=>watts(h.states[m.rate])).filter(v=>v!==null);
+    const draw=grid.length?grid.reduce((a,b)=>a+b):sum.w;
+    let usage='';
+    if(rooms.length&&draw>=1){
+      // The watts change constantly. They are written into the existing card further down.
+      usage=showPower(draw)+(grid.length?' Netzbezug':' gemessen');
+      cards.push(['',rooms.filter(r=>r.w>=1).slice(0,2).map(r=>r.room).join(', '),'power',{i:rooms[0].i,j:rooms[0].j}])
+    }
+    const label=()=>{const e=this.$('#cards [data-usage] strong');if(e&&e.textContent!==usage)e.textContent=usage};
     const key=JSON.stringify([w?.state,temp,dark,cards.map(([a,b,c,e,p])=>[a,b,c,e.i,e.j,p])]);
-    if(key===this.overviewKey)return;this.overviewKey=key;
+    if(key===this.overviewKey){label();return}this.overviewKey=key;
     const $=this.$,svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
     $('#weather').innerHTML=w?svg(WEATHER[weatherIcon(w.state,dark)]):'';
     if(w&&Number.isFinite(temp))$('#weather').append(Math.round(temp)+'°');
@@ -947,11 +1060,12 @@ class House extends HTMLElement {
       const b=document.createElement('button'),box=document.createElement('span'),t=document.createElement('strong'),d=document.createElement('small');
       // Only pictures served by this Home Assistant, never external addresses.
       if(picture?.startsWith('/')&&!picture.startsWith('//')){const img=document.createElement('img');img.src=picture;img.alt='';b.append(img)}
-      else b.innerHTML=svg(ICONS[icon]);
+      else b.innerHTML=svg(icon==='power'?BOLT:ICONS[icon]);
+      if(icon==='power')b.dataset.usage='';
       t.textContent=title;d.textContent=text;box.append(t,d);b.append(box);
       b.onclick=()=>{if(this.site||this.floor!==i)this.build(i);else if(this.eye)this.leave();this.open(j)};
       return b
-    }))
+    }));label()
   }
 }
 if(!customElements.get('harmony-house'))customElements.define('harmony-house',House);

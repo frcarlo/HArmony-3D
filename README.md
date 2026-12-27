@@ -38,3 +38,8 @@ In der Außenansicht leuchten die Fenster bei Dämmerung und nachts, wenn im zug
 Das Panel liest die Öffnung aus Home Assistant. 0 % bedeutet geschlossen, 100 % bedeutet offen. Bei mehreren Rollläden im selben Bereich zeigt das Modell den Mittelwert der bekannten Positionen. Die Geräteliste zeigt jeden Wert einzeln. Ein Symbol am Raumnamen weist auf teilweise oder ganz geschlossene Rollläden hin. Nicht verfügbare Geräte gehen nicht in die Berechnung ein.
 
 Das vorhandene private Modell funktioniert ohne erneuten Import. Die Darstellung nutzt die senkrechten Fenster im Modell. Bei einfachen Grundrissen ohne Fenster bleiben das Raumsymbol und die Geräteliste verfügbar.
+
+## Neue Oberfläche · 0.10.0
+Das Modell füllt jetzt den ganzen Bildschirm. Etagen und Grundstück liegen im Dock am unteren Rand, Tageszeit, Draufsicht, Kompass und Zoom in runden Schaltflächen. Neben dem Titel stehen Uhrzeit und Wetter aus Home Assistant. Karten zeigen eingeschaltete Lichter, laufende Wiedergabe und offene Fenster oder Türen im ganzen Haus. Ein Tipp auf eine Karte öffnet den ersten betroffenen Raum.
+
+Die Raumkarte erscheint erst, wenn ein Raum geöffnet wird. Lichter lassen sich dort direkt schalten, ein Tipp auf den Gerätenamen öffnet weiterhin den Dialog von Home Assistant. Nachts wechselt die gesamte Oberfläche in dunkle Farben. Das Mausrad zoomt. Das vorhandene private Modell funktioniert ohne erneuten Import.

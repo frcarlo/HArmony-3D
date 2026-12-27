@@ -43,3 +43,6 @@ Das vorhandene private Modell funktioniert ohne erneuten Import. Die Darstellung
 Das Modell füllt jetzt den ganzen Bildschirm. Etagen und Grundstück liegen im Dock am unteren Rand, Tageszeit, Draufsicht, Kompass und Zoom in runden Schaltflächen. Neben dem Titel stehen Uhrzeit und Wetter aus Home Assistant. Karten zeigen eingeschaltete Lichter, laufende Wiedergabe und offene Fenster oder Türen im ganzen Haus. Ein Tipp auf eine Karte öffnet den ersten betroffenen Raum.
 
 Die Raumkarte erscheint erst, wenn ein Raum geöffnet wird. Lichter lassen sich dort direkt schalten, ein Tipp auf den Gerätenamen öffnet weiterhin den Dialog von Home Assistant. Nachts wechselt die gesamte Oberfläche in dunkle Farben. Das Mausrad zoomt. Das vorhandene private Modell funktioniert ohne erneuten Import.
+
+## Erdgeschoss im Garten · 0.11.0
+Das aufgeschnittene Erdgeschoss steht jetzt auf dem Grundstück, mit Terrasse, Rasen, Zufahrt, Hecken und Bäumen. Bäume, die beim Drehen die Räume verdecken würden, blenden sich aus. Der Rasen endet einige Meter hinter der Terrasse, das vollständige Grundstück zeigt weiterhin der Lageplan. Die Darstellung setzt ein privates Modell mit Grundstück voraus und nutzt die vorhandenen Daten ohne erneuten Import.

@@ -1,4 +1,4 @@
-import * as T from './three.js?v=0.10.0';
+import * as T from './three.js?v=0.11.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -162,6 +162,73 @@ async function loadModules(sources){
     return api;
   }finally{Object.values(urls).forEach(url=>URL.revokeObjectURL(url))}
 }
+// Garden around the ground-floor cutaway, in floor-plan centimetres. It reuses the approved
+// site model but leaves out the closed house, and ends a few metres behind the terrace.
+function gardenAround(api,outline,house){
+  if(!api.makeSite||!api.landscape||!outline)return null;
+  const EDGE=-900,site=api.makeSite(T,outline),group=site.scene.children.find(o=>o.isGroup);
+  const local=site.shrubs.parent,garden=new T.Group(),plants=new T.Group();
+  site.scene.updateMatrixWorld(true);
+  const toPlan=local.matrixWorld.clone().invert().multiply(group.matrixWorld);
+  let pts=outline.map(([x,z])=>new T.Vector3(x,0,z).applyMatrix4(toPlan));
+  pts=pts.flatMap((a,i)=>{
+    const b=pts[(i+1)%pts.length],out=a.z>=EDGE?[a]:[];
+    if((a.z<EDGE)!==(b.z<EDGE))out.push(a.clone().lerp(b,(EDGE-a.z)/(b.z-a.z)));
+    return out
+  });
+  const lawn=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(pts.map(v=>new T.Vector2(v.x,-v.z))),{depth:45,bevelEnabled:false}),
+    [new T.MeshStandardMaterial({color:0x7f9f62,roughness:1}),new T.MeshStandardMaterial({color:0x6e5a45,roughness:1})]);
+  lawn.rotation.x=-Math.PI/2;lawn.position.y=-53;garden.add(lawn);
+  // Driveway and paths are the only flat pieces of the site model.
+  const flat=[...group.children.filter(o=>o.geometry?.type==='ShapeGeometry'),
+    ...local.children.filter(o=>o.geometry?.type==='BoxGeometry'&&!o.isInstancedMesh&&o.geometry.parameters.height<=4&&o.position.y<=2)];
+  for(const o of flat){if(o.parent===group)o.applyMatrix4(toPlan);garden.add(o)}
+  const trees=[],matrix=new T.Matrix4(),color=new T.Color();
+  site.leaves.updateMatrix();
+  for(const mesh of [...site.leaves.children]){
+    const trunk=mesh.geometry.type==='CylinderGeometry';
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);matrix.premultiply(toPlan);mesh.setMatrixAt(i,matrix);
+      if(trunk)trees.push({x:matrix.elements[12],z:matrix.elements[14],top:0,reach:0,items:[]})
+    }
+    garden.add(mesh)
+  }
+  api.landscape(T,garden,plants,false);garden.add(plants);
+  garden.traverse(mesh=>{
+    if(!mesh.isInstancedMesh)return;
+    let n=0;
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);if(matrix.elements[14]<EDGE+40)continue;
+      mesh.getColorAt(i,color);mesh.setMatrixAt(n,matrix);mesh.setColorAt(n++,color)
+    }
+    mesh.count=n
+  });
+  // Remember which instances form a tree, so trees in front of the rooms can step aside.
+  const size=new T.Vector3();
+  for(const mesh of garden.children.filter(o=>o.isInstancedMesh&&o.material.flatShading))for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix);size.setFromMatrixScale(matrix);
+    const [x,y,z]=matrix.elements.slice(12,15),tree=trees.reduce((a,b)=>Math.hypot(a.x-x,a.z-z)<Math.hypot(b.x-x,b.z-z)?a:b);
+    tree.items.push({mesh,i,matrix:matrix.clone()});tree.top=Math.max(tree.top,y+size.y);
+    if(y>100)tree.reach=Math.max(tree.reach,Math.hypot(tree.x-x,tree.z-z)+size.x)
+  }
+  const none=new T.Matrix4().makeScale(0,0,0);
+  garden.userData.clearView=(angle,pitch)=>{
+    let changed=false;
+    for(const tree of trees){
+      const length=tree.top/Math.tan(Math.max(.2,pitch)),r=tree.reach*.8;let hide=false;
+      for(let k=0;k<=12&&!hide;k++){
+        const x=tree.x-Math.sin(angle)*length*k/12,z=tree.z-Math.cos(angle)*length*k/12;
+        hide=x>house.min.x-r&&x<house.max.x+r&&z>house.min.z-r&&z<house.max.z+r
+      }
+      if(hide===!!tree.hidden)continue;tree.hidden=hide;changed=true;
+      for(const {mesh,i,matrix} of tree.items){mesh.setMatrixAt(i,hide?none:matrix);mesh.instanceMatrix.needsUpdate=true}
+    }
+    return changed
+  };
+  // Release the unused closed house.
+  site.scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
+  return garden
+}
 class House extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this.floor=0}
   set panel(p){
@@ -180,7 +247,7 @@ class House extends HTMLElement {
     cancelAnimationFrame(this.slide);
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false
   }
-  clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose()})}
+  clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
     const root=this.shadowRoot,$=q=>root.querySelector(q);
@@ -218,7 +285,7 @@ class House extends HTMLElement {
     #sky div{display:flex;gap:6px}#sky button{flex:1;min-height:38px;border-radius:19px;background:var(--fill)}#sky button.active{background:var(--accent);color:#fff}
     #angles{position:absolute;z-index:2;left:50%;bottom:86px;transform:translateX(-50%);display:flex;gap:6px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:4px}
     #angles button{flex:none;height:36px;padding:0 14px;border-radius:18px;box-shadow:var(--shade);font-size:14px}#angles button.active{background:var(--accent);color:#fff}
-    .inside header{margin:-10px 0 0 -14px;padding:10px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
+    :is(.inside,.planted) header{margin:-10px 0 0 -14px;padding:10px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
     #cards{position:absolute;z-index:2;top:22px;right:22px;width:236px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
     #cards button{display:flex;align-items:center;gap:11px;text-align:left;padding:11px 14px;border-radius:16px;box-shadow:var(--shade);min-width:0}
     #cards span{min-width:0}#cards strong,#cards small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cards strong{font-size:14px}
@@ -244,7 +311,7 @@ class House extends HTMLElement {
       #cards{top:76px;left:0;right:0;width:auto;flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:2px 14px 14px}#cards button{flex:0 0 auto;max-width:210px;padding:8px 12px}
       nav{bottom:12px}nav button{height:40px;padding:0 12px;font-size:14px}
       #tools{left:50%;transform:translateX(-50%);bottom:74px;flex-direction:row}#tools button{width:40px;height:40px}#sky{left:12px;right:12px;width:auto;bottom:122px}
-      .inside header{margin:-6px 0 0 -6px;padding:6px 14px 6px 6px}
+      :is(.inside,.planted) header{margin:-6px 0 0 -6px;padding:6px 14px 6px 6px}
       #angles{bottom:120px}
       aside{top:auto;left:10px;right:10px;bottom:72px;width:auto;max-height:42%;transform:translateY(16px)}
       .open #tools{display:none}.open #angles{bottom:calc(42% + 78px)}
@@ -268,7 +335,7 @@ class House extends HTMLElement {
     try{this.renderer=new T.WebGLRenderer({alpha:true,antialias:true})}catch{fig.textContent='Für die 3D-Ansicht bitte WebGL 2 aktivieren.'}
     if(this.renderer){
       const r=this.renderer;fig.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
-      r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
+      r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
     }
     this.shadows=store('shadows')!=='off';this.clock=null;
     const range=$('#sky input');
@@ -289,13 +356,13 @@ class House extends HTMLElement {
     $('#inside').onclick=()=>this.enter(0);
     $('#reset').onclick=()=>this.eye?(this.site?this.garden(this.viewIndex):this.enter(this.viewIndex)):this.reset();
     $('#top').onclick=()=>{this.angle=0;this.pitch=1.5707;this.draw()};
-    const zoom=f=>{this.zoom=Math.max(.65,Math.min(2,this.zoom*f));this.draw()};
+    const zoom=f=>{this.zoom=Math.max(.65,Math.min(2,this.zoom*f));this.redraw()};
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
     fig.onpointerdown=e=>{if(e.target.closest('button'))return;fig.setPointerCapture(e.pointerId);this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
-    fig.onpointermove=e=>{if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.draw()};
+    fig.onpointermove=e=>{if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.redraw()};
     fig.onpointerup=e=>{const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6)this.pick(e)};
     fig.onlostpointercapture=()=>this.drag=null;
-    this.observer=new ResizeObserver(()=>this.draw());this.observer.observe(fig);if(this.floor===-1)this.showSite();else this.build(this.floor)
+    this.observer=new ResizeObserver(()=>this.redraw());this.observer.observe(fig);if(this.floor===-1)this.showSite();else this.build(this.floor)
   }
   reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:-.32;this.pitch=this.site?1.5707:.98;this.zoom=1;this.draw()}
   showSite(){
@@ -307,6 +374,7 @@ class House extends HTMLElement {
       const label=document.createElement('span');label.className='landmark';label.textContent=name;
       $('figure').append(label);return {label,pos:new T.Vector3(x,5,z)}
     });
+    this.garden3d=null;$('main').classList.remove('planted');
     this.site=this.api.makeSite(T,this.plan[0].site);
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
@@ -384,6 +452,18 @@ class House extends HTMLElement {
       const area=new T.Box3();pts.forEach(([x,z])=>area.expandByPoint(new T.Vector3(x,0,z)));
       return {base,label,lamp,pts,area,pos:new T.Vector3(r.x,72,r.y)}
     });
+    this.garden3d=i===0&&this.model?gardenAround(this.api,level.site,this.bounds.clone()):null;
+    if(this.garden3d){
+      scene.add(this.garden3d);
+      // Close the open stairwell, otherwise the lawn shows through.
+      this.rooms.forEach((r,j)=>{
+        if(!r.hideBase)return;
+        const floor=new T.Mesh(this.parts[j].base.geometry.clone(),new T.MeshStandardMaterial({color:0x6b5d4e}));
+        floor.rotation.x=-Math.PI/2;floor.position.y=-29;this.garden3d.add(floor)
+      });
+      this.bounds.expandByPoint(new T.Vector3(0,0,-380)).expandByPoint(new T.Vector3(0,0,960))
+    }
+    $('main').classList.toggle('planted',!!this.garden3d);
     this.panes=windowSurfaces(this.model?.inside,false,this.plan,i);
     this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0,false);this.overview()
@@ -402,7 +482,8 @@ class House extends HTMLElement {
     $('main').classList.toggle('inside',!!inRoom);
     this.parts.forEach(({label})=>label.hidden=inRoom);
     if(this.model){
-      this.model.cut.visible=!inRoom;this.model.inside.visible=inRoom
+      this.model.cut.visible=!inRoom;this.model.inside.visible=inRoom;
+      if(this.garden3d)this.garden3d.visible=!inRoom
     }
     this.inRoom=inRoom&&!!this.model;this.sunlight(false);
     this.tree()
@@ -452,7 +533,7 @@ class House extends HTMLElement {
     const step=now=>{
       const t=time?Math.min(1,(now-start)/time):1,k=t<.5?4*t*t*t:1-(-2*t+2)**3/2;
       this.frame=new T.Box3(from.min.clone().lerp(target.min,k),from.max.clone().lerp(target.max,k));
-      this.pitch=pitch+(steep-pitch)*k;this.draw();
+      this.pitch=pitch+(steep-pitch)*k;this.redraw();
       if(t<1)this.flight=requestAnimationFrame(step);else done?.()
     };
     this.flight=requestAnimationFrame(step)
@@ -468,13 +549,16 @@ class House extends HTMLElement {
     const from=this.shift||0,to=open?1:0,start=performance.now(),time=matchMedia('(prefers-reduced-motion: reduce)').matches?0:320;
     const step=now=>{
       const t=time?Math.max(0,Math.min(1,(now-start)/time)):1;
-      this.shift=from+(to-from)*(1-(1-t)**3);this.draw();
+      this.shift=from+(to-from)*(1-(1-t)**3);this.redraw();
       if(t<1)this.slide=requestAnimationFrame(step)
     };
     if(from===to)this.draw();else this.slide=requestAnimationFrame(step)
   }
-  draw(){
+  // Camera moves keep the existing shadow map, every other change renders it again.
+  redraw(){this.draw(false)}
+  draw(shadows=true){
     if(!this.renderer||!this.parts)return;
+    if(shadows)this.renderer.shadowMap.needsUpdate=true;
     const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;if(!w||!h)return;
     const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||this.bounds,W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;
     if(this.width!==w||this.height!==h){this.renderer.setSize(w,h,false);this.width=w;this.height=h}
@@ -483,6 +567,7 @@ class House extends HTMLElement {
       lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.updateProjectionMatrix();
       this.renderer.render(this.scene,lens);return
     }
+    if(!this.site&&this.garden3d?.userData.clearView(a,p))this.renderer.shadowMap.needsUpdate=true;
     const bearing=a+(this.site?0:(this.api.siteYaw||0));
     this.$('#north span').style.transform='rotate('+Math.atan2(Math.sin(bearing),Math.cos(bearing)*Math.sin(p))+'rad)';
     const c=this.site?new T.Vector3(0,30,0):view.getCenter(new T.Vector3()).setY(28);
@@ -640,7 +725,7 @@ class House extends HTMLElement {
     if(this.hemi){
       this.hemi.color.copy(mix(0x5c6c9c,0xfffaf1,day).lerp(new T.Color(0xffd3ad),warm*day*.4));
       this.hemi.groundColor.copy(mix(0x232c3c,0xc0cddb,day));
-      this.hemi.intensity=(.45+1.05*day)*(this.inRoom?.55:1)
+      this.hemi.intensity=(.45+1.05*day+(this.garden3d&&!this.inRoom?.4*(1-day):0))*(this.inRoom?.55:1)
     }
     const sky=mix(0x1c2538,0xdcebfa,day).lerp(new T.Color(0xf5c49a),warm*day*.55);
     if(this.scene?.background?.isColor)this.scene.background.copy(sky);

@@ -91,7 +91,7 @@ button.item{width:100%;background:none;text-align:left}button.item[aria-pressed=
 .finish{position:sticky;bottom:-18px;margin:16px -18px -18px;padding:12px 18px 16px;background:linear-gradient(var(--card),var(--card)),var(--card);border-top:1px solid var(--line);z-index:1}
 .finish button{min-height:44px;border-radius:14px;background:var(--fill);font-weight:600}.finish .save{background:var(--accent);color:#fff}.finish button:disabled{opacity:.5;cursor:default}
 .finish p{margin:0 0 8px;color:var(--ink)}figure:focus{outline:none}
-@media(max-width:759px){.editing #tools{display:flex!important;bottom:calc(46% + 12px)}.catalog{grid-template-columns:repeat(4,1fr)}}
+@container (max-width:559.98px) or ((max-width:759.98px) and (min-height:500px)){.editing #tools{display:flex!important;bottom:calc(46% + 12px)}.catalog{grid-template-columns:repeat(4,1fr)}}
 `;
 
 export class Editor{

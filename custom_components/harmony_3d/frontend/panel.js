@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.15.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.15.0';
+import * as T from './three.js?v=0.15.1';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.15.1';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -425,6 +425,24 @@ class House extends HTMLElement {
     const lamp=new T.PointLight(0xffd29a,0,Math.max(260,reach*.9),1.4);lamp.position.set(r.x,175,r.y);this.scene.add(lamp);return lamp
   }
   set narrow(v){this.classList.toggle('narrow',!!v)}
+  // Home Assistant keeps custom panels clear of the safe areas with padding. The space at the top stays,
+  // the model extends to the other edges and the style sheet keeps only the controls clear of them.
+  inset(){
+    const q=this.parentElement?.localName==='ha-panel-custom'?this.parentElement.style:{};
+    for(const side of ['Top','Right','Bottom','Left'])this.style.setProperty('--pad-'+side.toLowerCase(),q['padding'+side]||'0px')
+  }
+  // Same limits as the container queries: upright phone, phone on its side, everything else.
+  layout(){
+    const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;
+    return h<500&&w>=560?'flat':w<760?h>w?'tall':'phone':'wide'
+  }
+  resized(){
+    if(!this.renderer||!this.$('figure').clientWidth)return;
+    this.inset();const now=this.layout();
+    // Turning the phone needs another viewing direction, not only another size.
+    if(this.seen&&this.seen!==now){this.zoom=1;this.pan=[0,0];if(!this.eye&&!this.site){this.angle=this.facing();if(!this.frame)this.pitch=.98}}
+    this.seen=now;this.redraw()
+  }
   connectedCallback(){this.start()}
   disconnectedCallback(){
     cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
@@ -433,10 +451,10 @@ class House extends HTMLElement {
   clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
-    const root=this.shadowRoot,$=q=>root.querySelector(q);
+    const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;
     root.innerHTML=`<style>
     :host{--ink:#1b2b2f;--soft:#5a6d6e;--card:#fffffff2;--line:#1b2b2f1a;--fill:#1b2b2f0d;--accent:#12695a;--on:#a86a00;--shade:0 1px 2px #1b2b2f14,0 6px 20px #1b2b2f1a;
-      display:block;position:relative;height:100vh;height:100dvh;overflow:hidden;overflow:clip;color:var(--ink);background:#f4f4ef;font:15px/1.4 var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
+      --pad-top:0px;--pad-right:0px;--pad-bottom:0px;--pad-left:0px;display:block;position:relative;container-type:size;height:calc(100vh - var(--pad-top));height:calc(100dvh - var(--pad-top));margin:0 calc(-1*var(--pad-right)) calc(-1*var(--pad-bottom)) calc(-1*var(--pad-left));overflow:hidden;overflow:clip;color:var(--ink);background:#f4f4ef;font:15px/1.4 var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
     :host(.night){--ink:#eef3f2;--soft:#a9b8bd;--card:#222d3df2;--line:#ffffff1f;--fill:#ffffff14;--accent:#1f8a76;--on:#ffc766;--shade:0 1px 2px #0004,0 6px 20px #0005;background:#161d2b}
     *{box-sizing:border-box}[hidden]{display:none!important}
     button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:var(--card)}
@@ -455,7 +473,7 @@ class House extends HTMLElement {
     figure button,.landmark{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;display:flex;align-items:center;gap:5px;min-height:30px;padding:0 12px;border-radius:15px;background:var(--card);box-shadow:var(--shade);font-size:13px;font-weight:600;transition:background .2s,color .2s}
     .landmark{pointer-events:none;font-weight:500}figure button svg{width:14px;height:14px}
     figure button.active{background:var(--accent);color:#fff}figure button.active svg{fill:#fff!important}
-    nav{position:absolute;z-index:3;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:2px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:26px;background:var(--card);box-shadow:var(--shade)}
+    nav{position:absolute;z-index:3;bottom:20px;left:0;right:0;width:fit-content;margin:0 auto;display:flex;gap:2px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:26px;background:var(--card);box-shadow:var(--shade)}
     nav button{flex:none;height:42px;padding:0 17px;border-radius:21px;background:none;font-weight:500}nav button:hover{background:var(--fill)}
     nav button.active{background:var(--accent);color:#fff}
     nav button.lit::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#f0b43c;margin-left:7px;vertical-align:1px}
@@ -466,7 +484,7 @@ class House extends HTMLElement {
     #sky{position:absolute;z-index:4;left:76px;bottom:20px;width:290px;padding:14px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
     #sky input{width:100%;accent-color:var(--accent);margin:12px 0}#sky output{font-weight:600}
     #sky div{display:flex;gap:6px}#sky button{flex:1;min-height:38px;border-radius:19px;background:var(--fill)}#sky button.active{background:var(--accent);color:#fff}
-    #angles{position:absolute;z-index:2;left:50%;bottom:86px;transform:translateX(-50%);display:flex;gap:6px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:4px}
+    #angles{position:absolute;z-index:2;left:0;right:0;width:fit-content;margin:0 auto;bottom:86px;display:flex;gap:6px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:4px}
     #angles button{flex:none;height:36px;padding:0 14px;border-radius:18px;box-shadow:var(--shade);font-size:14px}#angles button.active{background:var(--accent);color:#fff}
     :is(.inside,.planted) header{margin:-10px 0 0 -14px;padding:10px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
     #cards{position:absolute;z-index:2;top:22px;right:22px;width:236px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
@@ -492,17 +510,17 @@ class House extends HTMLElement {
     .switch::before{content:'';display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .2s}
     .switch[aria-checked=true]{background:#e0a02a}.switch[aria-checked=true]::before{transform:translateX(18px)}.switch:disabled{opacity:.4}
     nav button b{display:none;font-weight:inherit}
-    @media(max-width:759px){
-      :host{--top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--low:max(12px,calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) - 8px))}
+    @container (max-width:559.98px) or ((max-width:759.98px) and (min-height:500px)){
+      main{--top:max(0px,calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) - var(--pad-top)));--low:max(12px,calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) - 8px))}
       header,:is(.inside,.planted) header{top:0;left:0;right:0;margin:0;padding:calc(var(--top) + 8px) 16px 8px;border-radius:0 0 20px 20px;background:var(--card);box-shadow:var(--shade);display:flex;flex-wrap:wrap;align-items:center;min-height:calc(var(--top) + 60px)}
       :host(.narrow) header{padding-left:62px}#menu{position:absolute;left:10px;bottom:8px;width:44px;height:44px;box-shadow:none;background:none}#menu svg{width:22px;height:22px}
       header div{flex:1 0 100%;gap:10px}h1{flex:1;min-width:0;font-size:20px;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header small{font-size:12px;line-height:16px}
       #cards{top:calc(var(--top) + 68px);left:0;right:0;width:auto;flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:2px 12px 12px}
       #cards button{flex:0 0 auto;max-width:200px;height:40px;gap:7px;padding:0 13px 0 10px;border-radius:20px}#cards strong{font-size:13px;font-weight:600}#cards small{display:none}
       #cards img{width:26px;height:26px;margin:0;border-radius:6px}
-      nav{bottom:var(--low);left:12px;right:12px;max-width:none;transform:none}nav button{flex:1 0 auto;height:44px;padding:0 9px;font-size:14px}
+      nav{bottom:var(--low);left:12px;right:12px;width:auto;max-width:none}nav button{flex:1 0 auto;height:44px;padding:0 9px;font-size:14px}
       nav button.short span{display:none}nav button b{display:inline}nav button.lit::after{margin-left:5px}
-      #tools{left:50%;transform:translateX(-50%);bottom:calc(var(--low) + 64px);flex-direction:row;gap:10px}#tools button{width:44px;height:44px}
+      #tools{left:0;right:0;width:fit-content;margin:0 auto;bottom:calc(var(--low) + 64px);flex-direction:row;gap:10px}#tools button{width:44px;height:44px}
       #sky{left:12px;right:12px;width:auto;bottom:calc(var(--low) + 118px)}
       #angles{bottom:calc(var(--low) + 116px)}
       figure button{min-height:26px;padding:0 9px;font-size:12px;gap:4px}figure button::before{content:'';position:absolute;inset:-7px -3px}
@@ -511,20 +529,20 @@ class House extends HTMLElement {
       #close{position:sticky;float:right;z-index:2;top:-6px;right:auto;margin:-6px -6px 0 8px;width:44px;height:44px;background:linear-gradient(var(--fill),var(--fill)),var(--card)}
       .open :is(#tools,nav){display:none}.open #angles{bottom:calc(46% + 8px)}
     }
-    @media(max-width:389px){#tools{gap:4px}#tools button{width:40px;height:40px}nav{padding:4px}nav button{padding:0 6px;font-size:13px}}
-    @media(min-width:760px) and (max-height:499px){
-      :host{--left:max(12px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)));--right:max(12px,var(--safe-area-inset-right,env(safe-area-inset-right,0px)));--low:max(10px,calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) - 8px))}
+    @container (max-width:389.98px){#tools{gap:4px}#tools button{width:40px;height:40px}nav{padding:4px}nav button{padding:0 6px;font-size:13px}}
+    @container (min-width:560px) and (max-height:499.98px){
+      main{--left:max(12px,var(--safe-area-content-inset-left,var(--safe-area-inset-left,env(safe-area-inset-left,0px))));--right:max(12px,var(--safe-area-content-inset-right,var(--safe-area-inset-right,env(safe-area-inset-right,0px))));--low:max(10px,calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) - 8px))}
       header,:is(.inside,.planted) header{top:8px;left:var(--left);margin:0;padding:4px 14px 4px 6px;border-radius:24px;background:var(--card);box-shadow:var(--shade);display:flex;align-items:center;gap:10px}
       header div{gap:8px}h1{font-size:17px;letter-spacing:0}h1:first-child,#menu{margin:0}:host(:not(.narrow)) header{padding:9px 16px}
       #menu{width:40px;height:40px;box-shadow:none;background:none}#weather{font-size:14px}
       #tools{left:var(--left);bottom:var(--low);gap:6px}#tools button{width:40px;height:40px}#sky{left:calc(var(--left) + 50px);bottom:var(--low)}
       #cards{top:8px;right:var(--right);width:200px;gap:6px}#cards button{height:40px;padding:0 13px 0 10px;gap:8px;border-radius:20px}#cards strong{font-size:13px}#cards small{display:none}#cards img{width:26px;height:26px;margin:0;border-radius:6px}
       nav{bottom:var(--low)}nav button{height:40px;padding:0 13px;font-size:14px}nav button.short span{display:none}nav button b{display:inline}
-      #angles{bottom:calc(var(--low) + 54px)}.open :is(nav,#angles){left:calc(50% - 150px);max-width:calc(100% - 440px)}
+      #angles{bottom:calc(var(--low) + 54px)}.open nav{display:none}.open #angles{bottom:var(--low);left:calc(var(--left) + 50px);right:calc(var(--right) + 310px);max-width:none}
       aside{top:8px;right:var(--right);width:300px;max-height:calc(100% - 16px)}
       figure button{min-height:26px;padding:0 9px;font-size:12px;gap:4px}figure button svg{width:13px;height:13px}figure button svg.blind{display:none}
     }
-    @media(pointer:coarse) and (max-width:759px),(pointer:coarse) and (max-height:499px){#plus,#minus{display:none}}
+    @media(pointer:coarse){@container (max-width:559.98px) or (max-height:499.98px) or ((max-width:759.98px) and (min-height:500px)){#tools :is(#plus,#minus){display:none}}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     #edit{text-align:center!important}
     ${EDITOR_CSS}</style><main><article><figure></figure></article>
@@ -606,19 +624,19 @@ class House extends HTMLElement {
     fig.onpointerup=e=>{if(this.draft)return;const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6)this.pick(e)};
     fig.onlostpointercapture=()=>{this.drag=null;if(this.draft)this.editor.up()};
     fig.tabIndex=-1;
-    this.observer=new ResizeObserver(()=>this.redraw());this.observer.observe(fig);
+    this.observer=new ResizeObserver(()=>this.resized());this.observer.observe(fig);
     this.assignRooms();if(this.floor===-1)this.showSite();else this.build(this.floor);
     // Home Assistant may hand over its state before the model has finished loading.
     if(this.h){this.update();this.sunlight();this.loadEdits()}
   }
-  reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:-.32;this.pitch=this.site?1.5707:.98;this.zoom=1;this.pan=[0,0];
-    // On a phone held upright a wide house is turned so that its long side uses the height.
-    if(!this.site&&this.phone()&&this.$('figure').clientHeight>this.$('figure').clientWidth){
-      const box=new T.Box2();for(const r of this.plan.flatMap(f=>f.rooms))for(const p of r.points.split(' '))box.expandByPoint(new T.Vector2(...p.split(',').map(Number)));
-      const size=box.getSize(new T.Vector2());if(size.x>size.y*1.2)this.angle=Math.PI/2-.2
-    }
-    this.draw()}
-  phone(){const f=this.$('figure');return f.clientWidth<760||f.clientHeight<500}
+  reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:this.facing();this.pitch=this.site?1.5707:.98;this.zoom=1;this.pan=[0,0];this.draw()}
+  // On a phone held upright a wide house is turned so that its long side uses the height.
+  facing(){
+    if(this.layout()!=='tall')return -.32;
+    const box=new T.Box2();for(const r of this.plan.flatMap(f=>f.rooms))for(const p of r.points.split(' '))box.expandByPoint(new T.Vector2(...p.split(',').map(Number)));
+    const size=box.getSize(new T.Vector2());return size.x>size.y*1.2?Math.PI/2-.2:-.32
+  }
+  phone(){return this.layout()!=='wide'}
   // What the overview has to show: on a phone only the house, on larger screens also part of the garden.
   whole(){return this.phone()?this.home:this.bounds}
   showSite(){
@@ -817,9 +835,7 @@ class House extends HTMLElement {
     const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;if(!w||!h)return;
     const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||(this.site?null:this.whole()),W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;
     if(this.width!==w||this.height!==h){
-      this.renderer.setSize(w,h,false);this.width=w;this.height=h;
-      // Status bar and home indicator of the phone, as resolved by the style sheet.
-      this.safe=[parseFloat(getComputedStyle(this.$('header')).paddingTop)-8,parseFloat(getComputedStyle(this.$('nav')).bottom)||12]
+      this.renderer.setSize(w,h,false);this.width=w;this.height=h
     }
     if(this.eye){
       const lens=this.lens;lens.aspect=w/h;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
@@ -832,7 +848,10 @@ class House extends HTMLElement {
     const c=this.site?new T.Vector3(0,30,0):view.getCenter(new T.Vector3()).setY(28);
     cam.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(3000).add(c);cam.lookAt(c);
     // Keep the model clear of the title, the dock and an open room card.
-    const small=w<760,flat=!small&&h<500,k=this.shift||0,left=small?0:flat?110:64,right=small?0:flat?220+100*k:64+290*k,top=small?this.safe[0]+122-50*k:flat?14:64,rest=small?this.safe[1]+(this.site?166:118):flat?(this.site?116:66):84,bottom=small?rest+(h*.46+16-rest)*k:rest;
+    const flat=h<500&&w>=560,small=!flat&&w<760;
+    // Status bar and home indicator of the phone, as resolved by the style sheet.
+    if(small)this.safe=[parseFloat(getComputedStyle(this.$('header')).paddingTop)-8,parseFloat(getComputedStyle(this.$('nav')).bottom)||this.safe?.[1]||12];
+    const k=this.shift||0,left=small?0:flat?110:64,right=small?0:flat?220+100*k:64+290*k,top=small?this.safe[0]+122-50*k:flat?14:64,rest=small?this.safe[1]+(this.site?166:118):flat?(this.site?116:66):84,bottom=small?rest+(h*.46+16-rest)*k:rest;
     const fw=Math.max(120,w-left-right),fh=Math.max(120,h-top-bottom),mx=left+fw/2,my=top+fh/2,cx=mx+this.pan[0],cy=my+this.pan[1];this.middle=[mx,my];
     const X=Math.abs(Math.cos(a)),Z=Math.abs(Math.sin(a)),scale=1.06*Math.max((W*X+D*Z)/fw,((W*Z+D*X)*Math.sin(p)+130*Math.cos(p))/fh)/this.zoom;
     Object.assign(cam,{left:-cx*scale,right:(w-cx)*scale,top:cy*scale,bottom:(cy-h)*scale});cam.updateProjectionMatrix();

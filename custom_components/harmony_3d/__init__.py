@@ -1,0 +1,44 @@
+"""Share the configured floor plan with signed-in panel users."""
+import json
+from pathlib import Path
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import StaticPathConfig
+
+DOMAIN = "harmony_3d"
+ROOT = Path(__file__).parent
+URL = "/harmony_3d_assets"
+
+async def async_setup(hass, config):
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(f"{URL}/{name}", str(ROOT / "frontend" / name), False)
+        for name in ("panel.js", "three.js")
+    ])
+    return True
+
+async def async_setup_entry(hass, entry):
+    def load_plan():
+        local = Path(hass.config.path("harmony_3d.json"))
+        bundled = ROOT / "plan.json"
+        use_model = bundled.is_file() and not local.is_file()
+        source = bundled if use_model else local if local.is_file() else ROOT / "example.json"
+        result = {"floors": json.loads(source.read_text(encoding="utf-8"))}
+        if use_model:
+            # Trusted package code only. No paths or scripts from user JSON.
+            result["modules"] = {
+                name: (ROOT / "model" / name).read_text(encoding="utf-8")
+                for name in ("garden.js", "site.js", "living.js", "upper.js", "cellar.js", "interior.js")
+            }
+        return result
+
+    config = await hass.async_add_executor_job(load_plan)
+    await panel_custom.async_register_panel(
+        hass, webcomponent_name="harmony-house", frontend_url_path="harmony-3d",
+        sidebar_title="HArmony 3D", sidebar_icon="mdi:home-floor-0",
+        module_url=f"{URL}/panel.js?v=0.6.0", config=config,
+        embed_iframe=False, require_admin=False,
+    )
+    return True
+
+async def async_unload_entry(hass, entry):
+    frontend.async_remove_panel(hass, "harmony-3d")
+    return True

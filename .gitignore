@@ -1,0 +1,17 @@
+*
+!/custom_components/
+!/custom_components/harmony_3d/
+!/custom_components/harmony_3d/frontend/
+!/custom_components/harmony_3d/translations/
+!/.gitignore
+!/README.md
+!/hacs.json
+!/custom_components/harmony_3d/config_flow.py
+!/custom_components/harmony_3d/manifest.json
+!/custom_components/harmony_3d/translations/en.json
+!/custom_components/harmony_3d/translations/de.json
+!/custom_components/harmony_3d/frontend/three.js
+!/custom_components/harmony_3d/frontend/LICENSE
+!/custom_components/harmony_3d/__init__.py
+!/custom_components/harmony_3d/frontend/panel.js
+!/custom_components/harmony_3d/example.json

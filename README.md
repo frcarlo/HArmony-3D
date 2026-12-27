@@ -63,6 +63,15 @@ Unter „Möbel“ stehen Betten, Sofas, Tische, Schränke, Sanitärobjekte, Pfl
 
 Änderungen gelten erst nach „Speichern“ und danach für alle Benutzer. Offene Panels zeigen sie nach dem Neuladen. Sie liegen getrennt vom Modell im Home-Assistant-Speicher und bleiben bei einem neuen Import erhalten, solange Etage und Raum gleich heißen. Möbel, die zum importierten Modell gehören, lassen sich nicht verschieben.
 
+## Ansicht auf dem Handy · 0.15.0
+
+- Die Kopfzeile beachtet die Statusleiste, die unteren Leisten den Home-Indikator des Geräts.
+- Im Hochformat wird ein breites Haus gedreht, damit es den Bildschirm besser ausfüllt.
+- Mit zwei Fingern lässt sich das Modell zoomen und verschieben.
+- Raumnamen sind kleiner. Fehlt der Platz, wird ein Name ausgeblendet. Der Raum öffnet sich weiterhin durch Tippen auf seine Fläche, und beim Zoomen erscheint der Name wieder.
+- Die Etagen heißen in der Leiste EG und OG, damit alle nebeneinander passen. Die Raumkarte nutzt die volle Breite.
+- Im Querformat gibt es eine eigene, flache Anordnung.
+
 ## Verbrauch · 0.14.0
 Räume mit Leistungssensoren zeigen in der Raumkarte den aktuellen Verbrauch. Ein Tipp darauf listet die einzelnen Geräte auf, die größten zuerst. In der Übersicht steht die Summe aller Räume, darunter die beiden Räume mit dem höchsten Wert. „Gemessen“ heißt: Die Zahl umfasst nur Geräte mit eigenem Leistungssensor und einem zugeordneten Raum. Ist im Energie-Dashboard ein Netzzähler mit Leistungswert hinterlegt, erscheint stattdessen der Netzbezug.
 

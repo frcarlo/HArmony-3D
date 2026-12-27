@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.14.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.14.0';
+import * as T from './three.js?v=0.15.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.15.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -436,7 +436,7 @@ class House extends HTMLElement {
     const root=this.shadowRoot,$=q=>root.querySelector(q);
     root.innerHTML=`<style>
     :host{--ink:#1b2b2f;--soft:#5a6d6e;--card:#fffffff2;--line:#1b2b2f1a;--fill:#1b2b2f0d;--accent:#12695a;--on:#a86a00;--shade:0 1px 2px #1b2b2f14,0 6px 20px #1b2b2f1a;
-      display:block;position:relative;height:100vh;height:100dvh;overflow:hidden;color:var(--ink);background:#f4f4ef;font:15px/1.4 var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
+      display:block;position:relative;height:100vh;height:100dvh;overflow:hidden;overflow:clip;color:var(--ink);background:#f4f4ef;font:15px/1.4 var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
     :host(.night){--ink:#eef3f2;--soft:#a9b8bd;--card:#222d3df2;--line:#ffffff1f;--fill:#ffffff14;--accent:#1f8a76;--on:#ffc766;--shade:0 1px 2px #0004,0 6px 20px #0005;background:#161d2b}
     *{box-sizing:border-box}[hidden]{display:none!important}
     button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:var(--card)}
@@ -491,16 +491,40 @@ class House extends HTMLElement {
     .switch{flex:none;width:46px;height:28px;border-radius:14px;background:var(--line);padding:3px;transition:background .2s}
     .switch::before{content:'';display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .2s}
     .switch[aria-checked=true]{background:#e0a02a}.switch[aria-checked=true]::before{transform:translateX(18px)}.switch:disabled{opacity:.4}
+    nav button b{display:none;font-weight:inherit}
     @media(max-width:759px){
-      header{top:14px;left:14px}h1{font-size:23px}
-      #cards{top:76px;left:0;right:0;width:auto;flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:2px 14px 14px}#cards button{flex:0 0 auto;max-width:210px;padding:8px 12px}
-      nav{bottom:12px}nav button{height:40px;padding:0 12px;font-size:14px}
-      #tools{left:50%;transform:translateX(-50%);bottom:74px;flex-direction:row}#tools button{width:40px;height:40px}#sky{left:12px;right:12px;width:auto;bottom:122px}
-      :is(.inside,.planted) header{margin:-6px 0 0 -6px;padding:6px 14px 6px 6px}
-      #angles{bottom:120px}
-      aside{top:auto;left:10px;right:10px;bottom:72px;width:auto;max-height:42%;transform:translateY(16px)}
-      .open #tools{display:none}.open #angles{bottom:calc(42% + 78px)}
+      :host{--top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--low:max(12px,calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) - 8px))}
+      header,:is(.inside,.planted) header{top:0;left:0;right:0;margin:0;padding:calc(var(--top) + 8px) 16px 8px;border-radius:0 0 20px 20px;background:var(--card);box-shadow:var(--shade);display:flex;flex-wrap:wrap;align-items:center;min-height:calc(var(--top) + 60px)}
+      :host(.narrow) header{padding-left:62px}#menu{position:absolute;left:10px;bottom:8px;width:44px;height:44px;box-shadow:none;background:none}#menu svg{width:22px;height:22px}
+      header div{flex:1 0 100%;gap:10px}h1{flex:1;min-width:0;font-size:20px;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header small{font-size:12px;line-height:16px}
+      #cards{top:calc(var(--top) + 68px);left:0;right:0;width:auto;flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:2px 12px 12px}
+      #cards button{flex:0 0 auto;max-width:200px;height:40px;gap:7px;padding:0 13px 0 10px;border-radius:20px}#cards strong{font-size:13px;font-weight:600}#cards small{display:none}
+      #cards img{width:26px;height:26px;margin:0;border-radius:6px}
+      nav{bottom:var(--low);left:12px;right:12px;max-width:none;transform:none}nav button{flex:1 0 auto;height:44px;padding:0 9px;font-size:14px}
+      nav button.short span{display:none}nav button b{display:inline}nav button.lit::after{margin-left:5px}
+      #tools{left:50%;transform:translateX(-50%);bottom:calc(var(--low) + 64px);flex-direction:row;gap:10px}#tools button{width:44px;height:44px}
+      #sky{left:12px;right:12px;width:auto;bottom:calc(var(--low) + 118px)}
+      #angles{bottom:calc(var(--low) + 116px)}
+      figure button{min-height:26px;padding:0 9px;font-size:12px;gap:4px}figure button::before{content:'';position:absolute;inset:-7px -3px}
+      figure button svg{width:13px;height:13px}figure button svg.blind{display:none}
+      aside{top:auto;left:0;right:0;bottom:0;width:auto;max-height:46%;padding-bottom:max(18px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border-radius:22px 22px 0 0;overscroll-behavior:contain;transform:translateY(16px)}
+      #close{position:sticky;float:right;z-index:2;top:-6px;right:auto;margin:-6px -6px 0 8px;width:44px;height:44px;background:linear-gradient(var(--fill),var(--fill)),var(--card)}
+      .open :is(#tools,nav){display:none}.open #angles{bottom:calc(46% + 8px)}
     }
+    @media(max-width:389px){#tools{gap:4px}#tools button{width:40px;height:40px}nav{padding:4px}nav button{padding:0 6px;font-size:13px}}
+    @media(min-width:760px) and (max-height:499px){
+      :host{--left:max(12px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)));--right:max(12px,var(--safe-area-inset-right,env(safe-area-inset-right,0px)));--low:max(10px,calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) - 8px))}
+      header,:is(.inside,.planted) header{top:8px;left:var(--left);margin:0;padding:4px 14px 4px 6px;border-radius:24px;background:var(--card);box-shadow:var(--shade);display:flex;align-items:center;gap:10px}
+      header div{gap:8px}h1{font-size:17px;letter-spacing:0}h1:first-child,#menu{margin:0}:host(:not(.narrow)) header{padding:9px 16px}
+      #menu{width:40px;height:40px;box-shadow:none;background:none}#weather{font-size:14px}
+      #tools{left:var(--left);bottom:var(--low);gap:6px}#tools button{width:40px;height:40px}#sky{left:calc(var(--left) + 50px);bottom:var(--low)}
+      #cards{top:8px;right:var(--right);width:200px;gap:6px}#cards button{height:40px;padding:0 13px 0 10px;gap:8px;border-radius:20px}#cards strong{font-size:13px}#cards small{display:none}#cards img{width:26px;height:26px;margin:0;border-radius:6px}
+      nav{bottom:var(--low)}nav button{height:40px;padding:0 13px;font-size:14px}nav button.short span{display:none}nav button b{display:inline}
+      #angles{bottom:calc(var(--low) + 54px)}.open :is(nav,#angles){left:calc(50% - 150px);max-width:calc(100% - 440px)}
+      aside{top:8px;right:var(--right);width:300px;max-height:calc(100% - 16px)}
+      figure button{min-height:26px;padding:0 9px;font-size:12px;gap:4px}figure button svg{width:13px;height:13px}figure button svg.blind{display:none}
+    }
+    @media(pointer:coarse) and (max-width:759px),(pointer:coarse) and (max-height:499px){#plus,#minus{display:none}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     #edit{text-align:center!important}
     ${EDITOR_CSS}</style><main><article><figure></figure></article>
@@ -511,7 +535,13 @@ class House extends HTMLElement {
     <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
     <nav aria-label="Etagen"></nav></main>`;
     this.$=$;const fig=$('figure');
-    this.plan.forEach(({name},i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>this.build(i);$('nav').append(b)});
+    // Phones have no room for five full floor names.
+    const tab=(b,name)=>{
+      const short={Erdgeschoss:'EG',Obergeschoss:'OG',Dachgeschoss:'DG',Untergeschoss:'UG',Kellergeschoss:'KG'}[name];
+      if(!short){b.textContent=name;return}
+      b.className='short';b.setAttribute('aria-label',name);b.innerHTML='<span></span><b></b>';b.firstChild.textContent=name;b.lastChild.textContent=short
+    };
+    this.plan.forEach(({name},i)=>{let b=document.createElement('button');tab(b,name);b.onclick=()=>this.build(i);$('nav').append(b)});
     if(this.api.makeSite&&this.plan[0].site){
       const site=document.createElement('button');site.textContent='Grundstück';site.onclick=()=>this.showSite();$('nav').append(site);
     }
@@ -529,13 +559,13 @@ class House extends HTMLElement {
     $('#now').onclick=()=>{this.clock=null;this.sunlight()};
     $('#shadows').onclick=()=>{this.shadows=!this.shadows;store('shadows',this.shadows?'on':'off');this.sunlight()};
     this.timer=setInterval(()=>{if(this.clock==null)this.sunlight()},60000);
-    this.width=0;this.height=0;this.overviewKey=this.usageKey=null;this.shift=0;this.ready=true;
+    this.width=0;this.height=0;this.pan=[0,0];this.overviewKey=this.usageKey=null;this.shift=0;this.ready=true;
     $('select').onchange=e=>this.select(+e.target.value);
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
     $('#edit').onclick=()=>this.editor.open();
     $('#info').onclick=()=>this.setCard(!this.card);
-    $('#close').onclick=()=>{if(this.eye&&!this.site)this.leave();else if(this.frame)this.fly(this.bounds,()=>this.frame=null);this.setCard(false)};
+    $('#close').onclick=()=>{if(this.eye&&!this.site)this.leave();else if(this.frame)this.fly(this.whole(),()=>this.frame=null);this.setCard(false)};
     const sky=open=>{$('#sky').hidden=!open;$('#sun').setAttribute('aria-expanded',open)};
     $('#sun').onclick=()=>sky($('#sky').hidden);
     fig.addEventListener('pointerdown',()=>sky(false));
@@ -544,7 +574,32 @@ class House extends HTMLElement {
     $('#inside').onclick=()=>this.enter(0);
     $('#reset').onclick=()=>this.draft?this.editor.view():this.eye?(this.site?this.garden(this.viewIndex):this.enter(this.viewIndex)):this.reset();
     $('#top').onclick=()=>{this.angle=0;this.pitch=1.5707;this.draw()};
-    const zoom=f=>{this.zoom=Math.max(.65,Math.min(2,this.zoom*f));this.redraw()};
+    // Zoom around a point of the figure; without one around the middle of the view.
+    const zoom=(f,at,to=at)=>{
+      const old=this.zoom;this.zoom=Math.max(.65,Math.min(3,old*f));f=this.zoom/old;
+      const pan=this.pan,mid=this.middle||[0,0],limit=[this.width/2,this.height/2];
+      this.pan=pan.map((v,i)=>{const n=at?to[i]-mid[i]-(at[i]-mid[i]-v)*f:v*f,m=limit[i]*this.zoom;return Math.max(-m,Math.min(m,n))});this.redraw()
+    };
+    // Two fingers zoom and move the model.
+    const fingers=new Map(),span=()=>{
+      const [a,b]=[...fingers.values()],box=fig.getBoundingClientRect();
+      return {gap:Math.max(20,Math.hypot(a[0]-b[0],a[1]-b[1])),at:[(a[0]+b[0])/2-box.left,(a[1]+b[1])/2-box.top]}
+    };
+    fig.addEventListener('pointerdown',e=>{
+      if(e.pointerType!=='touch')return;if(e.isPrimary){fingers.clear();this.pinch=null}
+      fingers.set(e.pointerId,[e.clientX,e.clientY]);
+      if(fingers.size!==2)return;
+      e.stopImmediatePropagation();cancelAnimationFrame(this.flight);this.drag=null;if(this.draft)this.editor.up();
+      this.pinch=span();for(const id of fingers.keys())fig.setPointerCapture(id)
+    });
+    fig.addEventListener('pointermove',e=>{
+      if(!fingers.has(e.pointerId))return;fingers.set(e.pointerId,[e.clientX,e.clientY]);
+      if(!this.pinch)return;e.stopImmediatePropagation();if(fingers.size<2)return;
+      const now=span();zoom(now.gap/this.pinch.gap,this.pinch.at,now.at);this.pinch=now
+    });
+    for(const type of ['pointerup','pointercancel'])fig.addEventListener(type,e=>{
+      fingers.delete(e.pointerId);if(this.pinch)e.stopImmediatePropagation()
+    });
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
     fig.onpointerdown=e=>{if(e.target.closest('button'))return;fig.setPointerCapture(e.pointerId);if(this.draft&&e.button===0&&this.editor.down(e))return;this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
     fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.redraw()};
@@ -556,7 +611,16 @@ class House extends HTMLElement {
     // Home Assistant may hand over its state before the model has finished loading.
     if(this.h){this.update();this.sunlight();this.loadEdits()}
   }
-  reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:-.32;this.pitch=this.site?1.5707:.98;this.zoom=1;this.draw()}
+  reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:-.32;this.pitch=this.site?1.5707:.98;this.zoom=1;this.pan=[0,0];
+    // On a phone held upright a wide house is turned so that its long side uses the height.
+    if(!this.site&&this.phone()&&this.$('figure').clientHeight>this.$('figure').clientWidth){
+      const box=new T.Box2();for(const r of this.plan.flatMap(f=>f.rooms))for(const p of r.points.split(' '))box.expandByPoint(new T.Vector2(...p.split(',').map(Number)));
+      const size=box.getSize(new T.Vector2());if(size.x>size.y*1.2)this.angle=Math.PI/2-.2
+    }
+    this.draw()}
+  phone(){const f=this.$('figure');return f.clientWidth<760||f.clientHeight<500}
+  // What the overview has to show: on a phone only the house, on larger screens also part of the garden.
+  whole(){return this.phone()?this.home:this.bounds}
   showSite(){
     const $=this.$;
     this.$('#live').replaceChildren();this.sync=null;this.clearScene();this.eye=null;this.model=null;this.parts=[];this.floor=-1;
@@ -640,6 +704,7 @@ class House extends HTMLElement {
       const area=new T.Box3();pts.forEach(([x,z])=>area.expandByPoint(new T.Vector3(x,0,z)));
       return {base,label,lamp,pts,area,pos:new T.Vector3(r.x,72,r.y)}
     });
+    this.home=this.bounds;
     this.garden3d=i===0&&this.model?gardenAround(this.api,level.site,this.bounds.clone()):null;
     if(this.garden3d){
       scene.add(this.garden3d);
@@ -649,7 +714,7 @@ class House extends HTMLElement {
         const floor=new T.Mesh(this.parts[j].base.geometry.clone(),new T.MeshStandardMaterial({color:0x6b5d4e}));
         floor.rotation.x=-Math.PI/2;floor.position.y=-29;this.garden3d.add(floor)
       });
-      this.bounds.expandByPoint(new T.Vector3(0,0,-380)).expandByPoint(new T.Vector3(0,0,960))
+      this.bounds=this.bounds.clone().expandByPoint(new T.Vector3(0,0,-380)).expandByPoint(new T.Vector3(0,0,960))
     }
     $('main').classList.toggle('planted',!!this.garden3d);
     this.panes=windowSurfaces(this.model?.inside,false,this.plan,i);
@@ -712,18 +777,18 @@ class House extends HTMLElement {
     const part=this.parts[j],r=this.rooms[j],target=part.area.clone().expandByScalar(45);
     const interior=this.model&&r.views,same=this.frame&&this.index===j;
     this.select(j);
-    if(!interior&&same){this.fly(this.bounds,()=>this.frame=null);return}
+    if(!interior&&same){this.fly(this.whole(),()=>this.frame=null);return}
     this.fly(target,()=>{if(interior){this.frame=null;this.enter(0)}})
   }
   fly(target,done){
     cancelAnimationFrame(this.flight);
-    const from=(this.frame||this.bounds).clone(),start=performance.now();
+    const from=(this.frame||this.whole()).clone(),start=performance.now(),zoom=this.zoom,pan=this.pan;
     const pitch=this.pitch,steep=Math.max(pitch,1.12);
     const time=matchMedia('(prefers-reduced-motion: reduce)').matches?0:520;
     const step=now=>{
       const t=time?Math.min(1,(now-start)/time):1,k=t<.5?4*t*t*t:1-(-2*t+2)**3/2;
       this.frame=new T.Box3(from.min.clone().lerp(target.min,k),from.max.clone().lerp(target.max,k));
-      this.pitch=pitch+(steep-pitch)*k;this.redraw();
+      this.pitch=pitch+(steep-pitch)*k;this.zoom=zoom+(1-zoom)*k;this.pan=pan.map(v=>v*(1-k));this.redraw();
       if(t<1)this.flight=requestAnimationFrame(step);else done?.()
     };
     this.flight=requestAnimationFrame(step)
@@ -750,8 +815,12 @@ class House extends HTMLElement {
     if(!this.renderer||!this.parts)return;
     if(shadows)this.renderer.shadowMap.needsUpdate=true;
     const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;if(!w||!h)return;
-    const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||this.bounds,W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;
-    if(this.width!==w||this.height!==h){this.renderer.setSize(w,h,false);this.width=w;this.height=h}
+    const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||(this.site?null:this.whole()),W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;
+    if(this.width!==w||this.height!==h){
+      this.renderer.setSize(w,h,false);this.width=w;this.height=h;
+      // Status bar and home indicator of the phone, as resolved by the style sheet.
+      this.safe=[parseFloat(getComputedStyle(this.$('header')).paddingTop)-8,parseFloat(getComputedStyle(this.$('nav')).bottom)||12]
+    }
     if(this.eye){
       const lens=this.lens;lens.aspect=w/h;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
       lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.updateProjectionMatrix();
@@ -763,23 +832,27 @@ class House extends HTMLElement {
     const c=this.site?new T.Vector3(0,30,0):view.getCenter(new T.Vector3()).setY(28);
     cam.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(3000).add(c);cam.lookAt(c);
     // Keep the model clear of the title, the dock and an open room card.
-    const small=w<760,k=this.shift||0,left=small?0:64,right=small?0:64+290*k,top=small?120-50*k:64,bottom=small?(this.site?168:126)+(h*.42-46)*k:84;
-    const fw=Math.max(120,w-left-right),fh=Math.max(120,h-top-bottom),cx=left+fw/2,cy=top+fh/2;
+    const small=w<760,flat=!small&&h<500,k=this.shift||0,left=small?0:flat?110:64,right=small?0:flat?220+100*k:64+290*k,top=small?this.safe[0]+122-50*k:flat?14:64,rest=small?this.safe[1]+(this.site?166:118):flat?(this.site?116:66):84,bottom=small?rest+(h*.46+16-rest)*k:rest;
+    const fw=Math.max(120,w-left-right),fh=Math.max(120,h-top-bottom),mx=left+fw/2,my=top+fh/2,cx=mx+this.pan[0],cy=my+this.pan[1];this.middle=[mx,my];
     const X=Math.abs(Math.cos(a)),Z=Math.abs(Math.sin(a)),scale=1.06*Math.max((W*X+D*Z)/fw,((W*Z+D*X)*Math.sin(p)+130*Math.cos(p))/fh)/this.zoom;
     Object.assign(cam,{left:-cx*scale,right:(w-cx)*scale,top:cy*scale,bottom:(cy-h)*scale});cam.updateProjectionMatrix();
     this.renderer.render(this.scene,cam);
-    const used=[];
-    for(const {pos,label} of this.parts){
+    // On a phone the largest rooms are labelled first. A label without space near its room is left out;
+    // the room still opens with a tap on its floor and the label returns when zooming in.
+    const used=[],dense=(small||flat)&&!this.site,upper=dense?(small?top-14:0):0,lower=dense?h-bottom+(small?8:0):h,size=p=>p.area?(p.area.max.x-p.area.min.x)*(p.area.max.z-p.area.min.z):0;
+    const parts=dense?[...this.parts].sort((a,b)=>b.label.classList.contains('active')-a.label.classList.contains('active')||size(b)-size(a)):this.parts;
+    for(const {pos,label} of parts){
       let v=pos.clone().project(cam),x=(v.x+1)*w/2,y=(1-v.y)*h/2;
-      // While zoomed into a room, labels of rooms outside the view are hidden instead of piling up at the edges.
-      label.style.visibility=this.frame&&(Math.abs(v.x)>1.02||Math.abs(v.y)>1.02)?'hidden':'';
+      // While zoomed in, labels of rooms outside the view are hidden instead of piling up at the edges.
+      const away=(this.frame||this.zoom>1.02)&&(Math.abs(v.x)>1.02||Math.abs(v.y)>1.02||y<upper||y>lower);
       const rw=label.offsetWidth/2+2,rh=label.offsetHeight/2+2;
-      x=Math.max(rw,Math.min(w-rw,x));
-      for(let step of [0,1,-1,2,-2,3,-3,4,-4]){
+      x=Math.max(rw,Math.min(w-rw,x));let free=false;
+      if(!away)for(let step of dense?[0,.5,-.5,1,-1]:[0,1,-1,2,-2,3,-3,4,-4]){
         const cy=y+step*rh*2;
-        if(cy>rh&&cy<h-rh&&!used.some(([u,v,r])=>Math.abs(u-x)<rw+r&&Math.abs(v-cy)<2*rh)){y=cy;break}
+        if(cy>upper+rh&&cy<lower-rh&&!used.some(([u,v,r])=>Math.abs(u-x)<rw+r&&Math.abs(v-cy)<2*rh)){y=cy;free=true;break}
       }
-      used.push([x,y,rw]);label.style.left=x+'px';label.style.top=y+'px'
+      label.style.visibility=away||dense&&!free?'hidden':'';
+      if(!away&&(free||!dense))used.push([x,y,rw]);label.style.left=x+'px';label.style.top=y+'px'
     }
   }
   // Entities of a room: its HA area (entity area first, device area as fallback) plus the areas or
@@ -878,7 +951,7 @@ class House extends HTMLElement {
       label.classList.toggle('lit',!!found.light);
       for(const kind of Object.keys(ICONS).filter(k=>found[k]).reverse()){
         label.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>');
-        label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
+        label.firstChild.classList.add(kind);label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
       }
       label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
@@ -1039,7 +1112,7 @@ class House extends HTMLElement {
       }
     }));
     const names=list=>[...new Set(list.map(e=>e.room))].join(', '),cards=[];
-    if(lights.length)cards.push([names(lights).includes(',')?'Lichter an':'Licht an',names(lights),'light',lights[0]]);
+    if(lights.length)cards.push([names(lights).includes(',')?'Licht in '+new Set(lights.map(e=>e.room)).size+' Räumen':'Licht an',names(lights),'light',lights[0]]);
     if(media.length){const {s,room}=media[0],a=s.attributes;cards.push([a.media_title||'Wiedergabe',[a.media_artist,room].filter(Boolean).join(' · '),'media',media[0],a.entity_picture])}
     if(open.length)cards.push([open.length===1?'Fenster/Tür offen':open.length+' Fenster/Türen offen',names(open),'open',open[0]]);
     const {rooms,sum}=this.house(),grid=(this.energy?.meters||[]).filter(m=>m.type==='grid').map(m=>watts(h.states[m.rate])).filter(v=>v!==null);
@@ -1062,7 +1135,7 @@ class House extends HTMLElement {
       if(picture?.startsWith('/')&&!picture.startsWith('//')){const img=document.createElement('img');img.src=picture;img.alt='';b.append(img)}
       else b.innerHTML=svg(icon==='power'?BOLT:ICONS[icon]);
       if(icon==='power')b.dataset.usage='';
-      t.textContent=title;d.textContent=text;box.append(t,d);b.append(box);
+      t.textContent=title;d.textContent=text;b.title=text;box.append(t,d);b.append(box);
       b.onclick=()=>{if(this.site||this.floor!==i)this.build(i);else if(this.eye)this.leave();this.open(j)};
       return b
     }));label()

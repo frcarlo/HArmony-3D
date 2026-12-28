@@ -1,10 +1,10 @@
 // Furniture catalogue and the room editor. Three.js and the panel helpers are passed in by panel.js.
-const RAD=Math.PI/180,WOOD=0xb58d62,DARK=0x6b5242,WHITE=0xf1efea,METAL=0x8d979b,CLOTH=0x8397a0,LINEN=0xdfe3e2,BLACK=0x23282b,WATER=0xb9d9e2,GREEN=0x5f8a4d;
+const RAD=Math.PI/180,WOOD=0xb58d62,DARK=0x6b5242,WHITE=0xf1efea,METAL=0x8d979b,CLOTH=0x8397a0,LINEN=0xdfe3e2,BLACK=0x23282b,WATER=0xb9d9e2,GREEN=0x5f8a4d,GLASS=0xc4dfe6;
 // Parts are [shape, x, bottom, z, width, height, depth, colour] in centimetres around the centre.
 // Shapes: b box, c cylinder, s ball. The back of a piece points to -z.
 const legs=(w,d,h,c,t=5)=>[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,b])=>['b',a*(w/2-t),0,b*(d/2-t),t,h,t,c]);
 const bed=(w,d)=>[['b',0,8,0,w,22,d,WOOD],['b',0,0,-d/2+3,w,85,6,WOOD],['b',0,30,3,w-6,16,d-12,WHITE],['b',0,40,d*.13,w-2,10,d*.7,CLOTH],
-  ...(w>130?[-w/4,w/4]:[0]).map(x=>['b',x,45,-d/2+28,Math.min(w*.8,70),10,36,LINEN])];
+  ...(w>130?[-w/4,w/4]:[0]).map(x=>['b',x,45,-d/2+28,Math.min(w*(w>130?.46:.8),70),10,36,LINEN])];
 const seat=(w,d,n)=>[['b',0,6,0,w,30,d,CLOTH],['b',0,36,-d/2+10,w,44,20,CLOTH],['b',-w/2+8,36,0,16,22,d,CLOTH],['b',w/2-8,36,0,16,22,d,CLOTH],
   ...Array.from({length:n},(_,i)=>['b',-w/2+16+(w-32)*(i+.5)/n,36,8,(w-32)/n-3,11,d-24,0x9caeb5])];
 const cabinet=(w,d,h,c,doors)=>[['b',0,0,0,w,h,d,c],...Array.from({length:Math.max(1,Math.round(w/doors))},(_,i,n=Math.max(1,Math.round(w/doors)))=>['b',-w/2+w*(i+.5)/n,4,d/2+.6,w/n-2,h-8,1.4,WHITE])];
@@ -24,29 +24,61 @@ export const CATALOG={
   dresser:{name:'Kommode',w:120,d:45,make:(w,d)=>[['b',0,0,0,w,80,d,WOOD],...[6,31,56].map(y=>['b',0,y,d/2+.6,w-6,22,1.4,WHITE])]},
   tv:{name:'Fernseher',w:150,d:40,make:(w,d)=>[['b',0,0,0,w,42,d,DARK],['b',0,42,0,w*.25,4,d*.5,BLACK],['b',0,46,0,w*.86,w*.48,5,BLACK]]},
   plant:{name:'Pflanze',w:50,d:50,free:true,make:(w,d)=>[['c',0,0,0,w*.6,32,d*.6,0xc0785a],['c',0,30,0,4,40,4,DARK],['s',0,55,0,w,55,d,GREEN],['s',-w*.16,82,d*.08,w*.66,42,d*.66,0x74a05e]]},
-  rug:{name:'Teppich',w:200,d:140,free:true,flat:true,make:(w,d)=>[['b',0,0,0,w,1.4,d,0xa9705c],['b',0,1.4,0,w-16,.5,d-16,0xd9c4a5]]},
+  rug:{name:'Teppich',w:200,d:140,free:true,make:(w,d)=>[['b',0,0,0,w,1.4,d,0xa9705c],['b',0,1.4,0,w-16,.5,d-16,0xd9c4a5]]},
   bathtub:{name:'Badewanne',w:170,d:75,make:(w,d)=>[['b',0,0,0,w,42,d,WHITE],['b',-w/2+3,42,0,6,13,d,WHITE],['b',w/2-3,42,0,6,13,d,WHITE],['b',0,42,-d/2+3,w,13,6,WHITE],['b',0,42,d/2-3,w,13,6,WHITE],['b',0,42,0,w-12,3,d-12,WATER],['b',-w/2+4,55,0,5,14,5,METAL]]},
-  shower:{name:'Dusche',w:90,d:90,make:(w,d)=>[['b',0,0,0,w,6,d,WHITE],['c',0,6,0,10,1,10,METAL],['b',0,6,-d/2+1,w,194,1.5,WATER],['b',-w/2+1,6,0,1.5,194,d,WATER],['b',0,110,-d/2+4,3,90,3,METAL],['c',0,196,-d/2+16,22,2,22,METAL]]},
+  shower:{name:'Dusche',w:90,d:90,make:(w,d)=>[['b',0,0,0,w,6,d,WHITE],['c',0,6,0,10,1,10,METAL],['b',0,6,-d/2+1,w,194,1.5,GLASS],['b',-w/2+1,6,0,1.5,194,d,GLASS],['b',0,110,-d/2+4,3,90,3,METAL],['c',0,196,-d/2+16,22,2,22,METAL]]},
   toilet:{name:'WC',w:38,d:56,make:(w,d)=>[['b',0,0,-4,w*.6,36,d*.6,WHITE],['c',0,34,d*.12,w,7,d*.74,WHITE],['c',0,41,d*.12,w*.9,2,d*.68,LINEN],['b',0,34,-d/2+7,w,46,14,WHITE]]},
   washbasin:{name:'Waschtisch',w:80,d:48,make:(w,d)=>[['b',0,25,0,w,45,d-4,WOOD],['b',0,70,0,w,14,d,WHITE],['c',0,83.500,3,w*.58,1,d*.62,WATER],['b',0,84,-d/2+6,4,16,4,METAL]]},
-  washer:{name:'Waschmaschine',w:60,d:60,make:(w,d)=>[['b',0,0,0,w,85,d,WHITE],['b',0,20,d/2+.5,36,36,2,METAL],['b',0,24,d/2+1.500,28,28,2,BLACK],['b',0,70,d/2+.5,w-6,9,1.500,LINEN]]},
+  doublebasin:{name:'Doppelwaschtisch',w:130,d:50,make:(w,d)=>[['b',0,25,0,w,45,d-4,WOOD],...[-1,1].map(s=>['b',s*w/4,28,d/2-1.4,w/2-3,39,1.4,WHITE]),['b',0,70,0,w,14,d,WHITE],
+    ...[-1,1].flatMap(s=>[['c',s*w/4,83.5,3,w*.34,1,d*.62,WATER],['b',s*w/4,84,-d/2+6,4,16,4,METAL]])]},
+  mirror:{name:'Spiegel',w:100,d:5,wall:true,make:(w,d)=>[['b',0,108,-d/4,w,80,d/2,METAL],['b',0,110,d/4,w-4,76,d/2,0xd5e6ea]]},
+  towelrail:{name:'Handtuchheizkörper',w:50,d:9,wall:true,make:(w,d)=>[...[-1,1].map(s=>['b',s*(w/2-1.5),70,0,3,115,3,WHITE]),...[74,82,90,106,114,122,138,146,154,170,178].map(y=>['b',0,y,1,w,3.5,3,WHITE]),['b',0,104,d/2-1,w*.8,32,2,CLOTH]]},
+  window:{name:'Fenster',w:100,d:8,wall:true,make:(w,d)=>[['b',0,84,0,w,122,d/2,DARK],...[-1,1].map(s=>['b',s*(w/4-.5),90,d/4,w/2-8,110,d/4,0xbadbe7]),['b',0,80,d/2,w+8,4,d,WHITE]]},
+  washer:{name:'Waschmaschine',front:true,w:60,d:60,make:(w,d)=>[['b',0,0,0,w,85,d,WHITE],['b',0,20,d/2+.5,36,36,2,METAL],['b',0,24,d/2+1.500,28,28,2,BLACK],['b',0,70,d/2+.5,w-6,9,1.500,LINEN]]},
+  dryer:{name:'Trockner',min:[33,30],front:true,w:60,d:60,make:(w,d)=>[['b',0,0,0,w,85,d,WHITE],['b',0,18,d/2+.5,40,40,2,LINEN],['b',0,22,d/2+1.5,32,32,2,METAL],['b',0,70,d/2+.5,w-6,9,1.5,LINEN]]},
+  dishwasher:{name:'Spülmaschine',front:true,w:60,d:60,make:(w,d)=>[['b',0,0,-2,w,10,d-6,BLACK],['b',0,10,0,w,78,d,METAL],['b',0,12,d/2+.6,w-2,62,1.4,LINEN],['b',0,76,d/2+.6,w-2,11,1.4,BLACK],['b',0,69,d/2+2.5,w-14,2.5,2.5,METAL],['b',0,88,0,w,4,d,WOOD]]},
+  stove:{name:'Herd',front:true,w:60,d:60,make:(w,d)=>[['b',0,0,0,w,90,d,LINEN],['b',0,24,d/2+.6,w-6,44,1.4,BLACK],['b',0,69,d/2+2.5,w-12,2.5,2.5,METAL],...[-1.5,-.5,.5,1.5].map(k=>['b',k*w/5,78,d/2+1.5,5,5,3,METAL]),['b',0,90,0,w-2,1.5,d-2,BLACK],
+    ...[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,b])=>['c',a*w/4.4,91.5,b*d/4.4,w*.3,.6,d*.3,0x555b5e])]},
+  fridge:{name:'Kühlschrank',front:true,w:60,d:65,make:(w,d)=>[['b',0,0,0,w,185,d,LINEN],['b',0,4,d/2+.8,w-1,62,1.6,WHITE],['b',0,68,d/2+.8,w-1,115,1.6,WHITE],['b',-w/2+7,40,d/2+3,2.5,22,3,METAL],['b',-w/2+7,74,d/2+3,2.5,40,3,METAL]]},
+  freezer:{name:'Gefriertruhe',front:true,w:100,d:65,make:(w,d)=>[['b',0,0,0,w,78,d,WHITE],['b',0,79,0,w,7,d,LINEN],['b',0,76,d/2+1.5,16,3,3,METAL]]},
+  sink:{name:'Spüle',w:80,d:60,make:(w,d)=>[...cabinet(w,d-2,86,WOOD,50),['b',0,86,0,w,4,d,WOOD],['b',0,90,2,w-12,.8,d-16,METAL],['b',-w*.12,90.8,2,w*.45,.6,d*.55,0x6b7479],['c',-w*.12,90,-d/2+7,3,26,3,METAL],['b',-w*.12,114,-d/2+14,3,3,16,METAL]]},
+  basecabinet:{name:'Unterschrank',front:true,w:60,d:60,make:(w,d)=>[...cabinet(w,d-2,86,WOOD,50),['b',0,86,0,w,4,d,WOOD]]},
+  microwave:{name:'Mikrowelle',on:92,front:true,w:48,d:36,make:(w,d)=>[['b',0,92,0,w,28,d,METAL],['b',-w*.12,95,d/2+.5,w*.68,22,1.2,BLACK],['b',w*.36,95,d/2+.5,w*.18,22,1.2,DARK]]},
+  coffee:{name:'Kaffeemaschine',on:92,front:true,w:28,d:40,make:(w,d)=>[['b',0,92,-d*.15,w,36,d*.7,BLACK],['b',0,92,d*.2,w,4,d*.55,METAL],['b',0,116,d*.2,w*.5,8,d*.35,METAL],['c',0,96,d*.24,8,8,8,WHITE]]},
+  wallcabinet:{name:'Oberschrank',w:60,d:36,wall:true,make:(w,d)=>[['b',0,145,0,w,70,d-2,WOOD],...Array.from({length:Math.max(1,Math.round(w/50))},(_,i)=>{const n=Math.max(1,Math.round(w/50));return ['b',-w/2+w*(i+.5)/n,147,d/2-.4,w/n-2,66,1.4,WHITE]})]},
+  hood:{name:'Dunstabzug',w:60,d:48,wall:true,make:(w,d)=>[['b',0,150,0,w,7,d,METAL],['b',0,157,-d/4,w*.4,80,d*.45,METAL]]},
+  robot:{name:'Saugroboter',min:[30,39],w:35,d:42,make:(w,d)=>[['b',0,0,-d/2+5,w*.6,12,10,BLACK],['c',0,1,4,w,8,w,BLACK],['c',0,9,4,w*.3,2,w*.3,METAL]]},
   pendant:{name:'Deckenlampe',w:45,d:45,free:true,lamp:192,make:()=>[],glow:(w,d)=>['s',0,180,0,w,24,d],cord:[204,46]},
   floorlamp:{name:'Stehlampe',w:40,d:40,free:true,lamp:148,make:(w,d)=>[['c',0,0,0,w*.7,3,d*.7,DARK],['c',0,3,0,3,135,3,DARK]],glow:(w,d)=>['c',0,132,0,w,30,d]},
-  tablelamp:{name:'Tischlampe',w:26,d:26,free:true,lamp:98,flat:true,make:(w,d)=>[['c',0,75,0,w*.6,3,d*.6,DARK],['c',0,78,0,3,12,3,DARK]],glow:(w,d)=>['c',0,88,0,w,20,d]}
+  tablelamp:{name:'Tischlampe',on:75,w:26,d:26,free:true,lamp:98,make:(w,d)=>[['c',0,75,0,w*.6,3,d*.6,DARK],['c',0,78,0,3,12,3,DARK]],glow:(w,d)=>['c',0,88,0,w,20,d]}
+};
+// A piece that came with the imported model. It has no parts of its own, the panel moves the originals.
+CATALOG.model={name:'Möbelstück'};
+const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
+  ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
+  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Lampen und Fenster',['pendant','floorlamp','tablelamp','window']]];
+// Smallest size in cm, below it fixed details such as handles and doors would stick out.
+const smallest=(item,k)=>CATALOG[item.type].min?.[k]??Math.max(4,Math.round((item.type==='model'?item[k?'d':'w']:CATALOG[item.type][k?'d':'w'])*.5));
+// Height range of a catalogue piece above its own base.
+export const heights=item=>{
+  const type=CATALOG[item.type],list=[...type.make(item.w,item.d),...(type.glow?[type.glow(item.w,item.d)]:[])];
+  return [Math.min(...list.map(p=>p[2])),Math.max(...list.map(p=>p[2]+p[5]))]
 };
 const color=c=>'#'+c.toString(16).padStart(6,'0');
 
-// One piece of furniture as at most three instanced meshes, so it stays cheap to draw and to move.
+const LOOKS={plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
+// One piece of furniture as a few instanced meshes, one per shape and surface, so it stays cheap to draw and to move.
 export function makePiece(T,item){
-  const type=CATALOG[item.type];if(!type)return null;
+  const type=CATALOG[item.type];if(!type?.make)return null;
   const group=new T.Group(),{w,d}=item,shapes={b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
   const matrix=new T.Matrix4(),tint=new T.Color(),parts=type.make(w,d);
   for(const shape of Object.keys(shapes)){
-    const list=parts.filter(p=>p[0]===shape);if(!list.length)continue;
-    const mesh=new T.InstancedMesh(shapes[shape](),new T.MeshStandardMaterial({roughness:.75}),list.length);
-    list.forEach(([,x,y,z,a,h,b,c],i)=>{mesh.setMatrixAt(i,matrix.makeScale(a,h,b).setPosition(x,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))});
-    mesh.castShadow=mesh.receiveShadow=true;group.add(mesh)
-  }
+  for(const look of Object.keys(LOOKS)){
+    const list=parts.filter(p=>p[0]===shape&&(p[7]===GLASS?'glass':p[7]===METAL||p[7]===WATER||p[7]===BLACK?'smooth':'plain')===look);if(!list.length)continue;
+    const mesh=new T.InstancedMesh(shapes[shape](),new T.MeshStandardMaterial(LOOKS[look]),list.length);
+    list.forEach(([,x,y,z,a,h,b,c],i)=>{mesh.setMatrixAt(i,matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b)).setPosition(x,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))});
+    mesh.castShadow=mesh.receiveShadow=look!=='glass';group.add(mesh)
+  }}
   if(type.glow){
     const [shape,x,y,z,a,h,b]=type.glow(w,d),bulb=new T.Mesh(shapes[shape](),new T.MeshStandardMaterial({color:0xf3e7d2,roughness:.6}));
     bulb.scale.set(a,h,b);bulb.position.set(x,y+h/2,z);group.add(bulb);group.userData.bulb=bulb;
@@ -55,13 +87,19 @@ export function makePiece(T,item){
       cord.scale.set(1.6,type.cord[1],1.6);cord.position.y=type.cord[0]+type.cord[1]/2;group.add(cord);group.userData.cord=cord
     }
   }
+  if(type.wall)group.userData.wall=true;
   group.userData.item=item;movePiece(group);return group
 }
 export function movePiece(group){
-  const {x,z,turn}=group.userData.item;group.position.set(x,.6,z);group.rotation.y=-turn*RAD
+  const {x,z,turn}=group.userData.item;group.position.set(x,.6+(group.userData.raise||0),z);group.rotation.y=-turn*RAD
 }
-// Small top view of a catalogue entry.
+// Small view of a catalogue entry, from the front for pieces on the wall and from the top for all others.
 function thumbnail(type){
+  if(type.wall||type.front){
+    const parts=type.make(type.w,type.d).sort((a,b)=>a[3]-b[3]),low=Math.min(...parts.map(p=>p[2])),high=Math.max(...parts.map(p=>p[2]+p[5])),size=Math.max(type.w,high-low)*1.12;
+    return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([,x,y,,a,h,,c])=>
+      `<rect x="${x-a/2}" y="${(low+high)/2-y-h}" width="${a}" height="${h}" rx="1.5" fill="${color(c)}" stroke="#0003" stroke-width="${size/120}"/>`).join('')+'</svg>'
+  }
   const {w,d}=type,size=Math.max(w,d)*1.12;
   const parts=[...type.make(w,d),...(type.glow?[[...type.glow(w,d),0xf6cf7a]]:[])].sort((a,b)=>a[2]+a[5]-b[2]-b[5]);
   return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([s,x,,z,a,,b,c])=>s==='b'
@@ -94,6 +132,7 @@ button.item{width:100%;background:none;text-align:left}button.item[aria-pressed=
 @container (max-width:559.98px) or ((max-width:759.98px) and (min-height:500px)){.editing #tools{display:flex!important;bottom:calc(46% + 12px)}.catalog{grid-template-columns:repeat(4,1fr)}}
 `;
 
+const FULL='Mehr als 500 eigene oder geänderte Möbelstücke sind nicht möglich.';
 export class Editor{
   constructor(house,helpers){this.house=house;Object.assign(this,helpers);this.tab='devices'}
   get room(){return this.house.rooms[this.index]}
@@ -106,8 +145,10 @@ export class Editor{
     await h.loadEdits();
     if(!h.edits||h.draft||h.site||h.floor!==floor||h.index!==index)return;
     if(h.eye)h.leave();
-    this.index=index;this.selected=null;this.message='';this.query='';this.armed=false;
+    this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
     const {rooms,items}=h.edits;h.draft=structuredClone({rooms,items});this.before=JSON.stringify(h.draft);
+    // The pieces in the scene have to belong to the draft, otherwise they cannot be picked up.
+    h.furnish();
     h.$('main').classList.add('editing');h.setCard(true);
     this.root=el('section',{id:'editor'});h.$('aside').append(this.root);h.$('aside').scrollTop=0;
     // Dim evening light makes it hard to place furniture. The time slider still works.
@@ -152,7 +193,7 @@ export class Editor{
     this.body=el('div');this.foot=el('div',{className:'finish'});
     const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Möbel']].map(([id,name])=>{
       const b=el('button',{textContent:name,onclick:()=>{this.tab=id;this.selected=null;this.mark();this.render()}});
-      b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);return b
+      b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
     this.root.replaceChildren(el('small',{textContent:'Raum bearbeiten'}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
     this.tab==='devices'?this.devices():this.furniture();
@@ -160,6 +201,7 @@ export class Editor{
     if(active)this.root.querySelector('[data-focus="'+CSS.escape(active)+'"]')?.focus({preventScroll:true})
   }
   footer(){
+    this.commit();
     const dirty=this.dirty;if(!dirty)this.armed=false;
     this.foot.replaceChildren(...(this.message?[el('p',{textContent:this.message,role:'alert'})]:[]),el('div',{className:'pair'},
       el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
@@ -223,19 +265,41 @@ export class Editor{
     else if(found.length>8)out.append(el('p',{textContent:(found.length-8)+' weitere Treffer, bitte genauer suchen.'}))
   }
   // ---- Furniture
-  get pieces(){const h=this.house;return this.draft.items.filter(i=>i.floor===h.plan[h.floor].key&&CATALOG[i.type]&&this.containsPoint(this.part.pts,i.x,i.z))}
+  get pieces(){
+    const h=this.house,here=i=>!i.gone&&this.containsPoint(this.part.pts,i.x,i.z);
+    return [...this.draft.items.filter(i=>i.floor===h.plan[h.floor].key&&CATALOG[i.type]&&(i.type!=='model'||h.fixedOf(i))&&here(i)),...this.untouched().filter(here)]
+  }
+  // Pieces of the imported model get an entry in the draft only once they differ from the model.
+  untouched(){
+    const h=this.house,changed=new Set(this.draft.items.map(i=>h.fixedOf(i)).filter(Boolean));
+    return (h.fixed||[]).filter(f=>!changed.has(f)).map(f=>{
+      if(!this.originals.has(f))this.originals.set(f,h.original(f));
+      return this.originals.get(f)
+    })
+  }
+  commit(){
+    const item=this.selected;if(item?.type!=='model')return;
+    const h=this.house,piece=h.fixedOf(item),items=this.draft.items,k=items.indexOf(item),same=JSON.stringify(h.original(piece))===JSON.stringify(item);
+    if(same&&k>=0){items.splice(k,1);this.originals.set(piece,item)}
+    else if(!same&&k<0){
+      if(items.length<500)items.push(item);
+      else{this.message=FULL;Object.assign(item,h.original(piece));delete item.gone;h.place(piece);if(this.stand)this.movePiece(this.stand);h.draw()}
+    }
+  }
+  label(item){return item.type==='model'?this.house.fixedOf(item).name:CATALOG[item.type].name}
   lights(){
     const h=this.house,fixed=new Set((h.plan[0].living||[]).map(([id])=>id));
     return h.entitiesOf(this.room).filter(s=>s.entity_id.startsWith('light.')&&!fixed.has(s.entity_id)).map(s=>s.entity_id)
   }
   furniture(){
-    const item=this.selected,pieces=this.pieces;
+    const h=this.house,item=this.selected,all=this.pieces,pieces=all.filter(i=>i.type!=='model'),given=all.filter(i=>i.type==='model').sort((a,b)=>b.w*b.d-a.w*a.d);
     if(item){
-      const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:type.name}));
+      const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:this.label(item)}));
+      const base=item.type==='model'?h.original(h.fixedOf(item)):item;
       const size=(key,label)=>{
-        const input=el('input',{type:'number',min:10,max:600,step:5,value:item[key],onchange:()=>{
+        const low=smallest(base,key==='d'?1:0),input=el('input',{type:'number',min:low,max:600,step:5,value:item[key],onchange:()=>{
           const v=Math.round(+input.value);if(!Number.isFinite(v)||!input.value){input.value=item[key];return}
-          item[key]=Math.min(600,Math.max(10,v));this.settle(item);this.refresh()
+          item[key]=Math.min(600,Math.max(low,v));this.settle(item);this.refresh()
         }});input.dataset.focus=key;return el('label',{className:'field'},label,input)
       };
       const turn=(by,text,label)=>{
@@ -250,39 +314,61 @@ export class Editor{
       }
       const row=el('div',{className:'pair'},turn(-15,'↺ 15°','15 Grad nach links drehen'),turn(15,'↻ 15°','15 Grad nach rechts drehen'),turn(90,'↻ 90°','90 Grad drehen'));row.style.marginTop='10px';
       const remove=el('button',{className:'plain',textContent:'Entfernen',onclick:()=>this.remove(item)});
-      box.append(row,remove);this.body.append(box)
+      box.append(row,remove);
+      if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:'Wie im Modell',onclick:()=>{Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
+      this.body.append(box)
     }
-    this.body.append(el('p',{textContent:pieces.length?'Im Modell ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
-    if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Möbel in diesem Raum'}),...pieces.map((i,k)=>{
-      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},CATALOG[i.type].name,el('small',{textContent:i.w+' × '+i.d+' cm'+(i.entity?' · '+this.name(i.entity):'')})));
-      b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus='piece'+k;return b
+    this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
+    const row=(i,k)=>{
+      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'+(i.entity?' · '+this.name(i.entity):'')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
+      b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus=i.type+k;return b
+    };
+    if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Möbel in diesem Raum'}),...pieces.map(row));
+    if(given.length){
+      const box=el('details',{open:!!this.given||item?.type==='model',ontoggle:()=>this.given=box.open},el('summary',{textContent:'Aus dem Modell ('+given.length+')'}),...given.map(row));this.body.append(box)
+    }
+    const gone=this.draft.items.filter(i=>i.gone&&h.fixedOf(i)&&this.containsPoint(this.part.pts,...i.from));
+    if(gone.length)this.body.append(el('h3',{textContent:'Entfernt'}),...gone.map(i=>{
+      const b=el('button',{className:'small',textContent:'Zurückholen',onclick:()=>{delete i.gone;Object.assign(i,h.original(h.fixedOf(i)));this.selected=i;this.refresh()}});
+      b.setAttribute('aria-label',this.label(i)+' '+i.w+' × '+i.d+' cm zurückholen');
+      return el('div',{className:'item'},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'})),b)
     }));
-    this.body.append(el('h3',{textContent:'Hinzufügen'}),el('div',{className:'catalog',lang:'de'},...Object.entries(CATALOG).map(([id,type])=>{
-      const b=el('button',{onclick:()=>this.add(id)});b.innerHTML=thumbnail(type);b.append(type.name.replace(/(tisch|schrank|maschine|lampe)$/,'\u00ad$1'));b.dataset.focus='add-'+id;return b
-    })));
-    if(this.house.model)this.body.append(el('p',{textContent:'Möbel, die schon zum importierten Modell gehören, lassen sich hier nicht verschieben.'}))
+    for(const [title,ids] of GROUPS)this.body.append(el('h3',{textContent:title}),el('div',{className:'catalog',lang:'de'},...ids.map(id=>{
+      const type=CATALOG[id],b=el('button',{onclick:()=>this.add(id)});b.innerHTML=thumbnail(type);
+      b.append(type.name.replace(/^(Doppel|Handtuch|Kaffee|Gefrier|Saug|Spül(?=m)|Dunst)|(tisch|schrank|maschine|lampe|körper)$/g,(part,start)=>start?part+'\u00ad':'\u00ad'+part));b.dataset.focus='add-'+id;return b
+    })))
   }
   add(id){
-    if(this.draft.items.length>=500){this.message='Mehr als 500 Möbelstücke sind nicht möglich.';this.footer();return}
+    if(this.draft.items.length>=500){this.message=FULL;this.footer();return}
+    this.message='';
     const {w,d,lamp}=CATALOG[id],h=this.house,r=this.room,item={floor:h.plan[h.floor].key,type:id,x:Math.round(r.x),z:Math.round(r.y),turn:0,w,d};
     if(lamp){
       const used=new Set(this.draft.items.map(i=>i.entity)),free=this.lights().find(e=>!used.has(e));
       if(free)item.entity=free
     }
-    if(CATALOG[id].free||!this.againstWall(item))this.settle(item,true);
+    if(CATALOG[id].on){if(!this.onTop(item)){this.settle(item,true);this.message='Keine freie Abstellfläche gefunden. Das Stück steht auf dem Boden und lässt sich auf ein Möbel ziehen.'}}
+    else if((CATALOG[id].free||!this.againstWall(item))&&!this.settle(item,true))this.message='Kein freier Platz in diesem Raum. Das Stück überschneidet sich mit anderen Möbeln.';
     this.draft.items.push(item);this.selected=item;this.refresh();h.$('aside').scrollTop=0
   }
-  remove(item){this.draft.items.splice(this.draft.items.indexOf(item),1);this.selected=null;this.refresh();this.house.$('figure').focus({preventScroll:true})}
-  choose(item){this.selected=item;this.tab='furniture';this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
-  refresh(){this.house.furnish();this.mark();this.render();this.house.activity(true)}
+  remove(item){
+    if(item.type==='model'){item.gone=true;this.commit()}else this.draft.items.splice(this.draft.items.indexOf(item),1);
+    this.selected=null;this.refresh();this.house.$('figure').focus({preventScroll:true})}
+  choose(item){this.message='';this.commit();this.selected=item;this.tab='furniture';this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
+  refresh(){this.commit();this.house.furnish();this.mark();this.render();this.house.activity(true)}
   // Accent-coloured border on the floor around the selected piece.
   mark(){
     const h=this.house,T=this.T;
-    if(this.marker){this.marker.removeFromParent();this.marker.geometry.dispose();this.marker.material.dispose();this.marker=null}
-    const group=this.selected&&h.furniture?.children.find(g=>g.userData.item===this.selected);
+    if(this.marker){this.marker.removeFromParent();this.marker.dispose();this.marker.geometry.dispose();this.marker.material.dispose();this.marker=null}
+    if(this.stand){this.stand.removeFromParent();this.stand=null}
+    let group=this.selected&&h.furniture?.children.find(g=>g.userData.item===this.selected);
+    if(this.selected?.type==='model'){group=this.stand=new T.Group();group.userData.item=this.selected;h.scene.add(group);this.movePiece(group)}
     if(group){
-      const {w,d}=this.selected,m=this.marker=new T.Mesh(new T.PlaneGeometry(w+14,d+14),new T.MeshBasicMaterial({color:0x17a58c,transparent:true,opacity:.75,depthWrite:false}));
-      m.rotation.x=-Math.PI/2;m.position.y=1.6;group.add(m)
+      // Frame around the whole piece. It stays visible in front of everything else.
+      const {w,d}=this.selected,model=h.fixedOf(this.selected),[low,high]=model?[model.box.min.y,model.box.max.y]:heights(this.selected),a=w/2+4,b=d/2+4,t=2.5,bars=[];
+      for(const y of [Math.max(1,low),high+3])for(const s of [-1,1])bars.push([0,y,s*b,2*a+t,t,t],[s*a,y,0,t,t,2*b+t]);
+      for(const s of [-1,1])for(const u of [-1,1])bars.push([s*a,(low+high)/2+2,u*b,t,Math.max(t,high-low),t]);
+      const m=this.marker=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0x17a58c,transparent:true,opacity:.85,depthTest:false,depthWrite:false}),bars.length),to=new T.Matrix4();
+      bars.forEach(([x,y,z,...size],i)=>m.setMatrixAt(i,to.makeScale(...size).setPosition(x,y,z)));m.renderOrder=9;group.add(m)
     }
     h.draw()
   }
@@ -292,10 +378,28 @@ export class Editor{
     return [[-a,-b],[0,-b],[a,-b],[a,0],[a,b],[0,b],[-a,b],[-a,0]].map(([u,v])=>[x+u*c+v*s,z-u*s+v*c])
   }
   fits(item,x,z){return this.outline(item,x,z).every(([u,v])=>this.containsPoint(this.part.pts,u,v))}
-  others(item){return CATALOG[item.type].flat?[]:this.pieces.filter(i=>i!==item&&!CATALOG[i.type].flat).map(i=>this.outline(i,i.x,i.z))}
+  // Space a piece takes up as boxes [x, x, z, z, y, y]. Rugs take up none.
+  space(item,x=item.x,z=item.z){
+    const h=this.house,model=h.fixedOf(item);if(model)return h.boxes(model,item);
+    const o=this.outline(item,x,z),range=k=>[Math.min(...o.map(p=>p[k])),Math.max(...o.map(p=>p[k]))],up=h.raise(item,x,z),[low,high]=heights(item);
+    return high<3?[]:[[...range(0),...range(1),low+up,high+up]]
+  }
+  others(item){return this.pieces.filter(i=>i!==item).flatMap(i=>this.space(i))}
   clear(item,x,z,others){
-    const own=this.outline(item,x,z),range=(o,k)=>[Math.min(...o.map(p=>p[k])),Math.max(...o.map(p=>p[k]))];
-    return others.every(o=>[0,1].some(k=>{const [a,b]=range(own,k),[c,d]=range(o,k);return b<=c||a>=d}))
+    return this.space(item,x,z).every(a=>others.every(b=>a[1]<=b[0]||a[0]>=b[1]||a[3]<=b[2]||a[2]>=b[3]||a[5]<=b[4]+1||a[4]>=b[5]-1))
+  }
+  // Small appliances and table lamps start on the nearest worktop or table with room for them.
+  onTop(item){
+    const h=this.house,pts=this.part.pts,others=this.others(item),spots=[],range=k=>[Math.min(...pts.map(p=>p[k])),Math.max(...pts.map(p=>p[k]))],[a,b]=range(0),[c,d]=range(1);
+    for(let x=a;x<=b;x+=10)for(let z=c;z<=d;z+=10)spots.push([x,z,Math.hypot(x-item.x,z-item.z)]);
+    for(const [x,z] of spots.sort((p,q)=>p[2]-q[2])){
+      const y=h.support(x,z);if(y<60)continue;
+      for(const turn of [0,90,180,270]){
+        const spot={...item,turn};
+        if(this.fits(spot,x,z)&&this.outline(spot,x,z).every(([u,v])=>h.support(u,v)===y)&&this.clear(spot,x,z,others)){Object.assign(item,{turn,x:Math.round(x),z:Math.round(z)});return true}
+      }
+    }
+    return false
   }
   // New cabinets, beds and the like start with their back to the longest wall that has room for them.
   againstWall(item){
@@ -316,8 +420,9 @@ export class Editor{
     const others=apart?this.others(item):[],clear=(x,z)=>this.clear(item,x,z,others);
     for(const free of others.length?[true,false]:[false])for(let r=0;r<=600;r+=10)for(let k=0;k<(r?24:1);k++){
       const x=Math.round(item.x+r*Math.cos(k*Math.PI/12)),z=Math.round(item.z+r*Math.sin(k*Math.PI/12));
-      if(this.fits(item,x,z)&&(!free||clear(x,z))){item.x=x;item.z=z;return}
+      if(this.fits(item,x,z)&&(!free||clear(x,z))){item.x=x;item.z=z;return free||!others.length}
     }
+    return false
   }
   // Move towards a point and slide along walls instead of stopping in front of them.
   moveTo(item,x,z){
@@ -328,8 +433,9 @@ export class Editor{
       else for(let i=0;i<8;i++){const mid=(low+high)/2;ok(item.x+dx*mid,item.z+dz*mid)?low=mid:high=mid}
       item.x=Math.round((item.x+dx*low)*10)/10;item.z=Math.round((item.z+dz*low)*10)/10
     }
-    const group=this.house.furniture.children.find(g=>g.userData.item===item);
-    if(group)this.movePiece(group);this.house.draw()
+    const model=item.type==='model',group=model?this.stand:this.house.furniture.children.find(g=>g.userData.item===item);
+    if(model)this.house.place(this.house.fixedOf(item),item);
+    if(group)this.movePiece(group);this.house.lift();this.house.draw()
   }
   ray(e){
     const f=this.house.$('figure').getBoundingClientRect(),ray=new this.T.Raycaster();
@@ -339,16 +445,23 @@ export class Editor{
   // Returns true when the pointer took hold of a piece, otherwise the panel rotates the view.
   down(e){
     const h=this.house,own=new Set(this.pieces),groups=(h.furniture?.children||[]).filter(g=>own.has(g.userData.item));
-    const hits=this.ray(e).intersectObjects(groups,true).filter(x=>x.object!==this.marker);if(!hits.length)return false;
+    // Pieces of the model share their meshes, the instance tells them apart.
+    const given=new Map([...own].filter(i=>i.type==='model').map(i=>[h.fixedOf(i),i])),meshes=new Set([...given.keys()].flatMap(f=>f.parts.map(p=>p.mesh)));
+    const model=x=>given.get(x.object.userData.pieces?.[x.instanceId??0]);
+    const hits=[...this.ray(e).intersectObjects(groups,true),...this.ray(e).intersectObjects([...meshes],false).filter(model)].filter(x=>x.object!==this.marker).sort((a,b)=>a.distance-b.distance);if(!hits.length)return false;
     // A rug or lamp lying under or above another piece gives way to the piece already selected.
-    const find=o=>{while(!o.userData.item)o=o.parent;return o.userData.item};
-    const item=(hits.find(x=>find(x.object)===this.selected)||hits[0]),target=find(item.object),y=item.point.y,p=this.floorPoint(e,y);
+    const find=x=>{const m=model(x);if(m)return m;let o=x.object;while(!o.userData.item)o=o.parent;return o.userData.item};
+    const item=(hits.find(x=>find(x)===this.selected)||hits[0]),target=find(item),y=item.point.y,p=this.floorPoint(e,y);
     if(target!==this.selected||this.tab!=='furniture')this.choose(target);
     this.grab={item:target,y,dx:target.x-p.x,dz:target.z-p.z};h.$('figure').focus({preventScroll:true});return true
   }
   move(e){const g=this.grab;if(!g)return false;const p=this.floorPoint(e,g.y);if(p)this.moveTo(g.item,p.x+g.dx,p.z+g.dz);return true}
   up(){if(!this.grab)return false;this.grab=null;this.footer();return true}
   key(e){
+    if(e.composedPath()[0].matches?.('[role=tab]')&&/^Arrow(Left|Right)$/.test(e.key)){
+      this.root.querySelector('[role=tab][aria-selected=false]').click();this.root.querySelector('[role=tab][aria-selected=true]').focus();
+      e.preventDefault();e.stopPropagation();return
+    }
     if(e.key==='Escape'){if(this.selected)this.choose(null);return}
     const item=this.selected;if(!item||e.composedPath()[0].matches?.('input,select'))return;
     const step={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];

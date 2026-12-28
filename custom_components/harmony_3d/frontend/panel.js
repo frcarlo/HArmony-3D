@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.15.1';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.15.1';
+import * as T from './three.js?v=0.16.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.16.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -170,6 +170,42 @@ function windowSurfaces(root,site,plan,floor){
     p.blind.position.set(x,y,z);p.blind.visible=false;parent.add(p.blind)
   }
   return panes
+}
+
+// Furniture of the approved model. It arrives as loose blocks, so blocks that touch each other within
+// a room count as one piece. The model files stay untouched, only the blocks in the scene are moved.
+function modelPieces(roots,rooms){
+  const parts=[],lights=[],room=(x,z)=>rooms.findIndex(pts=>containsPoint(pts,x,z)),centre=new T.Vector3();
+  const add=(mesh,i,matrix,base)=>{
+    mesh.geometry.computeBoundingBox();
+    const box=mesh.geometry.boundingBox.clone().applyMatrix4(matrix),{x,z}=box.getCenter(centre);
+    parts.push({mesh,i,matrix:base,box,room:room(x,z),rug:box.max.y-box.min.y<3&&box.min.y<5&&i===null,shade:i===null&&mesh.material.transparent})
+  };
+  for(const root of roots)for(const o of root.isGroup?root.children:[root]){
+    o.updateMatrix();
+    if(o.isInstancedMesh)for(let i=0;i<o.count;i++){const m=new T.Matrix4();o.getMatrixAt(i,m);add(o,i,m,m)}
+    else if(o.isMesh)add(o,null,o.matrix,o.matrix.clone());
+    else if(o.isPointLight)lights.push(o)
+  }
+  const up=parts.map((_,i)=>i),find=i=>up[i]===i?i:up[i]=find(up[i]),near=(a,b,k,gap)=>a.min[k]<=b.max[k]+gap&&b.min[k]<=a.max[k]+gap;
+  const solid=p=>p.room>=0&&!p.rug;
+  for(let i=0;i<parts.length;i++)for(let j=0;j<i;j++){
+    const a=parts[i],b=parts[j];
+    if(solid(a)&&solid(b)&&a.room===b.room&&near(a.box,b.box,'x',1)&&near(a.box,b.box,'z',1)&&near(a.box,b.box,'y',4))up[find(i)]=find(j)
+  }
+  const groups=new Map();
+  parts.forEach((p,i)=>{if(p.room<0||p.shade&&p.rug)return;const k=find(i);groups.has(k)?groups.get(k).push(p):groups.set(k,[p])});
+  const pieces=[...groups.values()].map(list=>{
+    const box=list.reduce((b,p)=>b.union(p.box),new T.Box3()),c=box.getCenter(new T.Vector3()),rug=list.every(p=>p.rug);
+    return {parts:list,lights:[],box,x:Math.round(c.x),z:Math.round(c.z),w:Math.max(5,Math.round(box.max.x-box.min.x)),d:Math.max(5,Math.round(box.max.z-box.min.z)),
+      name:rug?'Teppich':box.min.y>45?'Wandstück oder Deko':'Möbelstück',flat:rug||box.min.y>45}
+  });
+  // Painted contact shadows and the light of a lamp follow the piece they belong to.
+  const over=(x,z,list)=>list.filter(f=>x>=f.box.min.x-2&&x<=f.box.max.x+2&&z>=f.box.min.z-2&&z<=f.box.max.z+2).sort((a,b)=>a.w*a.d-b.w*b.d)[0];
+  for(const p of parts)if(p.room>=0&&p.shade&&p.rug){const c=p.box.getCenter(centre);over(c.x,c.z,pieces.filter(f=>!f.flat&&f.w*f.d>1500))?.parts.push(p)}
+  for(const light of lights)over(light.position.x,light.position.z,pieces.filter(f=>!f.flat))?.lights.push({light,position:light.position.clone()});
+  for(const f of pieces)for(const {mesh,i} of f.parts)(mesh.userData.pieces??=[])[i??0]=f;
+  return pieces
 }
 
 const store=(key,value)=>{try{if(value===undefined)return localStorage.getItem('harmony3d.'+key);localStorage.setItem('harmony3d.'+key,value)}catch{return null}};
@@ -397,6 +433,57 @@ class House extends HTMLElement {
     if(!this.site)this.parts?.forEach((part,j)=>part.lamp??=this.roomLamp(this.rooms[j],part.pts));
     this.furnish();this.update()
   }
+  // The piece of the imported model an entry refers to, and the entry it would have without any change.
+  fixedOf(item){
+    return item.type==='model'&&item.floor===this.plan[this.floor].key&&this.fixed?.find(f=>Math.abs(f.x-item.from[0])<3&&Math.abs(f.z-item.from[1])<3)||undefined
+  }
+  original({x,z,w,d}){return {floor:this.plan[this.floor].key,type:'model',x,z,turn:0,w,d,from:[x,z]}}
+  place(piece,item){
+    const {x,z,turn,w,d,gone}=item||piece,key=[x,z,turn||0,w,d,!!gone].join();
+    if((piece.key??[piece.x,piece.z,0,piece.w,piece.d,false].join())===key)return;
+    piece.key=key;
+    const move=new T.Matrix4().makeTranslation(x,0,z).multiply(new T.Matrix4().makeRotationY(-(turn||0)*RAD))
+      .multiply(new T.Matrix4().makeScale(...(gone?[0,0,0]:[w/piece.w,1,d/piece.d]))).multiply(new T.Matrix4().makeTranslation(-piece.x,0,-piece.z)),to=new T.Matrix4();
+    for(const {mesh,i,matrix} of piece.parts){
+      to.multiplyMatrices(move,matrix);
+      if(i===null){mesh.matrixAutoUpdate=false;mesh.matrix.copy(to);mesh.matrixWorldNeedsUpdate=true;continue}
+      mesh.setMatrixAt(i,to);mesh.instanceMatrix.needsUpdate=true;mesh.boundingSphere=mesh.boundingBox=null
+    }
+    for(const {light,position} of piece.lights)light.position.copy(position).applyMatrix4(move)
+  }
+  // Boxes [x, x, z, z, y, y] of the blocks of a model piece at the position given by its entry.
+  boxes(piece,item){
+    const c=Math.cos(-item.turn*RAD),s=Math.sin(-item.turn*RAD),kx=item.w/piece.w,kz=item.d/piece.d;
+    return piece.parts.filter(p=>p.box.max.y>=3).map(({box})=>{
+      const pts=[box.min.x,box.max.x].flatMap(x=>[box.min.z,box.max.z].map(z=>{const u=(x-piece.x)*kx,v=(z-piece.z)*kz;return [item.x+u*c+v*s,item.z-u*s+v*c]})),xs=pts.map(q=>q[0]),zs=pts.map(q=>q[1]);
+      return [Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs),box.min.y,box.max.y]
+    })
+  }
+  // Height of the worktop, table or cabinet at a point of the current floor, 0 without one.
+  support(x,z){
+    let top=0;
+    const items=((this.draft||this.edits)?.items||[]).filter(i=>i.floor===this.plan[this.floor].key),changed=new Map(items.map(i=>[this.fixedOf(i),i]));
+    const at=({x:a,z:b,turn=0})=>{const c=Math.cos(-turn*RAD),s=Math.sin(-turn*RAD),u=x-a,v=z-b;return [u*c-v*s,u*s+v*c]};
+    const take=(y,w,d)=>{if(y>top&&y>=30&&y<=135&&w>=20&&d>=20)top=y};
+    for(const f of this.fixed||[]){
+      const item=changed.get(f)||f;if(item.gone)continue;
+      const [u,v]=at(item),px=f.x+u*f.w/item.w,pz=f.z+v*f.d/item.d;
+      for(const {box:{min,max}} of f.parts)if(px>=min.x&&px<=max.x&&pz>=min.z&&pz<=max.z)take(max.y,max.x-min.x,max.z-min.z)
+    }
+    for(const item of items){
+      const type=CATALOG[item.type];if(!type?.make||type.on||type.wall)continue;
+      const [u,v]=at(item);if(Math.abs(u)>item.w/2||Math.abs(v)>item.d/2)continue;
+      for(const [,a,y,b,w,h,d] of type.make(item.w,item.d))if(Math.abs(u-a)<=w/2&&Math.abs(v-b)<=d/2)take(y+h,w,d)
+    }
+    return top
+  }
+  // Table lamps and small appliances stand on whatever is below them.
+  raise(item,x=item.x,z=item.z){const on=CATALOG[item.type]?.on;return on?this.support(x,z)-on:0}
+  lift(){
+    for(const group of this.furniture?.children||[]){
+      const {item}=group.userData;if(CATALOG[item?.type]?.on)group.position.y=.6+(group.userData.raise=this.raise(item))
+    }
+  }
   // The user's own furniture on the current floor.
   furnish(){
     if(this.furniture){
@@ -405,10 +492,14 @@ class House extends HTMLElement {
     }
     this.furniture=null;this.placed=[];
     if(this.site||!this.scene||!this.rooms)return;
-    const group=this.furniture=new T.Group(),level=this.plan[this.floor];
+    const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map();
+    for(const item of (this.draft||this.edits)?.items||[]){const piece=this.fixedOf(item);if(piece)changed.set(piece,item)}
+    for(const piece of this.fixed||[])this.place(piece,changed.get(piece));
     for(const item of (this.draft||this.edits)?.items||[]){
       const piece=item.floor===level.key&&makePiece(T,item);if(!piece)continue;
       group.add(piece);
+      // The overview cuts the walls low, pieces hanging on them would float there. The editor still shows them.
+      if(piece.userData.wall)piece.visible=this.inRoom||!!this.draft;
       if(!piece.userData.bulb)continue;
       let light=null;
       if(item.entity&&this.placed.filter(p=>p.light).length<LAMPS){
@@ -417,7 +508,7 @@ class House extends HTMLElement {
       if(piece.userData.cord)piece.userData.cord.visible=this.inRoom;
       this.placed.push({entity:item.entity,bulb:piece.userData.bulb,cord:piece.userData.cord,light})
     }
-    this.scene.add(group)
+    this.lift();this.scene.add(group)
   }
   roomLamp(r,pts){
     if(!(r.area||r.extra?.length)||r.live)return null;
@@ -704,6 +795,11 @@ class House extends HTMLElement {
     const box=(x,z,w,d,h,c,y=0)=>mesh(new T.BoxGeometry(w,h,d),c,x,y+h/2,z);
     $('#live').replaceChildren();
     this.bounds=new T.Box3();this.sync=i===0&&level.living?this.api.living?.(T,scene,this.model,level.living):null;
+    this.fixed=null;
+    if(this.model){
+      const aside=new Set([this.model.cut,this.model.inside,this.model.festive]);
+      this.fixed=modelPieces(scene.children.filter(o=>!aside.has(o)),this.rooms.map(r=>r.points.split(' ').map(p=>p.split(',').map(Number))))
+    }
     this.parts=this.rooms.map((r,j)=>{
       $('select').add(new Option(r.label,j));
       let label=document.createElement('button');label.textContent=r.label;label.onclick=()=>this.open(j);if(this.renderer)$('figure').append(label);
@@ -758,6 +854,7 @@ class House extends HTMLElement {
     }
     this.inRoom=inRoom&&!!this.model;
     for(const {cord} of this.placed||[])if(cord)cord.visible=this.inRoom;
+    for(const piece of this.furniture?.children||[])if(piece.userData.wall)piece.visible=this.inRoom||!!this.draft;
     this.sunlight(false);
     this.tree()
   }
@@ -838,8 +935,10 @@ class House extends HTMLElement {
       this.renderer.setSize(w,h,false);this.width=w;this.height=h
     }
     if(this.eye){
-      const lens=this.lens;lens.aspect=w/h;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
-      lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.updateProjectionMatrix();
+      // Centre the view on the area next to or above the open room card and below the title of the phone.
+      const small=w<760&&!(h<500&&w>=560),k=this.shift||0,top=small?60*k:0,fw=small?w:w-316*k,fh=small?h-top-h*.46*k:h;
+      const lens=this.lens;lens.aspect=fw/fh;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
+      lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.setViewOffset(fw,fh,0,-top,w,h);
       this.renderer.render(this.scene,lens);return
     }
     if(!this.site&&this.garden3d?.userData.clearView(a,p))this.renderer.shadowMap.needsUpdate=true;
@@ -1022,12 +1121,12 @@ class House extends HTMLElement {
     const sun=this.sun,R=this.radius||800,focus=this.focus||new T.Vector3();
     sun.position.copy(focus).addScaledVector(dir,R*2.5);sun.target.position.copy(focus);sun.target.updateMatrixWorld();
     sun.color.copy(up>0?mix(0xfff4e2,0xff9550,warm*.85):new T.Color(0x9fb4ff));
-    sun.intensity=(up>0?.3+3*up*(1-.3*warm):.35*(1-day))*(this.inRoom?.2:1);
+    sun.intensity=(up>0?.3+3*up*(1-.3*warm):.9*(1-day))*(this.inRoom?.2:1);
     sun.castShadow=this.shadows&&!!this.renderer;
     if(this.hemi){
-      this.hemi.color.copy(mix(0x5c6c9c,0xfffaf1,day).lerp(new T.Color(0xffd3ad),warm*day*.4));
-      this.hemi.groundColor.copy(mix(0x232c3c,0xc0cddb,day));
-      this.hemi.intensity=(.45+1.05*day+(this.garden3d&&!this.inRoom?.4*(1-day):0))*(this.inRoom?.55:1)
+      this.hemi.color.copy(mix(0x9aa9d6,0xfffaf1,day).lerp(new T.Color(0xffd3ad),warm*day*.4));
+      this.hemi.groundColor.copy(mix(0x56617c,0xc0cddb,day));
+      this.hemi.intensity=(.85+.65*day)*(this.inRoom?.55+.25*(1-day):1)
     }
     const sky=mix(0x1c2538,0xdcebfa,day).lerp(new T.Color(0xf5c49a),warm*day*.55);
     if(this.scene?.background?.isColor)this.scene.background.copy(sky);

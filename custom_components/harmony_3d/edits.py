@@ -47,6 +47,7 @@ def validate_edits(rooms, items):
     if not isinstance(items, list) or len(items) > 500:
         raise ValueError
     result = {"rooms": {}, "items": []}
+    origins = set()
     for key, room in rooms.items():
         if not isinstance(room, dict) or set(room) - {"area", "extra", "hide"}:
             raise ValueError
@@ -59,7 +60,8 @@ def validate_edits(rooms, items):
             clean["hide"] = _ids(room["hide"], ENTITY)
         result["rooms"][_text(key)] = clean
     for item in items:
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity"}:
+        # "from" and "gone" belong to furniture of the imported model that was moved or removed.
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -72,6 +74,20 @@ def validate_edits(rooms, items):
         }
         if "entity" in item:
             clean["entity"] = _text(item["entity"], LAMP)
+        if (clean["type"] == "model") != ("from" in item) or ("gone" in item and "from" not in item):
+            raise ValueError
+        if "from" in item:
+            if not isinstance(item["from"], list) or len(item["from"]) != 2:
+                raise ValueError
+            clean["from"] = [_number(value, -100000, 100000) for value in item["from"]]
+            # One entry per piece, otherwise the last one would silently win.
+            if (origin := (clean["floor"], *clean["from"])) in origins:
+                raise ValueError
+            origins.add(origin)
+        if "gone" in item:
+            if item["gone"] is not True:
+                raise ValueError
+            clean["gone"] = True
         result["items"].append(clean)
     return result
 

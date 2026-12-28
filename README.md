@@ -61,7 +61,18 @@ Administratoren finden in der Raumkarte die Schaltfläche „Raum bearbeiten“.
 
 Unter „Möbel“ stehen Betten, Sofas, Tische, Schränke, Sanitärobjekte, Pflanzen und Lampen bereit. Ein Tipp stellt das Möbelstück in den Raum. Es lässt sich im Modell ziehen, mit den Pfeiltasten verschieben, drehen und in Breite und Tiefe anpassen. Eine Decken-, Steh- oder Tischlampe kann mit einem Licht des Raums verknüpft werden und leuchtet dann an ihrem Platz in dessen Farbe und Helligkeit. Pro Etage strahlen bis zu acht verknüpfte Lampen in den Raum, weitere leuchten nur selbst.
 
-Änderungen gelten erst nach „Speichern“ und danach für alle Benutzer. Offene Panels zeigen sie nach dem Neuladen. Sie liegen getrennt vom Modell im Home-Assistant-Speicher und bleiben bei einem neuen Import erhalten, solange Etage und Raum gleich heißen. Möbel, die zum importierten Modell gehören, lassen sich nicht verschieben.
+Änderungen gelten erst nach „Speichern“ und danach für alle Benutzer. Offene Panels zeigen sie nach dem Neuladen. Sie liegen getrennt vom Modell im Home-Assistant-Speicher und bleiben bei einem neuen Import erhalten, solange Etage und Raum gleich heißen. Möbel, die zum importierten Modell gehören, lassen sich ab 0.16.0 ebenfalls ändern.
+
+## Möbel des Modells ändern, Haushaltsgeräte und Bad · 0.16.0
+Unter „Raum bearbeiten“ → „Möbel“ lassen sich jetzt auch die Möbel aus einem erweiterten Modellpaket verschieben, drehen, in der Größe ändern und entfernen. Ein Tipp im Modell wählt sie aus. „Wie im Modell“ macht Änderungen rückgängig, entfernte Stücke stehen unter „Entfernt“ und lassen sich zurückholen. Das importierte Modell selbst bleibt unverändert. Teile, die sich berühren, gelten als ein Stück, eine Küchenzeile bewegt sich deshalb als Ganzes. Was nur in der Innenansicht an der Wand hängt, zum Beispiel Oberschränke des Modells, ist nicht enthalten.
+
+Neu im Katalog sind Spülmaschine, Herd, Kühlschrank, Gefriertruhe, Spüle, Unter- und Oberschrank, Dunstabzug, Mikrowelle, Kaffeemaschine, Trockner und Saugroboter.
+
+Mikrowelle, Kaffeemaschine und Tischlampe stellen sich auf die Arbeitsplatte, den Tisch oder den Schrank unter ihnen, sonst auf den Boden. Neue Stücke weichen vorhandenen aus, auch in der Höhe. Ist kein Platz frei, sagt der Editor das. Ein grüner Rahmen zeigt das ausgewählte Stück.
+
+Nachts bleiben Räume und Fassade auch ohne eingeschaltete Lampen erkennbar. In der Innenansicht rückt das Bild auf dem Handy in den Bereich über der Raumkarte.
+
+Für das Bad gibt es Doppelwaschtisch, Spiegel und Handtuchheizkörper, dazu Fenster. Spiegel, Heizkörper, Fenster, Oberschrank und Dunstabzug hängen an der Wand. Sie erscheinen in der Innenansicht eines Raums und beim Bearbeiten, in der Etagenübersicht nicht, weil die Wände dort niedrig abgeschnitten sind. Ein Fenster aus dem Katalog ist nur Einrichtung, sein Zustand kommt weiterhin aus der Geräteliste.
 
 ## Ansicht auf dem Handy · 0.15.0
 

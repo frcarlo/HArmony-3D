@@ -18,6 +18,8 @@ APPLIANCES = {
 }
 STATUS = re.compile(r"(?:sensor|binary_sensor|switch|vacuum|fan|water_heater|select)\.[a-z0-9_]{1,255}")
 REMAINING = re.compile(r"sensor\.[a-z0-9_]{1,255}")
+CONTACT = re.compile(r"binary_sensor\.[a-z0-9_]{1,255}")
+COVER = re.compile(r"cover\.[a-z0-9_]{1,255}")
 TYPE = re.compile(r"[a-z]{1,24}")
 
 
@@ -67,7 +69,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -78,6 +80,22 @@ def validate_edits(rooms, items):
             "w": _number(item.get("w"), 5, 1000),
             "d": _number(item.get("d"), 5, 1000),
         }
+        if any(key in item for key in ("contact", "cover", "right")):
+            if "entity" in item:
+                raise ValueError
+            if "contact" in item or "right" in item:
+                if clean["type"] not in ("window", "door"):
+                    raise ValueError
+                if "contact" in item:
+                    clean["contact"] = _text(item["contact"], CONTACT)
+                if "right" in item:
+                    if item["right"] is not True:
+                        raise ValueError
+                    clean["right"] = True
+            if "cover" in item:
+                if clean["type"] not in ("window", "blind"):
+                    raise ValueError
+                clean["cover"] = _text(item["cover"], COVER)
         if "entity" in item:
             clean["entity"] = _text(item["entity"], LAMP)
         if "status" in item or "remaining" in item:

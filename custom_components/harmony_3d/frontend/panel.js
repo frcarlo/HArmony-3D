@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.19.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.19.0';
+import * as T from './three.js?v=0.20.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.20.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -122,6 +122,40 @@ function isBlind(s){
   return ['blind','shutter','shade','curtain'].includes(type)||
     (!type&&/roll[oaä]|jalous|shutter|blind|shade|plissee/i.test(s.entity_id+' '+s.attributes.friendly_name))
 }
+// The overview uses a low strip along the wall. Full-height leaves would hide
+// furniture in the cutaway. The editor always shows the closed footprint.
+function renderOpening(piece,states,inside,editing){
+  const {item,opening}=piece.userData;
+  const {plan,detail,leaf,sign,curtain}=opening;
+  const contact=states[item.contact]?.state,open=contact==='on',position=coverPosition(states[item.cover]);
+  const missing=(item.contact&&!['on','off'].includes(contact))||(item.cover&&position===null);
+  plan.visible=!inside&&!editing;detail.visible=!plan.visible;
+  plan.material.color.setHex(open?0xe18b35:missing?0x85898b:position!==null&&position<100?0x536e9a:item.contact?0x247966:0x58849a);
+  leaf.rotation.y=open&&!editing?-sign*(item.type==='door'?68:34)*RAD:0;
+  if(curtain){
+    const closed=position===null?(item.cover?0:.5):1-position/100;
+    curtain.visible=closed>0;curtain.scale.y=116*closed;
+    curtain.position.y=200-curtain.scale.y/2;
+    curtain.material.map.repeat.y=curtain.scale.y/5
+  }
+}
+
+// Match by room, wall direction and distance in floor coordinates, never by
+// the order of covers returned by Home Assistant.
+function paneCover(pane,items){
+  let nearest=Infinity,id;
+  for(const item of items){
+    if(!item.cover||item.floor!==pane.floor||!containsPoint(pane.points,item.x,item.z))continue;
+    const dx=item.x-pane.localX,dz=item.z-pane.localZ;
+    const along=Math.abs(pane.side?dz:dx),normal=Math.abs(pane.side?dx:dz);
+    const side=Math.abs(Math.sin(item.turn*RAD))>.7;
+    if(side!==pane.side||normal>35||along>(item.w+pane.width)/2-3)continue;
+    const distance=Math.hypot(dx,dz);
+    if(distance<nearest){nearest=distance;id=item.cover}
+  }
+  return id
+}
+
 function containsPoint(pts,x,z){
   let hit=false;
   for(let i=0,j=pts.length-1;i<pts.length;j=i++){
@@ -154,7 +188,7 @@ function windowSurfaces(root,site,plan,floor){
     if(!site&&room.live&&plan[0].living)return;
     const sign=(side?px>extent(rooms)/2:pz>Math.max(...rooms.flat().map(p=>p[1]))/2)?1:-1;
     const offset=(site?1:-1)*sign*((side?w:d)/2+2);
-    panes.push({room,parent,x:x+(side?offset:0),y,z:z+(side?0:offset),side,width,h})
+    panes.push({room,parent,floor:plan[level].key,points:rooms[index],localX,localZ:z,x:x+(side?offset:0),y,z:z+(side?0:offset),side,width,h})
   }
   const matrix=new T.Matrix4(),color=new T.Color();
   root.traverse(o=>{
@@ -245,7 +279,7 @@ function modelPieces(roots,rooms){
 // The imported upper floors describe walls and lintels as instanced boxes.
 // Only decorate the interior group. The low cutaway and editor remain unobstructed.
 function interiorDetails(inside){
-  const trim=[],wood=[],m=new T.Matrix4(),paint=0xeee9df,edge=0xc6b9a7,metal=0x494848;
+  const doors=[],trim=[],wood=[],m=new T.Matrix4(),paint=0xeee9df,edge=0xc6b9a7,metal=0x494848;
   for(const mesh of inside.children){
     if(!mesh.isInstancedMesh||mesh.geometry.type!=='BoxGeometry')continue;
     for(let i=0;i<mesh.count;i++){
@@ -268,7 +302,7 @@ function interiorDetails(inside){
       const top=y-h/2;
       const lintel=([200,202,204].includes(top)&&y+h/2===242)||(top===196&&h===24);
       if(!lintel||width<65||width>125)continue;
-      const leaf=width-9;
+      const leaf=width-9,start=trim.length;
       panel(wood,0,top/2,0,leaf,top-5,4,0xcda77e);
       panel(trim,0,top,0,width+10,7,16,paint);
       for(const s of [-1,1]){
@@ -280,10 +314,25 @@ function interiorDetails(inside){
         panel(trim,latch,102,s*5,2,2,5,metal);
         panel(trim,latch-5,102,s*7,12,2,2,metal)
       }
+      doors.push({x,z,side,width,start,end:trim.length})
     }
   }
-  if(trim.length)detailBatch(inside,trim,new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.7}));
-  if(wood.length)detailBatch(inside,wood,new T.BoxGeometry(),finish(T,'wood'))
+  if(!trim.length)return;
+  const frames=detailBatch(inside,trim,new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.7}));
+  if(!wood.length)return;
+  const leaves=detailBatch(inside,wood,new T.BoxGeometry(),finish(T,'wood'));
+  // An editable door takes the place of the decorative door at this opening.
+  // Restoring the original matrices also handles cancelling or moving it away.
+  const hidden=new T.Matrix4().makeScale(0,0,0);
+  inside.userData.syncDoors=openings=>{
+    doors.forEach(({x,z,side,width,start,end},i)=>{
+      const replaced=openings.some(({item})=>item.type==='door'&&Math.abs(width-item.w)<30&&
+        (Math.abs(Math.sin(item.turn*RAD))>.7)===side&&Math.hypot(item.x-x,item.z-z)<24);
+      leaves.setMatrixAt(i,replaced?hidden:wood[i].matrix);
+      for(let j=start;j<end;j++)frames.setMatrixAt(j,replaced?hidden:trim[j].matrix)
+    });
+    for(const mesh of [frames,leaves]){mesh.instanceMatrix.needsUpdate=true;mesh.boundingSphere=null}
+  }
 }
 
 function detailBatch(parent,parts,geometry,material){
@@ -687,7 +736,7 @@ class House extends HTMLElement {
       this.furniture.removeFromParent();
       this.furniture.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
     }
-    this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];
+    this.coverItems=null;this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];this.openings=[];
     if(this.site||!this.scene||!this.rooms)return;
     const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map(),finishes={};
     for(const item of (this.draft||this.edits)?.items||[]){const piece=this.fixedOf(item);if(piece)changed.set(piece,item)}
@@ -695,12 +744,17 @@ class House extends HTMLElement {
     for(const item of (this.draft||this.edits)?.items||[]){
       const piece=item.floor===level.key&&makePiece(T,item,finishes);if(!piece)continue;
       group.add(piece);
+      if(piece.userData.opening){
+        const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
+        this.openings.push({item,piece,room});
+        renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft)
+      }
       if(item.status){
         const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
         this.appliances.push({item,piece,room})
       }
       // The overview cuts the walls low, pieces hanging on them would float there. The editor still shows them.
-      if(piece.userData.wall)piece.visible=this.inRoom||!!this.draft;
+      if(piece.userData.wall&&!piece.userData.opening)piece.visible=this.inRoom||!!this.draft;
       if(!piece.userData.bulb)continue;
       let light=null;
       if(item.entity&&this.placed.filter(p=>p.light).length<LAMPS){
@@ -715,6 +769,7 @@ class House extends HTMLElement {
       if(!type.wall&&!type.on&&item.type!=='rug'&&item.type!=='pendant')contacts.push(item)
     }
     if(contacts.length)group.add(this.contacts=contactShadows(contacts));
+    this.model?.inside?.userData.syncDoors?.(this.openings);
     this.lift();this.scene.add(group)
   }
   roomLamp(r,pts){
@@ -746,7 +801,7 @@ class House extends HTMLElement {
     cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
-  clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
+  clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
     const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;
@@ -953,7 +1008,7 @@ class House extends HTMLElement {
       $('figure').append(label);return {label,pos:new T.Vector3(x,5,z)}
     });
     this.garden3d=null;$('main').classList.remove('planted');
-    this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];
+    this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];this.openings=[];
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
     this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
@@ -1080,15 +1135,17 @@ class House extends HTMLElement {
       if(this.garden3d)this.garden3d.visible=!inRoom
     }
     this.inRoom=inRoom&&!!this.model;
+    for(const {piece} of this.openings)renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft);
     this.tintFloors();
     for(const {cord} of this.placed||[])if(cord)cord.visible=this.inRoom;
-    for(const piece of this.furniture?.children||[])if(piece.userData.wall)piece.visible=this.inRoom||!!this.draft;
+    for(const piece of this.furniture?.children||[])if(piece.userData.wall&&!piece.userData.opening)piece.visible=this.inRoom||!!this.draft;
     this.sunlight(false);
     this.tree()
   }
   enter(i){
     const list=this.rooms[this.index].views;
     if(!this.model||!list||!this.renderer)return;
+    cancelAnimationFrame(this.flight);this.frame=null;
     this.viewIndex=i;
     const [,x,y,z,tx,ty,tz]=list[i];
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
@@ -1111,7 +1168,10 @@ class House extends HTMLElement {
     const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
     for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
       if(!object.isMesh||!shown(object))continue;
-      const id=object.parent?.userData.item?.status;
+      let owner=object;
+      while(owner&&!owner.userData.item)owner=owner.parent;
+      const item=owner?.userData.item;
+      const id=object.userData.entity||item?.status||item?.contact||item?.cover;
       if(id&&this.h?.states[id]){this.moreInfo(id);return}
       if(this.eye)return;
       const j=this.parts.findIndex(p=>p.pts&&containsPoint(p.pts,point.x,point.z));
@@ -1265,11 +1325,21 @@ class House extends HTMLElement {
       const open=positions.length?positions.reduce((a,b)=>a+b)/positions.length/100:1;
       values.set(room,{open,color,opacity:this.night*Math.min(1,power)})
     }
-    const key=JSON.stringify([...values.values()]);
+    const items=(this.draft||this.edits)?.items;
+    if(this.coverItems!==items||this.coverPanes!==this.panes){
+      this.coverItems=items;this.coverPanes=this.panes;
+      const linked=items?.filter(item=>item.cover)||[];
+      for(const p of this.panes)p.blind.userData.entity=paneCover(p,linked)
+    }
+    const positions=this.panes.map(p=>{
+      const id=p.blind.userData.entity;
+      return id?(coverPosition(states[id])??100)/100:values.get(p.room).open
+    });
+    const key=JSON.stringify([[...values.values()],positions]);
     if(key===this.windowKey)return false;
     this.windowKey=key;
-    for(const {room,blind,glow,y,h} of this.panes){
-      const {open,color,opacity}=values.get(room);
+    for(const [i,{room,blind,glow,y,h}] of this.panes.entries()){
+      const {color,opacity}=values.get(room),open=positions[i];
       blind.visible=open<1;blind.scale.y=h*(1-open);blind.position.y=y+h*open/2;
       blind.material.map.repeat.y=blind.scale.y/5;
       if(glow){
@@ -1298,11 +1368,20 @@ class House extends HTMLElement {
     };
     const floors=this.plan.map(f=>f.rooms.some(r=>(r.area||r.extra)&&scan(r).found.light));
     const rooms=this.rooms&&!this.site?this.rooms.map(scan):[];
+    // Explicit links also work for sensors outside the assigned HA area.
+    for(const {room,item} of this.openings){
+      const found=rooms[room]?.found;if(!found)continue;
+      if(h.states[item.contact]?.state==='on')found.open ||= 1;
+      const position=coverPosition(h.states[item.cover]);
+      if(position!==null&&position<100)found.blind ||= 1
+    }
     const lamps=(this.placed||[]).map(({entity})=>{const s=entity&&h.states[entity];return s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null});
     const appliances=this.appliances.map(({item})=>applianceState(h,item));
-    const key=JSON.stringify([floors,rooms,lamps,appliances,this.night>.5]);
+    const openings=this.openings.map(({item})=>[h.states[item.contact]?.state,coverPosition(h.states[item.cover])]);
+    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,this.night>.5]);
     if(!force&&!changed&&key===this.signature)return false;this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
+    for(const {piece} of this.openings)renderOpening(piece,h.states,this.inRoom,!!this.draft);
     const running=new Map();
     this.appliances.forEach(({piece,room,item},i)=>{
       const {active,time}=appliances[i];
@@ -1430,6 +1509,12 @@ class House extends HTMLElement {
     this.climate(r);
     const linked=this.appliances.filter(a=>a.room===this.index);
     for(const {item} of linked)fixed.add(item.status);
+    const links=[];
+    for(const {room,item} of this.openings)if(room===this.index){
+      for(const id of [item.contact,item.cover])if(id&&!fixed.has(id)){
+        fixed.add(id);links.push(id)
+      }
+    }
     // Devices added by hand in the editor are never folded away.
     const added=new Set(r.base&&r.extra!==r.base.extra?r.extra.filter(id=>!r.base.extra?.includes(id)):[]);
     const metered=new Set(this.site?[]:this.consumers(r).map(e=>e.id));
@@ -1437,22 +1522,32 @@ class House extends HTMLElement {
       .sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
     const main=all.filter(e=>e.rank>=0),more=all.filter(e=>e.rank<0);
     // Rebuild only when the set of devices changes. Otherwise a sensor update could swallow a tap.
-    const key=JSON.stringify([this.floor,this.index,h.areas?.[area]?.name,linked.map(({item})=>[item.type,item.status,!!h.states[item.status]]),main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
+    const key=JSON.stringify([this.floor,this.index,h.areas?.[area]?.name,links.map(id=>[id,h.states[id]?.attributes.friendly_name,!!h.states[id]]),linked.map(({item})=>[item.type,item.status,!!h.states[item.status]]),main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
     if(key!==this.last){
       this.last=key;this.rows=new Map();
       out.textContent=r.title||(area?(h.areas?.[area]?.name||area):'Kein Bereich zugeordnet');
-      if(area&&!main.length&&!linked.length)out.append(' · Keine steuerbaren Geräte');
+      if(area&&!main.length&&!linked.length&&!links.length)out.append(' · Keine steuerbaren Geräte');
       const add=(list,target)=>list.forEach(({s:{entity_id:id},name})=>{const row=this.row(id,name,'',false,true);this.rows.set(id,row);target.append(row)});
       this.applianceRows=linked.map(({item})=>{
         const row=this.row(item.status,CATALOG[item.type].name,'',false,!!h.states[item.status]);
         row.title=h.states[item.status]?.attributes.friendly_name||item.status;
         out.append(row);return row
       });
+      for(const id of links){
+        const s=h.states[id],row=this.row(id,s?.attributes.friendly_name||id,'',false,!!s);
+        this.rows.set(id,row);out.append(row)
+      }
       add(main,out);
       if(more.length){
         const box=document.createElement('details'),title=document.createElement('summary');
         title.textContent='Weitere ('+more.length+')';box.append(title);add(more,box);out.append(box)
       }
+    }
+    for(const id of links){
+      const s=h.states[id],cover=id.startsWith('cover.'),pos=cover?coverPosition(s):null;
+      const state=offline(s)?(s?.state==='unknown'?'Unbekannt':'Nicht verfügbar'):
+        cover?(pos===null?h.formatEntityState?.(s)??s.state:Math.round(pos)+' % offen'):s.state==='on'?'Offen':'Geschlossen';
+      this.rows.get(id).update(state,s?.state==='on'||pos!==null&&pos<100)
     }
     linked.forEach(({item},i)=>{
       const {text,active}=applianceState(h,item);

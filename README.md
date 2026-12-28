@@ -63,9 +63,17 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Windows, doors and roller shutters · 0.20.0
+
+Open "Raum bearbeiten" → "Möbel" → "Fenster, Türen und Rollläden". Place a window, door or roller shutter near a wall and choose "An der nächsten Wand ausrichten" to align it. Use "Anschlag rechts" for hinges on the right. Placing an item does not cut a new opening in the wall.
+
+Search for a binary sensor under "Fensterkontakt" or "Türkontakt". A window can also have its own cover entity under "Rollladen". For an existing window in the model, you can place a separate roller shutter at the window. Matching exterior windows then show individual positions instead of the room average.
+
+Select "Speichern" to see live states. Open doors and windows swing inward and appear orange on the floor plan. Shutter positions range from 0% (closed) to 100% (fully open). Tap a linked device in the room card to open its Home Assistant dialog. Editing links does not operate the devices.
+
 ## Furniture and interior finishes · 0.19.0
 
-Catalog beds and seating have rounded cushions and woven surfaces. Cabinets and dressers have handles, and wooden surfaces show grain. In the private model, the upper floors and basement also get trim, door frames and softer interior lighting. The new doors are decorative and do not indicate the state of a door sensor.
+Catalog beds and seating have rounded cushions and woven surfaces. Cabinets and dressers have handles, and wooden surfaces show grain. In the private model, the upper floors and basement also get trim, door frames and softer interior lighting. These automatically generated doors are decorative. To show a contact sensor, place a matching catalog door at the same opening and link it to the sensor.
 
 These details are generated locally from the existing geometry. No new import is needed. Saved furniture positions and appliance links continue to work.
 

@@ -49,7 +49,22 @@ export const CATALOG={
     ...[-1,1].flatMap(s=>[['c',s*w/4,83.5,3,w*.34,1,d*.62,WATER],['b',s*w/4,84,-d/2+6,4,16,4,METAL]])]},
   mirror:{name:'Spiegel',w:100,d:5,wall:true,make:(w,d)=>[['b',0,108,-d/4,w,80,d/2,METAL],['b',0,110,d/4,w-4,76,d/2,0xd5e6ea]]},
   towelrail:{name:'Handtuchheizkörper',w:50,d:9,wall:true,make:(w,d)=>[...[-1,1].map(s=>['b',s*(w/2-1.5),70,0,3,115,3,WHITE]),...[74,82,90,106,114,122,138,146,154,170,178].map(y=>['b',0,y,1,w,3.5,3,WHITE]),['b',0,104,d/2-1,w*.8,32,2,CLOTH]]},
-  window:{name:'Fenster',w:100,d:8,wall:true,make:(w,d)=>[['b',0,84,0,w,122,d/2,DARK],...[-1,1].map(s=>['b',s*(w/4-.5),90,d/4,w/2-8,110,d/4,0xbadbe7]),['b',0,80,d/2,w+8,4,d,WHITE]]},
+  // 'l' is the moving leaf. The roller curtain is added separately at its live height.
+  window:{name:'Fenster',w:100,d:8,min:[35,5],wall:true,opening:true,make:(w,d)=>[
+    ['b',0,84,-d*.4,w,122,d*.2,DARK],['b',0,80,d/2,w+8,4,d,WHITE],
+    ['b',0,88,-d*.28,w-6,113,.4,0x94bdcf],
+    ...[87,199].map(y=>['l',0,y,d*.2,w-6,4,d*.4,WHITE]),
+    ...[-1,0,1].map(s=>['l',s*(w/2-5),91,d*.2,4,108,d*.4,WHITE]),
+    ...[-1,1].map(s=>['l',s*(w/4-2.5),91,d*.2,w/2-9,108,.8,GLASS]),
+    ['l',w/2-5,138,d*.4,2,14,2,METAL]]},
+  door:{name:'Tür',w:90,d:10,min:[45,5],wall:true,opening:true,make:(w,d)=>[
+    ...[-1,1].map(s=>['b',s*(w/2-2.5),0,0,5,205,d,WHITE]),['b',0,205,0,w,5,d,WHITE],
+    ['l',0,2,0,w-10,202,d*.4,WOOD],
+    ...[37,73,127,163].map(y=>['l',0,y,d*.21,w-11,.7,.5,DARK]),
+    ['l',w/2-14,92,d*.26,4,14,2,BLACK],['l',w/2-19,102,d*.4,13,2,3,BLACK]]},
+  blind:{name:'Rollladen',w:100,d:8,min:[30,5],wall:true,opening:true,make:(w,d)=>[
+    ['b',0,200,0,w,9,d,WHITE],...[-1,1].map(s=>['b',s*(w/2-1.5),84,0,3,116,d/2,METAL]),
+    ...Array.from({length:12},(_,k)=>['r',0,195-k*5,0,w-6,4.7,1,0xb7bdbe])]},
   washer:{name:'Waschmaschine',front:true,w:60,d:60,make:(w,d)=>[['b',0,0,0,w,85,d,WHITE],['b',0,20,d/2+.5,36,36,2,METAL],['b',0,24,d/2+1.500,28,28,2,BLACK],['b',0,70,d/2+.5,w-6,9,1.500,LINEN]]},
   dryer:{name:'Trockner',min:[33,30],front:true,w:60,d:60,make:(w,d)=>[['b',0,0,0,w,85,d,WHITE],['b',0,18,d/2+.5,40,40,2,LINEN],['b',0,22,d/2+1.5,32,32,2,METAL],['b',0,70,d/2+.5,w-6,9,1.5,LINEN]]},
   dishwasher:{name:'Spülmaschine',front:true,w:60,d:60,make:(w,d)=>[['b',0,0,-2,w,10,d-6,BLACK],['b',0,10,0,w,78,d,METAL],['b',0,12,d/2+.6,w-2,62,1.4,LINEN],['b',0,76,d/2+.6,w-2,11,1.4,BLACK],['b',0,69,d/2+2.5,w-14,2.5,2.5,METAL],['b',0,88,0,w,4,d,WOOD]]},
@@ -73,7 +88,7 @@ CATALOG.model={name:'Möbelstück'};
 const APPLIANCES=new Set(['dishwasher','washer','dryer','stove','fridge','freezer','hood','microwave','coffee','robot']);
 const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
   ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
-  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Lampen und Fenster',['pendant','floorlamp','tablelamp','window']]];
+  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Fenster, Türen und Rollläden',['window','door','blind']],['Lampen',['pendant','floorlamp','tablelamp']]];
 // Smallest size in cm, below it fixed details such as handles and doors would stick out.
 const smallest=(item,k)=>CATALOG[item.type].min?.[k]??Math.max(4,Math.round((item.type==='model'?item[k?'d':'w']:CATALOG[item.type][k?'d':'w'])*.5));
 // Height range of a catalogue piece above its own base.
@@ -128,12 +143,32 @@ export function makePiece(T,item,finishes={}){
   const type=CATALOG[item.type];if(!type?.make)return null;
   const group=new T.Group(),{w,d}=item,shapes={p:()=>cushion(T),b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
   const matrix=new T.Matrix4(),tint=new T.Color(),parts=type.make(w,d);
+  if(type.opening){
+    const detail=new T.Group(),leaf=new T.Group(),sign=item.right?-1:1;
+    const hinge=sign*((item.type==='door'?5:3)-w/2);
+    leaf.position.x=hinge;detail.add(leaf);group.add(detail);
+    const plan=new T.Mesh(new T.BoxGeometry(w,5,Math.max(d,10)),new T.MeshBasicMaterial({color:0x58849a}));
+    plan.position.y=72;group.add(plan);
+    group.userData.opening={detail,leaf,plan,hinge,sign};
+    shapes.l=shapes.b;
+    if(item.type==='blind'||item.cover){
+      const texture=new T.DataTexture(new Uint8Array([117,127,130,255,225,222,210,255,214,211,199,255,202,199,189,255]),1,4);
+      texture.wrapT=T.RepeatWrapping;texture.colorSpace=T.SRGBColorSpace;texture.needsUpdate=true;
+      const curtain=new T.Mesh(new T.BoxGeometry(Math.max(1,w-6),1,1),new T.MeshStandardMaterial({map:texture}));
+      curtain.position.z=item.type==='window'?-d*.12:0;
+      curtain.userData.entity=item.cover;detail.add(curtain);group.userData.opening.curtain=curtain
+    }
+  }
   for(const shape of Object.keys(shapes)){
   for(const look of Object.keys(LOOKS)){
     const list=parts.filter(p=>p[0]===shape&&(shape==='p'?'fabric':p[7]===WOOD?'wood':p[7]===GLASS?'glass':p[7]===METAL||p[7]===WATER||p[7]===BLACK?'smooth':'plain')===look);if(!list.length)continue;
     const mesh=new T.InstancedMesh(shapes[shape](),LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):(finishes[look]??=finish(T,look)),list.length);
-    list.forEach(([,x,y,z,a,h,b,c],i)=>{mesh.setMatrixAt(i,matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b)).setPosition(x,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))});
-    mesh.castShadow=mesh.receiveShadow=look!=='glass';group.add(mesh)
+    const opening=group.userData.opening,moving=shape==='l';
+    list.forEach(([,x,y,z,a,h,b,c],i)=>{
+      const u=moving?x*opening.sign-opening.hinge:x;
+      mesh.setMatrixAt(i,matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b)).setPosition(u,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))
+    });
+    mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
   }}
   if(type.glow){
     const [shape,x,y,z,a,h,b]=type.glow(w,d),bulb=new T.Mesh(shapes[shape](),new T.MeshStandardMaterial({color:0xf3e7d2,roughness:.6}));
@@ -348,11 +383,11 @@ export class Editor{
     return h.entitiesOf(this.room).filter(s=>s.entity_id.startsWith('light.')&&!fixed.has(s.entity_id)).map(s=>s.entity_id)
   }
   // Search across areas, including sensors that aren't normally in the room card.
-  applianceField(box,item,key,title){
+  entityField(box,item,key,title){
     const ha=this.house.h,current=item[key],timer=key==='remaining';
     const set=id=>{
       if(id)item[key]=id;else delete item[key];
-      if(!timer)delete item.remaining;
+      if(key==='status')delete item.remaining;
       this.refresh()
     };
     if(current){
@@ -368,7 +403,11 @@ export class Editor{
     const search=()=>{
       const words=input.value.trim().toLowerCase().split(/\s+/),matches=[];
       for(const id of Object.keys(ha.states)){
-        if(timer){
+        if(key==='contact'){
+          if(!id.startsWith('binary_sensor.')||!['door','garage_door','window','opening',undefined,null].includes(ha.states[id].attributes.device_class))continue
+        }else if(key==='cover'){
+          if(!id.startsWith('cover.')||!['shutter','blind','shade','curtain',undefined,null].includes(ha.states[id].attributes.device_class))continue
+        }else if(timer){
           if(!id.startsWith('sensor.')||id===item.status)continue
         }else if(!/^(sensor|binary_sensor|switch|vacuum|fan|water_heater|select)\./.test(id))continue;
         const entry=ha.entities?.[id],area=entry?.area_id||ha.devices?.[entry?.device_id]?.area_id;
@@ -401,9 +440,20 @@ export class Editor{
         b.setAttribute('aria-label',label);b.dataset.focus='turn'+by;return b
       };
       box.append(el('div',{className:'pair'},size('w','Breite (cm)'),size('d','Tiefe (cm)')));
+      if(type.opening){
+        if(item.type!=='blind'){
+          this.entityField(box,item,'contact',item.type==='door'?'Türkontakt':'Fensterkontakt');
+          const hinge=el('input',{type:'checkbox',checked:!!item.right,onchange:()=>{
+            if(hinge.checked)item.right=true;else delete item.right;this.refresh()
+          }});
+          box.append(el('label',{className:'item'},hinge,'Anschlag rechts'))
+        }
+        if(item.type!=='door')this.entityField(box,item,'cover','Rollladen');
+        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}))
+      }
       if(APPLIANCES.has(item.type)){
-        this.applianceField(box,item,'status','Betriebszustand');
-        if(item.status)this.applianceField(box,item,'remaining','Restlaufzeit oder Endzeit (optional)')
+        this.entityField(box,item,'status','Betriebszustand');
+        if(item.status)this.entityField(box,item,'remaining','Restlaufzeit oder Endzeit (optional)')
       }
       if(type.lamp){
         const ids=this.lights();if(item.entity&&!ids.includes(item.entity))ids.push(item.entity);
@@ -418,7 +468,7 @@ export class Editor{
     }
     this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
     const row=(i,k)=>{
-      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'+(i.entity||i.status?' · '+this.name(i.entity||i.status):'')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
+      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
       b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus=i.type+k;return b
     };
     if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Möbel in diesem Raum'}),...pieces.map(row));
@@ -499,6 +549,24 @@ export class Editor{
     }
     return false
   }
+  // Project onto the nearest wall segment long enough for the opening.
+  alignWall(item){
+    const pts=this.part.pts,margin=item.w/2+2,gap=item.d/2+5;
+    let best;
+    pts.forEach(([a,b],i)=>{
+      const [x,z]=pts[(i+1)%pts.length],len=Math.hypot(x-a,z-b);
+      if(len<2*margin)return;
+      const u=(x-a)/len,v=(z-b)/len,t=Math.max(margin,Math.min(len-margin,(item.x-a)*u+(item.z-b)*v));
+      for(const s of [-1,1]){
+        const spot={x:Math.round(a+u*t-v*s*gap),z:Math.round(b+v*t+u*s*gap),turn:(Math.round(Math.atan2(v*s,u*s)/RAD)+360)%360};
+        const distance=Math.hypot(item.x-spot.x,item.z-spot.z);
+        if((!best||distance<best.distance)&&this.fits({...item,...spot},spot.x,spot.z))best={spot,distance}
+      }
+    });
+    this.message=best?'':'Keine passende Wand gefunden.';
+    if(best)Object.assign(item,best.spot);
+    this.refresh()
+  }
   // New cabinets, beds and the like start with their back to the longest wall that has room for them.
   againstWall(item){
     const pts=this.part.pts,others=this.others(item);
@@ -546,7 +614,7 @@ export class Editor{
     // Pieces of the model share their meshes, the instance tells them apart.
     const given=new Map([...own].filter(i=>i.type==='model').map(i=>[h.fixedOf(i),i])),meshes=new Set([...given.keys()].flatMap(f=>f.parts.map(p=>p.mesh)));
     const model=x=>given.get(x.object.userData.pieces?.[x.instanceId??0]);
-    const hits=[...this.ray(e).intersectObjects(groups,true),...this.ray(e).intersectObjects([...meshes],false).filter(model)].filter(x=>x.object!==this.marker).sort((a,b)=>a.distance-b.distance);if(!hits.length)return false;
+    const hits=[...this.ray(e).intersectObjects(groups,true),...this.ray(e).intersectObjects([...meshes],false).filter(model)].filter(x=>x.object!==this.marker&&x.object.visible&&x.object.parent.visible).sort((a,b)=>a.distance-b.distance);if(!hits.length)return false;
     // A rug or lamp lying under or above another piece gives way to the piece already selected.
     const find=x=>{const m=model(x);if(m)return m;let o=x.object;while(!o.userData.item)o=o.parent;return o.userData.item};
     const item=(hits.find(x=>find(x)===this.selected)||hits[0]),target=find(item),y=item.point.y,p=this.floorPoint(e,y);

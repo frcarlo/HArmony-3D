@@ -5,7 +5,10 @@ import math
 
 MAX_BYTES = 1_000_000
 MODULES = ("garden.js", "site.js", "living.js", "upper.js", "cellar.js", "interior.js")
-APPROVED = {"9ad9ae512c5da47c65acee9a11a2c6d7c031cb9370bec1c096f77915c8535316"}
+APPROVED = {
+    "9ad9ae512c5da47c65acee9a11a2c6d7c031cb9370bec1c096f77915c8535316",
+    "ccda6b0779ee00020d8635bc5ff495e473744d059d52e087e2e01853ffb9e7d8",
+}
 
 
 def validate(data):

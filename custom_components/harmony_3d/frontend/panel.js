@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.16.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.16.0';
+import * as T from './three.js?v=0.17.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.17.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -206,6 +206,68 @@ function modelPieces(roots,rooms){
   for(const light of lights)over(light.position.x,light.position.z,pieces.filter(f=>!f.flat))?.lights.push({light,position:light.position.clone()});
   for(const f of pieces)for(const {mesh,i} of f.parts)(mesh.userData.pieces??=[])[i??0]=f;
   return pieces
+}
+
+// ExtrudeGeometry supplies top UVs in centimetres. Keep the pattern aligned across rooms.
+function floorFinish(kind){
+  const canvas=document.createElement('canvas'),size=512;
+  canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d'),wood=kind==='oak'||kind==='ash';
+  let seed=73;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  ctx.fillStyle=wood?'#947456':'#918d84';ctx.fillRect(0,0,size,size);
+  const surface={oak:'#d2ad85',ash:'#d9bf9f',stone:'#b5b4ad',tile:'#ddd8ce'}[kind];
+  const w=wood?256:128,h=wood?32:128;
+  for(let y=0;y<size;y+=h){
+    const offset=wood?Math.floor(random()*w):0;
+    for(let x=0;x<size;x+=w){
+      const tint=random();
+      // Wrap staggered ends at the texture boundary.
+      for(const u of [x-offset,x-offset+size]){
+        if(u>=size)continue;
+        ctx.fillStyle=surface;
+        ctx.fillRect(u,y,w-1,h-1);
+        ctx.fillStyle='rgba(70,43,22,'+tint*(wood?.12:.06)+')';
+        ctx.fillRect(u,y,w-1,h-1)
+      }
+    }
+  }
+  if(wood)for(let k=0;k<1100;k++){
+    const x=random()*size,y=random()*size,len=12+random()*150;
+    ctx.strokeStyle=k%2?'#fff5da20':'#653a1614';
+    for(const u of [x,x-size]){
+      ctx.beginPath();ctx.moveTo(u,y);ctx.quadraticCurveTo(u+len/2,y+2,u+len,y);ctx.stroke()
+    }
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.repeat.setScalar(1/(wood?288:200));map.anisotropy=4;
+  return map
+}
+
+// One transparent draw call per floor. These planes never participate in picking or sun shadows.
+function contactShadows(items){
+  // A rounded footprint with feathered edges, independent of canvas filter support.
+  const size=64,pixels=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const dx=Math.abs(x-31.5),dz=Math.abs(y-31.5);
+    pixels[(y*size+x)*4+3]=Math.round(255*(1-ease(13,31,Math.hypot(dx**4,dz**4)**.25)))
+  }
+  const map=new T.DataTexture(pixels,size,size);
+  map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
+  const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.35,depthWrite:false,toneMapped:false});
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),material,items.length);
+  const matrix=new T.Matrix4(),scale=new T.Vector3();
+  mesh.raycast=()=>{};mesh.renderOrder=-1;
+  mesh.userData.sync=()=>{
+    items.forEach((source,i)=>{
+      const {x,z,w,d,turn=0,gone}=source.current||source;
+      matrix.makeRotationY(-turn*RAD).scale(scale.set(gone?0:w*1.28+9,1,gone?0:d*1.28+9)).setPosition(x,1.35,z);
+      mesh.setMatrixAt(i,matrix)
+    });
+    mesh.instanceMatrix.needsUpdate=true;mesh.boundingSphere=null
+  };
+  mesh.userData.sync();return mesh
 }
 
 const store=(key,value)=>{try{if(value===undefined)return localStorage.getItem('harmony3d.'+key);localStorage.setItem('harmony3d.'+key,value)}catch{return null}};
@@ -441,7 +503,7 @@ class House extends HTMLElement {
   place(piece,item){
     const {x,z,turn,w,d,gone}=item||piece,key=[x,z,turn||0,w,d,!!gone].join();
     if((piece.key??[piece.x,piece.z,0,piece.w,piece.d,false].join())===key)return;
-    piece.key=key;
+    piece.key=key;piece.current=item;
     const move=new T.Matrix4().makeTranslation(x,0,z).multiply(new T.Matrix4().makeRotationY(-(turn||0)*RAD))
       .multiply(new T.Matrix4().makeScale(...(gone?[0,0,0]:[w/piece.w,1,d/piece.d]))).multiply(new T.Matrix4().makeTranslation(-piece.x,0,-piece.z)),to=new T.Matrix4();
     for(const {mesh,i,matrix} of piece.parts){
@@ -488,9 +550,9 @@ class House extends HTMLElement {
   furnish(){
     if(this.furniture){
       this.furniture.removeFromParent();
-      this.furniture.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()})
+      this.furniture.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
     }
-    this.furniture=null;this.placed=[];
+    this.contacts=null;this.furniture=null;this.placed=[];
     if(this.site||!this.scene||!this.rooms)return;
     const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map();
     for(const item of (this.draft||this.edits)?.items||[]){const piece=this.fixedOf(item);if(piece)changed.set(piece,item)}
@@ -508,6 +570,12 @@ class House extends HTMLElement {
       if(piece.userData.cord)piece.userData.cord.visible=this.inRoom;
       this.placed.push({entity:item.entity,bulb:piece.userData.bulb,cord:piece.userData.cord,light})
     }
+    const contacts=(this.fixed||[]).filter(f=>!f.flat&&f.box.min.y<12&&!f.parts.some(p=>p.shade&&p.rug));
+    for(const child of group.children){
+      const {item}=child.userData,type=CATALOG[item.type];
+      if(!type.wall&&!type.on&&item.type!=='rug'&&item.type!=='pendant')contacts.push(item)
+    }
+    if(contacts.length)group.add(this.contacts=contactShadows(contacts));
     this.lift();this.scene.add(group)
   }
   roomLamp(r,pts){
@@ -740,7 +808,7 @@ class House extends HTMLElement {
       $('figure').append(label);return {label,pos:new T.Vector3(x,5,z)}
     });
     this.garden3d=null;$('main').classList.remove('planted');
-    this.site=this.api.makeSite(T,this.plan[0].site);this.furniture=null;this.placed=[];
+    this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
     this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
@@ -800,6 +868,7 @@ class House extends HTMLElement {
       const aside=new Set([this.model.cut,this.model.inside,this.model.festive]);
       this.fixed=modelPieces(scene.children.filter(o=>!aside.has(o)),this.rooms.map(r=>r.points.split(' ').map(p=>p.split(',').map(Number))))
     }
+    const finishes=new Map();
     this.parts=this.rooms.map((r,j)=>{
       $('select').add(new Option(r.label,j));
       let label=document.createElement('button');label.textContent=r.label;label.onclick=()=>this.open(j);if(this.renderer)$('figure').append(label);
@@ -811,6 +880,12 @@ class House extends HTMLElement {
         const [u,v]=pts[(k+1)%pts.length];
         box((x+u)/2,(z+v)/2,Math.hypot(u-x,v-z),7,52,0x637b7b).rotation.y=-Math.atan2(v-z,u-x)
       });
+      if(this.model&&i>0&&!r.hideBase){
+        const kind=/bad|bath|wc/i.test(r.label)?'tile':i===3?'stone':i===2?'ash':'oak';
+        if(!finishes.has(kind))finishes.set(kind,floorFinish(kind));
+        // Cover the legacy interior-only planks (up to 0.8 cm above zero).
+        base.position.y+=1;base.material.map=finishes.get(kind);base.material.color.setHex(0xffffff)
+      }
       if(r.hideBase)base.visible=false;
       if(r.divider)box(...r.divider,0x829494);
       // One idle lamp per mapped room keeps the light count stable, so shaders never recompile on state changes.
@@ -853,6 +928,7 @@ class House extends HTMLElement {
       if(this.garden3d)this.garden3d.visible=!inRoom
     }
     this.inRoom=inRoom&&!!this.model;
+    this.tintFloors();
     for(const {cord} of this.placed||[])if(cord)cord.visible=this.inRoom;
     for(const piece of this.furniture?.children||[])if(piece.userData.wall)piece.visible=this.inRoom||!!this.draft;
     this.sunlight(false);
@@ -909,12 +985,19 @@ class House extends HTMLElement {
     this.flight=requestAnimationFrame(step)
   }
   leave(){this.eye=null;this.setCard(false);this.mode(false);this.reset()}
+  tintFloors(){
+    this.parts.forEach(({base},k)=>{
+      const selected=this.card&&k===this.index&&!this.inRoom;
+      base.material.color.setHex(selected?0x83cdbc:base.material.map?0xffffff:0xd8c6aa)
+    })
+  }
   // Show or hide the room card and slide the model into the space that remains.
   setCard(open){
     this.card=open;this.$('main').classList.toggle('open',open);this.$('#info').setAttribute('aria-expanded',open);
-    if(!this.site)this.parts.forEach(({base,label},k)=>{
-      const on=open&&k===this.index;label.classList.toggle('active',on);base.material.color.setHex(on?0x83cdbc:0xd8c6aa)
-    });
+    if(!this.site){
+      this.tintFloors();
+      this.parts.forEach(({label},k)=>label.classList.toggle('active',open&&k===this.index))
+    }
     cancelAnimationFrame(this.slide);
     const from=this.shift||0,to=open?1:0,start=performance.now(),time=matchMedia('(prefers-reduced-motion: reduce)').matches?0:320;
     const step=now=>{
@@ -928,6 +1011,10 @@ class House extends HTMLElement {
   redraw(){this.draw(false)}
   draw(shadows=true){
     if(!this.renderer||!this.parts)return;
+    if(!this.site&&this.contacts){
+      this.contacts.visible=this.shadows;
+      if(this.draft&&shadows)this.contacts.userData.sync()
+    }
     if(shadows)this.renderer.shadowMap.needsUpdate=true;
     const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;if(!w||!h)return;
     const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||(this.site?null:this.whole()),W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;

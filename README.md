@@ -63,6 +63,11 @@ Unter „Möbel“ stehen Betten, Sofas, Tische, Schränke, Sanitärobjekte, Pfl
 
 Änderungen gelten erst nach „Speichern“ und danach für alle Benutzer. Offene Panels zeigen sie nach dem Neuladen. Sie liegen getrennt vom Modell im Home-Assistant-Speicher und bleiben bei einem neuen Import erhalten, solange Etage und Raum gleich heißen. Möbel, die zum importierten Modell gehören, lassen sich ab 0.16.0 ebenfalls ändern.
 
+## Böden und Schatten · 0.17.0
+Im privaten Hausmodell zeigen Obergeschoss und Dachboden Holzdielen, das Bad helle Fliesen und der Keller graue Bodenplatten. Die grüne Raummarkierung erscheint nur in der Übersicht.
+
+Weiche Schatten unter den Möbeln folgen den Änderungen im Editor. Über „Sonnenstand“ und „Schatten“ lassen sie sich zusammen mit den Sonnenschatten ausschalten. Bereits ins Modell eingezeichnete Schatten bleiben sichtbar.
+
 ## Möbel des Modells ändern, Haushaltsgeräte und Bad · 0.16.0
 Unter „Raum bearbeiten“ → „Möbel“ lassen sich jetzt auch die Möbel aus einem erweiterten Modellpaket verschieben, drehen, in der Größe ändern und entfernen. Ein Tipp im Modell wählt sie aus. „Wie im Modell“ macht Änderungen rückgängig, entfernte Stücke stehen unter „Entfernt“ und lassen sich zurückholen. Das importierte Modell selbst bleibt unverändert. Teile, die sich berühren, gelten als ein Stück, eine Küchenzeile bewegt sich deshalb als Ganzes. Was nur in der Innenansicht an der Wand hängt, zum Beispiel Oberschränke des Modells, ist nicht enthalten.
 

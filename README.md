@@ -63,6 +63,12 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Furniture and interior finishes · 0.19.0
+
+Catalog beds and seating have rounded cushions and woven surfaces. Cabinets and dressers have handles, and wooden surfaces show grain. In the private model, the upper floors and basement also get trim, door frames and softer interior lighting. The new doors are decorative and do not indicate the state of a door sensor.
+
+These details are generated locally from the existing geometry. No new import is needed. Saved furniture positions and appliance links continue to work.
+
 ## Linking household appliances · 0.18.0
 
 Open "Raum bearbeiten" (Edit room) → "Möbel" (Furniture) and select a household appliance from the catalog or a catalog appliance that is already placed. Under "Betriebszustand" (Operating state) you can search by name or entity ID. Choose the entity that reports actual operation. A socket that is switched on only shows that the appliance is receiving power.

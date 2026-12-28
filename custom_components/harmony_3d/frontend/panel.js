@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.18.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.18.0';
+import * as T from './three.js?v=0.19.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.19.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -240,6 +240,107 @@ function modelPieces(roots,rooms){
   for(const light of lights)over(light.position.x,light.position.z,pieces.filter(f=>!f.flat))?.lights.push({light,position:light.position.clone()});
   for(const f of pieces)for(const {mesh,i} of f.parts)(mesh.userData.pieces??=[])[i??0]=f;
   return pieces
+}
+
+// The imported upper floors describe walls and lintels as instanced boxes.
+// Only decorate the interior group. The low cutaway and editor remain unobstructed.
+function interiorDetails(inside){
+  const trim=[],wood=[],m=new T.Matrix4(),paint=0xeee9df,edge=0xc6b9a7,metal=0x494848;
+  for(const mesh of inside.children){
+    if(!mesh.isInstancedMesh||mesh.geometry.type!=='BoxGeometry')continue;
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m);
+      const {0:w,5:h,10:d,12:x,13:y,14:z}=m.elements;
+      const side=w<d,width=Math.max(w,d),depth=Math.min(w,d);
+      if(![9,10,13].includes(depth)||width<12)continue;
+      const panel=(list,u,v,t,b,H,D,c)=>{
+        const matrix=new T.Matrix4().makeScale(side?D:b,H,side?b:D);
+        matrix.setPosition(x+(side?t:u),v,z+(side?u:t));
+        list.push({matrix,color:new T.Color(c)})
+      };
+      if((h===242||h===220)&&y===h/2){
+        panel(trim,0,6,0,width,10,depth+3.4,paint);
+        panel(trim,0,11.4,0,width,1,depth+3.8,edge);
+        panel(trim,0,h-2,0,width,4,depth+2.4,paint);
+        if(h===220)panel(trim,0,98,0,width,3,depth+2.5,edge);
+        continue
+      }
+      const top=y-h/2;
+      const lintel=([200,202,204].includes(top)&&y+h/2===242)||(top===196&&h===24);
+      if(!lintel||width<65||width>125)continue;
+      const leaf=width-9;
+      panel(wood,0,top/2,0,leaf,top-5,4,0xcda77e);
+      panel(trim,0,top,0,width+10,7,16,paint);
+      for(const s of [-1,1]){
+        panel(trim,s*(width/2-.5),top/2,0,9,top,16,paint);
+        panel(trim,s*(leaf/2-.6),top/2,0,1.2,top-3,5,0x64564b);
+        for(const v of [36,72,125,161])panel(trim,0,v,s*2.1,leaf-2,.7,.35,0x926946);
+        const latch=leaf/2-9;
+        panel(trim,latch,98,s*2.7,4,14,1.5,metal);
+        panel(trim,latch,102,s*5,2,2,5,metal);
+        panel(trim,latch-5,102,s*7,12,2,2,metal)
+      }
+    }
+  }
+  if(trim.length)detailBatch(inside,trim,new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.7}));
+  if(wood.length)detailBatch(inside,wood,new T.BoxGeometry(),finish(T,'wood'))
+}
+
+function detailBatch(parent,parts,geometry,material){
+  const mesh=new T.InstancedMesh(geometry,material,parts.length);
+  parts.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)});
+  parent.add(mesh);return mesh
+}
+
+// Replace only the visual instances after grouping. Preserve boxes, origins and
+// the link from every replacement to its movable, selectable model piece.
+function dressFurniture(scene,pieces){
+  const parts=[],zero=new T.Matrix4().makeScale(0,0,0);
+  for(const piece of pieces){
+    const panels=piece.parts.filter(p=>p.i!==null&&p.mesh.geometry.type==='BoxGeometry');
+    const size=p=>p.box.getSize(new T.Vector3());
+    const pillows=panels.filter(p=>{
+      const {x,y,z}=size(p);
+      return p.box.min.y>=50&&p.box.max.y<=76&&(y===18&&z===37||y===13&&x===42)
+    });
+    // A seat and upright back share a width. Avoid rounding tabletops or wall panels.
+    const seat=panels.find(p=>{
+      const {x,y,z}=size(p);
+      return x>=45&&x<=95&&z>=40&&z<=95&&y>=24&&y<=65&&p.box.min.y<12
+    });
+    const back=seat&&panels.find(p=>{
+      const {x,y,z}=size(p);
+      return x===size(seat).x&&z<=20&&y>35&&p.box.min.y>35
+    });
+    if(!pillows.length&&!back)continue;
+    const bedding=panels.filter(p=>{
+      const {x,y,z}=size(p);
+      return p.box.min.y>=30&&p.box.max.y<=65&&Math.max(x,z)>=150&&Math.min(x,z)>65&&y>=12&&y<=17
+    });
+    if(!back&&!bedding.length)continue;
+    // A folded blanket at the foot of the bed follows the same transform as the bedding.
+    if(pillows.length&&bedding.length){
+      const cover=bedding.reduce((a,b)=>a.box.max.y>b.box.max.y?a:b);
+      const {x:w,z:d}=size(cover),centre=cover.box.getCenter(new T.Vector3());
+      const alongX=size(pillows[0]).z>size(pillows[0]).x;
+      for(const [offset,width,height,color] of [[0,41,4,0xb77455],[-14,2,4.4,0xf1d6b2],[-9,1,4.4,0xf1d6b2]]){
+        const matrix=new T.Matrix4().makeScale(alongX?width:w+1,height,alongX?d+1:width)
+          .setPosition(alongX?cover.box.max.x-34+offset:centre.x,cover.box.max.y+height/2-.6,alongX?centre.z:cover.box.max.z-34+offset);
+        const box=new T.Box3(new T.Vector3(-.5,-.5,-.5),new T.Vector3(.5,.5,.5)).applyMatrix4(matrix);
+        const part={matrix,box};piece.parts.push(part);
+        parts.push({matrix,color:new T.Color(color),part,piece})
+      }
+    }
+    for(const part of back?[seat,back]:[...pillows,...bedding]){
+      const color=new T.Color();
+      part.mesh.getColorAt(part.i,color);
+      part.mesh.setMatrixAt(part.i,zero);
+      parts.push({matrix:part.matrix,color,part,piece})
+    }
+  }
+  if(!parts.length)return;
+  const mesh=detailBatch(scene,parts,cushion(T),finish(T,'fabric'));
+  mesh.userData.pieces=parts.map(({part,piece},i)=>{part.mesh=mesh;part.i=i;return piece})
 }
 
 // ExtrudeGeometry supplies top UVs in centimetres. Keep the pattern aligned across rooms.
@@ -588,11 +689,11 @@ class House extends HTMLElement {
     }
     this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];
     if(this.site||!this.scene||!this.rooms)return;
-    const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map();
+    const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map(),finishes={};
     for(const item of (this.draft||this.edits)?.items||[]){const piece=this.fixedOf(item);if(piece)changed.set(piece,item)}
     for(const piece of this.fixed||[])this.place(piece,changed.get(piece));
     for(const item of (this.draft||this.edits)?.items||[]){
-      const piece=item.floor===level.key&&makePiece(T,item);if(!piece)continue;
+      const piece=item.floor===level.key&&makePiece(T,item,finishes);if(!piece)continue;
       group.add(piece);
       if(item.status){
         const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
@@ -950,7 +1051,14 @@ class House extends HTMLElement {
       this.bounds=this.bounds.clone().expandByPoint(new T.Vector3(0,0,-380)).expandByPoint(new T.Vector3(0,0,960))
     }
     $('main').classList.toggle('planted',!!this.garden3d);
+    this.fill=null;
     this.panes=windowSurfaces(this.model?.inside,false,this.plan,i);
+    if(this.model&&i>0){
+      interiorDetails(this.model.inside);
+      this.fill=new T.PointLight(0xfff1de,0,600,1.6);
+      this.model.inside.add(this.fill);
+      if(i<3)dressFurniture(scene,this.fixed)
+    }
     this.furnish();this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0,false);this.overview()
   }
@@ -984,6 +1092,7 @@ class House extends HTMLElement {
     this.viewIndex=i;
     const [,x,y,z,tx,ty,tz]=list[i];
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
+    this.fill?.position.set(x+(tx-x)*.35,175,z+(tz-z)*.35);
     this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=1;
     this.lens=new T.PerspectiveCamera(70,1,1,4100);
     const bar=this.$('#angles');bar.replaceChildren();
@@ -1274,6 +1383,7 @@ class House extends HTMLElement {
     sun.color.copy(up>0?mix(0xfff4e2,0xff9550,warm*.85):new T.Color(0x9fb4ff));
     sun.intensity=(up>0?.3+3*up*(1-.3*warm):.9*(1-day))*(this.inRoom?.2:1);
     sun.castShadow=this.shadows&&!!this.renderer;
+    if(this.fill&&!this.site)this.fill.intensity=320+day*3150;
     if(this.hemi){
       this.hemi.color.copy(mix(0x9aa9d6,0xfffaf1,day).lerp(new T.Color(0xffd3ad),warm*day*.4));
       this.hemi.groundColor.copy(mix(0x56617c,0xc0cddb,day));

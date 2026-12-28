@@ -3,11 +3,27 @@ const RAD=Math.PI/180,WOOD=0xb58d62,DARK=0x6b5242,WHITE=0xf1efea,METAL=0x8d979b,
 // Parts are [shape, x, bottom, z, width, height, depth, colour] in centimetres around the centre.
 // Shapes: b box, c cylinder, s ball. The back of a piece points to -z.
 const legs=(w,d,h,c,t=5)=>[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,b])=>['b',a*(w/2-t),0,b*(d/2-t),t,h,t,c]);
-const bed=(w,d)=>[['b',0,8,0,w,22,d,WOOD],['b',0,0,-d/2+3,w,85,6,WOOD],['b',0,30,3,w-6,16,d-12,WHITE],['b',0,40,d*.13,w-2,10,d*.7,CLOTH],
-  ...(w>130?[-w/4,w/4]:[0]).map(x=>['b',x,45,-d/2+28,Math.min(w*(w>130?.46:.8),70),10,36,LINEN])];
-const seat=(w,d,n)=>[['b',0,6,0,w,30,d,CLOTH],['b',0,36,-d/2+10,w,44,20,CLOTH],['b',-w/2+8,36,0,16,22,d,CLOTH],['b',w/2-8,36,0,16,22,d,CLOTH],
-  ...Array.from({length:n},(_,i)=>['b',-w/2+16+(w-32)*(i+.5)/n,36,8,(w-32)/n-3,11,d-24,0x9caeb5])];
-const cabinet=(w,d,h,c,doors)=>[['b',0,0,0,w,h,d,c],...Array.from({length:Math.max(1,Math.round(w/doors))},(_,i,n=Math.max(1,Math.round(w/doors)))=>['b',-w/2+w*(i+.5)/n,4,d/2+.6,w/n-2,h-8,1.4,WHITE])];
+const bed=(w,d)=>[
+  ...legs(w,d,10,DARK,6),['b',0,8,0,w,22,d,WOOD],['b',0,0,-d/2+3,w,85,6,WOOD],
+  ['p',0,30,3,w-6,16,d-12,WHITE],['p',0,40,d*.13,w-2,12,d*.7,CLOTH],
+  ['p',0,50,d*.33,w-1,4,d*.16,0xb57757],['p',0,50,-d*.17,w-4,5,d*.11,0xaabdc1],
+  ...(w>130?[-w/4,w/4]:[0]).map(x=>['p',x,45,-d/2+28,Math.min(w*(w>130?.46:.8),70),13,36,LINEN])
+];
+const seat=(w,d,n)=>[
+  ...legs(w,d,9,DARK),['p',0,7,0,w,27,d,CLOTH],['p',0,32,-d/2+8,w,45,16,CLOTH],
+  ...[-1,1].map(s=>['p',s*(w/2-7),30,0,14,28,d,CLOTH]),
+  ...Array.from({length:n},(_,i)=>{
+    const span=(w-28)/n,x=-w/2+14+span*(i+.5);
+    return [['p',x,33,10,span-1,13,d-21,0x9caeb5],['p',x,45,-d/2+19,span-1,35,14,0x91a6af]]
+  }).flat()
+];
+function cabinet(w,d,h,c,doors){
+  const n=Math.max(1,Math.round(w/doors)),span=w/n;
+  return [['b',0,0,0,w,h,d,c],...Array.from({length:n},(_,i)=>{
+    const x=-w/2+span*(i+.5);
+    return [['b',x,4,d/2+.6,span-2,h-8,1.4,WHITE],['b',x+(i%2?-1:1)*(span/2-6),h*.52,d/2+2,1.6,Math.min(24,h*.28),2,0x574b42]]
+  }).flat()]
+}
 export const CATALOG={
   bed:{name:'Doppelbett',w:180,d:210,make:bed},
   single:{name:'Einzelbett',w:90,d:205,make:bed},
@@ -21,7 +37,7 @@ export const CATALOG={
   wardrobe:{name:'Kleiderschrank',w:200,d:60,make:(w,d)=>cabinet(w,d,205,WOOD,55)},
   shelf:{name:'Regal',w:80,d:32,make:(w,d)=>[['b',-w/2+1.5,0,0,3,190,d,WOOD],['b',w/2-1.5,0,0,3,190,d,WOOD],['b',0,0,-d/2+1,w,190,2,DARK],
     ...[4,40,76,112,148,187].map(y=>['b',0,y,0,w-6,3,d,WOOD]),...[7,43,79,115].map((y,i)=>['b',(i%2?1:-1)*w*.16,y,0,w*.5,24,d*.65,[0xa6583f,0x4f7480,0xc9a25a,0x68805a][i]])]},
-  dresser:{name:'Kommode',w:120,d:45,make:(w,d)=>[['b',0,0,0,w,80,d,WOOD],...[6,31,56].map(y=>['b',0,y,d/2+.6,w-6,22,1.4,WHITE])]},
+  dresser:{name:'Kommode',w:120,d:45,make:(w,d)=>[['b',0,0,0,w,80,d,WOOD],...[6,31,56].flatMap(y=>[['b',0,y,d/2+.6,w-6,22,1.4,WHITE],['b',0,y+14,d/2+2,Math.min(w*.4,30),1.6,2,DARK]])]},
   tv:{name:'Fernseher',w:150,d:40,make:(w,d)=>[['b',0,0,0,w,42,d,DARK],['b',0,42,0,w*.25,4,d*.5,BLACK],['b',0,46,0,w*.86,w*.48,5,BLACK]]},
   plant:{name:'Pflanze',w:50,d:50,free:true,make:(w,d)=>[['c',0,0,0,w*.6,32,d*.6,0xc0785a],['c',0,30,0,4,40,4,DARK],['s',0,55,0,w,55,d,GREEN],['s',-w*.16,82,d*.08,w*.66,42,d*.66,0x74a05e]]},
   rug:{name:'Teppich',w:200,d:140,free:true,make:(w,d)=>[['b',0,0,0,w,1.4,d,0xa9705c],['b',0,1.4,0,w-16,.5,d-16,0xd9c4a5]]},
@@ -67,16 +83,55 @@ export const heights=item=>{
 };
 const color=c=>'#'+c.toString(16).padStart(6,'0');
 
-const LOOKS={plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
+// Fabric and timber use small, repeatable textures generated locally.
+export function finish(T,kind){
+  const fabric=kind==='fabric',canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fffcf8';ctx.fillRect(0,0,256,256);
+  if(fabric){
+    ctx.fillStyle='#36291c0d';
+    for(let i=0;i<256;i+=4){ctx.fillRect(i,0,1,256);ctx.fillRect(0,i,256,1)}
+  }else{
+    let seed=47;
+    for(let i=0;i<370;i++){
+      const x=(seed=seed*16807%2147483647)/2147483647*256,y=128+125*Math.sin(i*42.37),width=1.7*Math.sin(i*.22);
+      ctx.strokeStyle=i%3?'#69321310':'#9b59251a';ctx.lineWidth=.25+Math.abs(width);
+      ctx.beginPath();ctx.moveTo(x,0);ctx.bezierCurveTo(x+width*4,y,x-width*3,256-y,x,256);ctx.stroke()
+    }
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  return new T.MeshStandardMaterial({map,roughness:fabric?.97:.58})
+}
+
+// Rounded edges stay inside the unit cube used by placement and picking.
+export function cushion(T){
+  const geo=new T.BoxGeometry(1,1,1,6,6,6),{position,normal}=geo.attributes;
+  const v=new T.Vector3(),centre=new T.Vector3(),radius=new T.Vector3(.08,.32,.11);
+  const core=new T.Vector3(.5,.5,.5).sub(radius),low=core.clone().negate();
+  for(let i=0;i<position.count;i++){
+    v.fromBufferAttribute(position,i);
+    // Concentrate the subdivisions near the seams.
+    for(const axis of ['x','y','z'])v[axis]=Math.sin(Math.PI*v[axis])*.5;
+    centre.copy(v).clamp(low,core);
+    v.sub(centre).divide(radius).normalize();
+    const n=v.clone().divide(radius).normalize();
+    normal.setXYZ(i,n.x,n.y,n.z);
+    v.multiply(radius).add(centre);position.setXYZ(i,v.x,v.y,v.z)
+  }
+  return geo
+}
+
+const LOOKS={wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
 // One piece of furniture as a few instanced meshes, one per shape and surface, so it stays cheap to draw and to move.
-export function makePiece(T,item){
+export function makePiece(T,item,finishes={}){
   const type=CATALOG[item.type];if(!type?.make)return null;
-  const group=new T.Group(),{w,d}=item,shapes={b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
+  const group=new T.Group(),{w,d}=item,shapes={p:()=>cushion(T),b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
   const matrix=new T.Matrix4(),tint=new T.Color(),parts=type.make(w,d);
   for(const shape of Object.keys(shapes)){
   for(const look of Object.keys(LOOKS)){
-    const list=parts.filter(p=>p[0]===shape&&(p[7]===GLASS?'glass':p[7]===METAL||p[7]===WATER||p[7]===BLACK?'smooth':'plain')===look);if(!list.length)continue;
-    const mesh=new T.InstancedMesh(shapes[shape](),new T.MeshStandardMaterial(LOOKS[look]),list.length);
+    const list=parts.filter(p=>p[0]===shape&&(shape==='p'?'fabric':p[7]===WOOD?'wood':p[7]===GLASS?'glass':p[7]===METAL||p[7]===WATER||p[7]===BLACK?'smooth':'plain')===look);if(!list.length)continue;
+    const mesh=new T.InstancedMesh(shapes[shape](),LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):(finishes[look]??=finish(T,look)),list.length);
     list.forEach(([,x,y,z,a,h,b,c],i)=>{mesh.setMatrixAt(i,matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b)).setPosition(x,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))});
     mesh.castShadow=mesh.receiveShadow=look!=='glass';group.add(mesh)
   }}
@@ -103,7 +158,7 @@ function thumbnail(type){
   }
   const {w,d}=type,size=Math.max(w,d)*1.12;
   const parts=[...type.make(w,d),...(type.glow?[[...type.glow(w,d),0xf6cf7a]]:[])].sort((a,b)=>a[2]+a[5]-b[2]-b[5]);
-  return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([s,x,,z,a,,b,c])=>s==='b'
+  return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([s,x,,z,a,,b,c])=>s==='b'||s==='p'
     ?`<rect x="${x-a/2}" y="${z-b/2}" width="${a}" height="${b}" rx="2" fill="${color(c)}" stroke="#0003" stroke-width="${size/120}"/>`
     :`<ellipse cx="${x}" cy="${z}" rx="${a/2}" ry="${b/2}" fill="${color(c)}" stroke="#0003" stroke-width="${size/120}"/>`).join('')+'</svg>'
 }

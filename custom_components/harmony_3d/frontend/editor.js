@@ -54,6 +54,7 @@ export const CATALOG={
 };
 // A piece that came with the imported model. It has no parts of its own, the panel moves the originals.
 CATALOG.model={name:'Möbelstück'};
+const APPLIANCES=new Set(['dishwasher','washer','dryer','stove','fridge','freezer','hood','microwave','coffee','robot']);
 const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
   ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
   ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Lampen und Fenster',['pendant','floorlamp','tablelamp','window']]];
@@ -291,6 +292,44 @@ export class Editor{
     const h=this.house,fixed=new Set((h.plan[0].living||[]).map(([id])=>id));
     return h.entitiesOf(this.room).filter(s=>s.entity_id.startsWith('light.')&&!fixed.has(s.entity_id)).map(s=>s.entity_id)
   }
+  // Search across areas, including sensors that aren't normally in the room card.
+  applianceField(box,item,key,title){
+    const ha=this.house.h,current=item[key],timer=key==='remaining';
+    const set=id=>{
+      if(id)item[key]=id;else delete item[key];
+      if(!timer)delete item.remaining;
+      this.refresh()
+    };
+    if(current){
+      const unlink=el('button',{className:'small',textContent:'Lösen',onclick:()=>set('')});
+      unlink.setAttribute('aria-label',title+' lösen');
+      box.append(el('h3',{textContent:title}),el('div',{className:'item'},el('span',{},this.name(current),el('small',{textContent:current})),unlink));
+      return
+    }
+    const input=el('input',{type:'search',placeholder:'Name oder Entitäts-ID'}),results=el('div');
+    input.dataset.focus=key;
+    box.append(el('label',{className:'field'},title,input),results);
+    const device=ha.entities?.[item.status]?.device_id;
+    const search=()=>{
+      const words=input.value.trim().toLowerCase().split(/\s+/),matches=[];
+      for(const id of Object.keys(ha.states)){
+        if(timer){
+          if(!id.startsWith('sensor.')||id===item.status)continue
+        }else if(!/^(sensor|binary_sensor|switch|vacuum|fan|water_heater|select)\./.test(id))continue;
+        const entry=ha.entities?.[id],area=entry?.area_id||ha.devices?.[entry?.device_id]?.area_id;
+        const name=this.name(id),text=(name+' '+id).toLowerCase();
+        if(!words.every(w=>text.includes(w)))continue;
+        const score=device&&entry?.device_id===device?2:area&&area===this.room.area?1:0;
+        if(score||words[0])matches.push({id,name,score})
+      }
+      results.replaceChildren();
+      for(const {id,name} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'de')).slice(0,6)){
+        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:id}))))
+      }
+      if(!matches.length&&words[0])results.append(el('small',{textContent:'Keine Treffer'}))
+    };
+    input.onfocus=input.oninput=search
+  }
   furniture(){
     const h=this.house,item=this.selected,all=this.pieces,pieces=all.filter(i=>i.type!=='model'),given=all.filter(i=>i.type==='model').sort((a,b)=>b.w*b.d-a.w*a.d);
     if(item){
@@ -307,6 +346,10 @@ export class Editor{
         b.setAttribute('aria-label',label);b.dataset.focus='turn'+by;return b
       };
       box.append(el('div',{className:'pair'},size('w','Breite (cm)'),size('d','Tiefe (cm)')));
+      if(APPLIANCES.has(item.type)){
+        this.applianceField(box,item,'status','Betriebszustand');
+        if(item.status)this.applianceField(box,item,'remaining','Restlaufzeit oder Endzeit (optional)')
+      }
       if(type.lamp){
         const ids=this.lights();if(item.entity&&!ids.includes(item.entity))ids.push(item.entity);
         const select=el('select',{onchange:()=>{if(select.value)item.entity=select.value;else delete item.entity;this.refresh()}},new Option('Ohne Verknüpfung',''),...ids.map(id=>new Option(this.name(id),id)));
@@ -320,7 +363,7 @@ export class Editor{
     }
     this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
     const row=(i,k)=>{
-      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'+(i.entity?' · '+this.name(i.entity):'')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
+      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'+(i.entity||i.status?' · '+this.name(i.entity||i.status):'')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
       b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus=i.type+k;return b
     };
     if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Möbel in diesem Raum'}),...pieces.map(row));

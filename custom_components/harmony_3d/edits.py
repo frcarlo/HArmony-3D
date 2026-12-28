@@ -12,6 +12,12 @@ KEY = "harmony_3d.edits"
 AREA = re.compile(r"[a-z0-9_]{1,255}")
 ENTITY = re.compile(r"[a-z0-9_]{1,64}\.[a-z0-9_]{1,255}")
 LAMP = re.compile(r"light\.[a-z0-9_]{1,255}")
+APPLIANCES = {
+    "dishwasher", "washer", "dryer", "stove", "fridge", "freezer",
+    "hood", "microwave", "coffee", "robot",
+}
+STATUS = re.compile(r"(?:sensor|binary_sensor|switch|vacuum|fan|water_heater|select)\.[a-z0-9_]{1,255}")
+REMAINING = re.compile(r"sensor\.[a-z0-9_]{1,255}")
 TYPE = re.compile(r"[a-z]{1,24}")
 
 
@@ -61,7 +67,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -74,6 +80,14 @@ def validate_edits(rooms, items):
         }
         if "entity" in item:
             clean["entity"] = _text(item["entity"], LAMP)
+        if "status" in item or "remaining" in item:
+            if clean["type"] not in APPLIANCES or "entity" in item:
+                raise ValueError
+            clean["status"] = _text(item.get("status"), STATUS)
+            if "remaining" in item:
+                clean["remaining"] = _text(item["remaining"], REMAINING)
+                if clean["remaining"] == clean["status"]:
+                    raise ValueError
         if (clean["type"] == "model") != ("from" in item) or ("gone" in item and "from" not in item):
             raise ValueError
         if "from" in item:

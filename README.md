@@ -2,93 +2,101 @@
 
 # HArmony 3D
 
-Home-Assistant-Integration mit drehbarem 3D-Grundriss und Entitätsdialogen. Die öffentliche Basis enthält zwei fiktive Räume.
+A Home Assistant integration with a rotatable 3D floor plan and entity dialogs. The public base version contains two fictional rooms.
 
 ## Installation
-1. Kopiere custom_components/harmony_3d ins Konfigurationsverzeichnis unter custom_components.
-2. Starte Home Assistant neu und füge HArmony 3D unter Einstellungen → Geräte & Dienste hinzu.
-3. Für einen eigenen Plan kopiere example.json nach /config/harmony_3d.json. Passe die Räume an und lade die Integration neu.
+1. Copy custom_components/harmony_3d into custom_components in your configuration directory.
+2. Restart Home Assistant and add HArmony 3D under Settings → Devices & services (Einstellungen → Geräte & Dienste).
+3. To use your own plan, copy example.json to /config/harmony_3d.json. Adjust the rooms and reload the integration.
 
-Jede Etage benötigt mindestens einen Raum. points enthält die Eckpunkte in Zentimetern, x und y die Position der Beschriftung. Trage unter area die Home-Assistant-Bereichs-ID ein. Der Plan ist für angemeldete Benutzer sichtbar. Keine Zugangsdaten eintragen.
+Each floor needs at least one room. points contains the corner points in centimeters, x and y the position of the label. Enter the Home Assistant area ID under area. The plan is visible to all signed-in users. Do not enter any credentials.
 
-Die Git-Freigabeliste in .gitignore schließt neue Dateien standardmäßig aus. Vor Änderungen am Beispiel oder an Programmdateien immer den Diff prüfen. Three.js wird lokal mitgeliefert, siehe frontend/LICENSE.
+The Git allowlist in .gitignore excludes new files by default. Always check the diff before changing the example or program files. Three.js is bundled locally, see frontend/LICENSE.
 
 ## 0.6.0
-Die Beispielintegration nutzt das gemeinsame Panel mit einem fiktiven Plan. Nur panel.js und three.js werden statisch bereitgestellt. Persönliche Grundrisse gehören in die lokale Konfiguration. Der Ordner frontend ist kein Speicherort für private Daten.
+The example integration uses the shared panel with a fictional plan. Only panel.js and three.js are served statically. Personal floor plans belong in the local configuration. The frontend folder is not a place to store private data.
 
-## Installation und Import ab 0.7.0
-In HACS unter den benutzerdefinierten Repositories https://github.com/frcarlo/HArmony-3D als Integration hinzufügen, herunterladen und Home Assistant neu starten. Anschließend unter Einstellungen → Geräte & Dienste die Integration HArmony 3D hinzufügen.
+## Installation and import from 0.7.0
+In HACS, add https://github.com/frcarlo/HArmony-3D as an integration under the custom repositories, download it and restart Home Assistant. Then add the HArmony 3D integration under Settings → Devices & services (Einstellungen → Geräte & Dienste).
 
-Unter Konfigurieren eine JSON-Datei auswählen und bestätigen. Danach das Panel neu laden. Der Import ersetzt das vorherige Modell. Die Daten bleiben im Home-Assistant-Speicher außerhalb des Komponentenordners und haben Vorrang vor harmony_3d.json. Die Originaldatei als Sicherung aufbewahren. Alle angemeldeten Benutzer können das Modell sehen.
+Under Configure (Konfigurieren), select a JSON file and confirm. Then reload the panel. The import replaces the previous model. The data stays in Home Assistant storage, outside the component folder, and takes precedence over harmony_3d.json. Keep the original file as a backup. All signed-in users can see the model.
 
-Für eigene Pläne example.json als Vorlage nehmen. Die maximale Dateigröße beträgt 1 MB. Erweiterte Modellpakete dürfen nur exakt freigegebene Skriptversionen enthalten. Keine fremden Skripte oder Zugangsdaten einfügen.
+For your own plans, use example.json as a template. The maximum file size is 1 MB. Extended model packages may only contain exactly approved script versions. Do not include third-party scripts or credentials.
 
-## Licht, Sonne und Geräte · 0.8.0
-Der Sonnenstand wird aus dem in Home Assistant hinterlegten Standort und der aktuellen Uhrzeit berechnet. Ohne Standort gilt ein Punkt in Mitteldeutschland. Licht, Schatten und Hintergrund folgen der Tageszeit, nachts bleibt ein schwaches Mondlicht. Mit dem Regler unter dem Modell lässt sich eine andere Uhrzeit des heutigen Tages einstellen, „Jetzt“ kehrt zur Live-Zeit zurück. „Schatten“ schaltet die Schattenberechnung ab, etwa auf schwächeren Tablets. Die Einstellung bleibt im Browser gespeichert.
+## Light, sun and devices · 0.8.0
+The position of the sun is calculated from the location stored in Home Assistant and the current time. Without a location, a point in central Germany is used. Light, shadows and background follow the time of day, and faint moonlight remains at night. The slider below the model lets you set a different time of the current day; "Jetzt" (Now) returns to live time. "Schatten" (Shadows) turns off the shadow calculation, for example on less powerful tablets. The setting is saved in the browser.
 
-Aktive Geräte erscheinen an den Raumbeschriftungen: eingeschaltete Lampen, laufende Wiedergabe, heizende oder kühlende Thermostate, Lüfter, Schalter, Saugroboter, Bewegung und offene Fenster oder Türen. Eingeschaltete Lampen beleuchten den Raum im Modell in ihrer Farbe und Helligkeit. Etagen mit eingeschaltetem Licht tragen einen Punkt in der Navigation. Die Zuordnung läuft wie bisher über den Home-Assistant-Bereich. Die Position der Lampe im Raum ist angenommen, nicht gemessen.
+Active devices appear on the room labels: lamps that are on, media that is playing, thermostats that are heating or cooling, fans, switches, robot vacuums, motion and open windows or doors. Lamps that are on light up the room in the model with their color and brightness. Floors with a light on carry a dot in the navigation. As before, devices are assigned through the Home Assistant area. The position of the lamp in the room is assumed, not measured.
 
-## Räume öffnen · 0.8.1
-Ein Klick oder Tipp auf eine Raumfläche oder Raumbeschriftung öffnet den Raum. Die Kamera fährt hinein und wechselt in die Innenansicht, falls es eine gibt. Räume ohne Innenansicht werden herangezoomt, ein zweiter Klick auf denselben Raum oder „Zurücksetzen“ zeigt wieder die ganze Etage. Ziehen dreht die Ansicht weiterhin, ohne einen Raum zu öffnen. Die Auswahlliste in der Seitenleiste wählt einen Raum nur aus.
+## Opening rooms · 0.8.1
+Clicking or tapping a room's floor area or label opens the room. The camera moves in and switches to the interior view, if there is one. Rooms without an interior view are zoomed in on; a second click on the same room or "Zurücksetzen" (Reset) shows the whole floor again. Dragging still rotates the view without opening a room. The dropdown list in the sidebar only selects a room.
 
-## Rollläden und beleuchtete Fenster · 0.9.0
+## Roller shutters and lit windows · 0.9.0
 
-In der Außenansicht leuchten die Fenster bei Dämmerung und nachts, wenn im zugehörigen Raum Licht brennt. Farbe und Helligkeit folgen den Lampen. Ein geschlossener Rollladen verdeckt das Licht vollständig. Mit dem Zeitregler lässt sich der Effekt auch tagsüber prüfen.
+In the exterior view, windows glow at dusk and at night when a light is on in the corresponding room. Color and brightness follow the lamps. A closed roller shutter hides the light completely. You can also check the effect during the day with the time slider.
 
-Das Panel liest die Öffnung aus Home Assistant. 0 % bedeutet geschlossen, 100 % bedeutet offen. Bei mehreren Rollläden im selben Bereich zeigt das Modell den Mittelwert der bekannten Positionen. Die Geräteliste zeigt jeden Wert einzeln. Ein Symbol am Raumnamen weist auf teilweise oder ganz geschlossene Rollläden hin. Nicht verfügbare Geräte gehen nicht in die Berechnung ein.
+The panel reads the opening position from Home Assistant. 0 % means closed, 100 % means open. If there are several roller shutters in the same area, the model shows the average of the known positions. The device list shows each value individually. An icon next to the room name indicates partly or fully closed roller shutters. Unavailable devices are not included in the calculation.
 
-Das vorhandene private Modell funktioniert ohne erneuten Import. Die Darstellung nutzt die senkrechten Fenster im Modell. Bei einfachen Grundrissen ohne Fenster bleiben das Raumsymbol und die Geräteliste verfügbar.
+The existing private model works without importing it again. The display uses the vertical windows in the model. For simple floor plans without windows, the room icon and the device list are still available.
 
-## Neue Oberfläche · 0.10.0
-Das Modell füllt jetzt den ganzen Bildschirm. Etagen und Grundstück liegen im Dock am unteren Rand, Tageszeit, Draufsicht, Kompass und Zoom in runden Schaltflächen. Neben dem Titel stehen Uhrzeit und Wetter aus Home Assistant. Karten zeigen eingeschaltete Lichter, laufende Wiedergabe und offene Fenster oder Türen im ganzen Haus. Ein Tipp auf eine Karte öffnet den ersten betroffenen Raum.
+## New interface · 0.10.0
+The model now fills the entire screen. Floors and property are in the dock at the bottom edge; time of day, top view, compass and zoom are in round buttons. Next to the title are the time and the weather from Home Assistant. Cards show lights that are on, media that is playing and open windows or doors throughout the house. Tapping a card opens the first affected room.
 
-Die Raumkarte erscheint erst, wenn ein Raum geöffnet wird. Lichter lassen sich dort direkt schalten, ein Tipp auf den Gerätenamen öffnet weiterhin den Dialog von Home Assistant. Nachts wechselt die gesamte Oberfläche in dunkle Farben. Das Mausrad zoomt. Das vorhandene private Modell funktioniert ohne erneuten Import.
+The room card only appears once a room is opened. You can switch lights there directly, and tapping the device name still opens the Home Assistant dialog. At night the whole interface changes to dark colors. The mouse wheel zooms. The existing private model works without importing it again.
 
-## Erdgeschoss im Garten · 0.11.0
-Das aufgeschnittene Erdgeschoss steht jetzt auf dem Grundstück, mit Terrasse, Rasen, Zufahrt, Hecken und Bäumen. Bäume, die beim Drehen die Räume verdecken würden, blenden sich aus. Der Rasen endet einige Meter hinter der Terrasse, das vollständige Grundstück zeigt weiterhin der Lageplan. Die Darstellung setzt ein privates Modell mit Grundstück voraus und nutzt die vorhandenen Daten ohne erneuten Import.
+## Ground floor in the garden · 0.11.0
+The cutaway ground floor now stands on the property, with a terrace, lawn, driveway, hedges and trees. Trees that would hide the rooms while rotating fade out. The lawn ends a few meters behind the terrace; the site plan still shows the complete property. This view requires a private model with a property and uses the existing data without importing it again.
 
-## Geräteliste für große Installationen · 0.12.0
-Die Raumkarte zeigt zuerst Lichter, Rollläden, Heizung, Medien und Lüfter, danach Fenster, Türen und Präsenz. Übrige Messwerte, Schalter und nicht erreichbare Geräte liegen eingeklappt unter „Weitere“. Diagnose- und Konfigurationswerte sowie einzelne LED-Segmente erscheinen nicht.
+## Device list for large installations · 0.12.0
+The room card first shows lights, roller shutters, heating, media and fans, then windows, doors and presence. Other readings, switches and unreachable devices are collapsed under "Weitere" (More). Diagnostic and configuration values and individual LED segments are not shown.
 
-Oben auf der Raumkarte stehen Temperatur und Luftfeuchte. Maßgeblich sind die Sensoren, die in Home Assistant beim jeweiligen Bereich hinterlegt sind. Fehlen sie, gilt der Wert des Thermostats.
+Temperature and humidity are at the top of the room card. The sensors stored for the respective area in Home Assistant are authoritative. If there are none, the thermostat's value is used.
 
-Lichtgruppen zählen nicht zusätzlich zu ihren Lampen. Der Fensterstatus eines Thermostats und doppelt über Matter eingebundene Geräte entfallen. Schalter und Steckdosen lösen kein Symbol am Raumnamen mehr aus, weil viele davon dauerhaft an sind.
+Light groups are not counted in addition to their lamps. A thermostat's window status and devices added twice via Matter are omitted. Switches and sockets no longer trigger an icon next to the room name, because many of them are on permanently.
 
-Erweiterte Modellpakete können einem Raum unter extra weitere Bereichs- oder Entitäts-IDs zuordnen. Unter outside in der ersten Etage stehen Bereiche für das Grundstück.
+Extended model packages can assign additional area or entity IDs to a room under extra. Areas for the property go under outside in the first floor entry of the model.
 
-## Räume bearbeiten · 0.13.0
-Administratoren finden in der Raumkarte die Schaltfläche „Raum bearbeiten“. Unter „Geräte“ lässt sich der Home-Assistant-Bereich des Raums wählen. Einzelne Geräte können ausgeblendet oder aus anderen Bereichen ergänzt werden. Das ändert nur die Anzeige im Panel, die Bereiche in Home Assistant bleiben unberührt.
+## Editing rooms · 0.13.0
+Administrators find the "Raum bearbeiten" (Edit room) button in the room card. Under "Geräte" (Devices) you can choose the room's Home Assistant area. Individual devices can be hidden or added from other areas. This only changes what the panel displays; the areas in Home Assistant remain untouched.
 
-Unter „Möbel“ stehen Betten, Sofas, Tische, Schränke, Sanitärobjekte, Pflanzen und Lampen bereit. Ein Tipp stellt das Möbelstück in den Raum. Es lässt sich im Modell ziehen, mit den Pfeiltasten verschieben, drehen und in Breite und Tiefe anpassen. Eine Decken-, Steh- oder Tischlampe kann mit einem Licht des Raums verknüpft werden und leuchtet dann an ihrem Platz in dessen Farbe und Helligkeit. Pro Etage strahlen bis zu acht verknüpfte Lampen in den Raum, weitere leuchten nur selbst.
+Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom fixtures, plants and lamps. A tap places the piece of furniture in the room. You can drag it in the model, move it with the arrow keys, rotate it and adjust its width and depth. A ceiling, floor or table lamp can be linked to a light in the room and then glows in its position with that light's color and brightness. Up to eight linked lamps per floor cast light into the room; any others only glow themselves.
 
-Änderungen gelten erst nach „Speichern“ und danach für alle Benutzer. Offene Panels zeigen sie nach dem Neuladen. Sie liegen getrennt vom Modell im Home-Assistant-Speicher und bleiben bei einem neuen Import erhalten, solange Etage und Raum gleich heißen. Möbel, die zum importierten Modell gehören, lassen sich ab 0.16.0 ebenfalls ändern.
+Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
-## Böden und Schatten · 0.17.0
-Im privaten Hausmodell zeigen Obergeschoss und Dachboden Holzdielen, das Bad helle Fliesen und der Keller graue Bodenplatten. Die grüne Raummarkierung erscheint nur in der Übersicht.
+## Linking household appliances · 0.18.0
 
-Weiche Schatten unter den Möbeln folgen den Änderungen im Editor. Über „Sonnenstand“ und „Schatten“ lassen sie sich zusammen mit den Sonnenschatten ausschalten. Bereits ins Modell eingezeichnete Schatten bleiben sichtbar.
+Open "Raum bearbeiten" (Edit room) → "Möbel" (Furniture) and select a household appliance from the catalog or a catalog appliance that is already placed. Under "Betriebszustand" (Operating state) you can search by name or entity ID. Choose the entity that reports actual operation. A socket that is switched on only shows that the appliance is receiving power.
 
-## Möbel des Modells ändern, Haushaltsgeräte und Bad · 0.16.0
-Unter „Raum bearbeiten“ → „Möbel“ lassen sich jetzt auch die Möbel aus einem erweiterten Modellpaket verschieben, drehen, in der Größe ändern und entfernen. Ein Tipp im Modell wählt sie aus. „Wie im Modell“ macht Änderungen rückgängig, entfernte Stücke stehen unter „Entfernt“ und lassen sich zurückholen. Das importierte Modell selbst bleibt unverändert. Teile, die sich berühren, gelten als ein Stück, eine Küchenzeile bewegt sich deshalb als Ganzes. Was nur in der Innenansicht an der Wand hängt, zum Beispiel Oberschränke des Modells, ist nicht enthalten.
+Optionally, you can select a second sensor for the remaining time or end time. Minutes, seconds, milliseconds, hours, durations in HH:MM or HH:MM:SS format and timestamps are supported. A timestamp always refers to real time, even if you change the position of the sun.
 
-Neu im Katalog sind Spülmaschine, Herd, Kühlschrank, Gefriertruhe, Spüle, Unter- und Oberschrank, Dunstabzug, Mikrowelle, Kaffeemaschine, Trockner und Saugroboter.
+After saving, the room card shows the state. Running appliances are marked in green. The remaining time appears next to the room name, or the number of appliances if several are running. Tap the appliance in the model or its entry in the room card to open the Home Assistant dialog for the status entity. "Lösen" (Unlink) removes the link after saving. The appliance itself remains unchanged in Home Assistant.
 
-Mikrowelle, Kaffeemaschine und Tischlampe stellen sich auf die Arbeitsplatte, den Tisch oder den Schrank unter ihnen, sonst auf den Boden. Neue Stücke weichen vorhandenen aus, auch in der Höhe. Ist kein Platz frei, sagt der Editor das. Ein grüner Rahmen zeigt das ausgewählte Stück.
+## Floors and shadows · 0.17.0
+In the private house model, the upper floor and attic show wooden floorboards, the bathroom light tiles and the basement gray floor slabs. The green room highlight only appears in the overview.
 
-Nachts bleiben Räume und Fassade auch ohne eingeschaltete Lampen erkennbar. In der Innenansicht rückt das Bild auf dem Handy in den Bereich über der Raumkarte.
+Soft shadows under the furniture follow changes made in the editor. You can turn them off together with the sun shadows via "Sonnenstand" (Sun position) and "Schatten" (Shadows). Shadows already drawn into the model remain visible.
 
-Für das Bad gibt es Doppelwaschtisch, Spiegel und Handtuchheizkörper, dazu Fenster. Spiegel, Heizkörper, Fenster, Oberschrank und Dunstabzug hängen an der Wand. Sie erscheinen in der Innenansicht eines Raums und beim Bearbeiten, in der Etagenübersicht nicht, weil die Wände dort niedrig abgeschnitten sind. Ein Fenster aus dem Katalog ist nur Einrichtung, sein Zustand kommt weiterhin aus der Geräteliste.
+## Changing the model's furniture, household appliances and bathroom · 0.16.0
+Under "Raum bearbeiten" (Edit room) → "Möbel" (Furniture) you can now also move, rotate, resize and remove the furniture from an extended model package. A tap in the model selects it. "Wie im Modell" (As in the model) undoes changes; removed pieces are listed under "Entfernt" (Removed) and can be restored. The imported model itself remains unchanged. Parts that touch each other count as one piece, so a kitchen run moves as a whole. Anything that hangs on the wall only in the interior view, such as the model's wall cabinets, is not included.
 
-## Ansicht auf dem Handy · 0.15.0
+New in the catalog are dishwasher, stove, refrigerator, chest freezer, sink, base and wall cabinet, range hood, microwave, coffee machine, dryer and robot vacuum.
 
-- Die Kopfzeile beachtet die Statusleiste, die unteren Leisten den Home-Indikator des Geräts.
-- Im Hochformat wird ein breites Haus gedreht, damit es den Bildschirm besser ausfüllt.
-- Mit zwei Fingern lässt sich das Modell zoomen und verschieben.
-- Raumnamen sind kleiner. Fehlt der Platz, wird ein Name ausgeblendet. Der Raum öffnet sich weiterhin durch Tippen auf seine Fläche, und beim Zoomen erscheint der Name wieder.
-- Die Etagen heißen in der Leiste EG und OG, damit alle nebeneinander passen. Die Raumkarte nutzt die volle Breite.
-- Im Querformat gibt es eine eigene, flache Anordnung.
+Microwave, coffee machine and table lamp are placed on the countertop, table or cabinet beneath them, otherwise on the floor. New pieces avoid existing ones, including in height. If there is no free space, the editor tells you. A green frame marks the selected piece.
 
-## Verbrauch · 0.14.0
-Räume mit Leistungssensoren zeigen in der Raumkarte den aktuellen Verbrauch. Ein Tipp darauf listet die einzelnen Geräte auf, die größten zuerst. In der Übersicht steht die Summe aller Räume, darunter die beiden Räume mit dem höchsten Wert. „Gemessen“ heißt: Die Zahl umfasst nur Geräte mit eigenem Leistungssensor und einem zugeordneten Raum. Ist im Energie-Dashboard ein Netzzähler mit Leistungswert hinterlegt, erscheint stattdessen der Netzbezug.
+At night, rooms and facade remain recognizable even with no lamps on. In the interior view on a phone, the picture moves into the area above the room card.
 
-Für Geräte aus dem Energie-Dashboard kommt der Verbrauch seit Mitternacht dazu. Unter „Grundstück“ stehen die Tageswerte des Hauses, auch für Gas und Wasser, sofern dort eingerichtet. Diese Werte werden alle fünf Minuten geholt. Unterzähler und die einzelnen Phasen eines Geräts zählen nicht doppelt. Misst sowohl eine Steckdose als auch das Gerät selbst, lässt sich einer der beiden Sensoren unter „Raum bearbeiten“ ausblenden.
+For the bathroom there are a double washbasin, mirror and towel radiator, plus windows. Mirrors, radiators, windows, wall cabinets and range hoods hang on the wall. They appear in a room's interior view and while editing, but not in the floor overview, because the walls are cut off low there. A window from the catalog is only furnishing; its state still comes from the device list.
+
+## View on a phone · 0.15.0
+
+- The header respects the status bar, and the bottom bars respect the device's home indicator.
+- In portrait orientation, a wide house is rotated so that it fills the screen better.
+- You can zoom and pan the model with two fingers.
+- Room names are smaller. If there is not enough space, a name is hidden. The room still opens by tapping its floor area, and the name reappears when you zoom in.
+- In the bar, the floors are called EG (ground floor) and OG (upper floor), so that they all fit side by side. The room card uses the full width.
+- Landscape orientation has its own flat layout.
+
+## Consumption · 0.14.0
+Rooms with power sensors show the current consumption in the room card. Tapping it lists the individual devices, largest first. The overview shows the total of all rooms, and below it the two rooms with the highest value. "Gemessen" (Measured) means that the figure only includes devices with their own power sensor and an assigned room. If a grid meter with a power reading is set up in the energy dashboard, grid consumption is shown instead.
+
+For devices from the energy dashboard, consumption since midnight is added. Under "Grundstück" (Property) you find the daily values for the house, including gas and water if set up there. These values are fetched every five minutes. Sub-meters and the individual phases of a device are not counted twice. If both a socket and the device itself measure consumption, you can hide one of the two sensors under "Raum bearbeiten" (Edit room).

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.17.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.17.0';
+import * as T from './three.js?v=0.18.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece} from './editor.js?v=0.18.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -51,6 +51,40 @@ function rank(s){
   if(i>=0)return i;
   return domain==='binary_sensor'&&CONTACTS.includes(type)?10+CONTACTS.indexOf(type):-1
 }
+// Use the real clock for appliance deadlines even in the sunlight preview.
+function remainingTime(sensor){
+  if(!sensor||!sensor.state.trim())return '';
+  const {state,attributes:a}=sensor,unit=a.unit_of_measurement;
+  let minutes;
+  if(a.device_class==='timestamp'||/^\d{4}-\d\d-\d\dT/.test(state)){
+    minutes=(Date.parse(state)-Date.now())/60000
+  }else if(/^\d+:\d{2}(:\d{2})?$/.test(state)){
+    const [h,m,s=0]=state.split(':').map(Number);
+    if(m>=60||s>=60)return '';
+    minutes=h*60+m+s/60
+  }else{
+    const factor={s:1/60,min:1,h:60,ms:1/60000}[unit];
+    if(typeof factor!=='number')return '';
+    minutes=Number(state)*factor
+  }
+  if(!Number.isFinite(minutes)||minutes<=0)return '';
+  const n=Math.ceil(minutes);
+  return n<60?n+' min':Math.floor(n/60)+' h'+(n%60?' '+n%60+' min':'')
+}
+
+function applianceState(h,item){
+  const state=h.states[item.status],raw=state?.state.toLowerCase().split('.operationstate.').pop();
+  if(!state||raw==='unavailable'||raw==='unknown')return {text:raw==='unknown'?'Unbekannt':'Nicht verfügbar',active:false};
+  const run=['run','running','in_progress','in progress','active','washing','drying','cleaning','rinsing','spinning','heating','läuft','läuft gerade'].includes(raw);
+  const active=run||raw==='on',pause=['pause','paused','pausiert'].includes(raw);
+  const idle=['off','idle','standby','ready','finished','complete','completed','done','end','docked','error','fault','aborted','inactive'].includes(raw);
+  const time=idle||!item.remaining?'':remainingTime(h.states[item.remaining]);
+  const formatted=h.formatEntityState?.(state);
+  const finished=['finished','complete','completed','done','end'].includes(raw);
+  const label=run?'Läuft':pause?'Pausiert':finished?'Fertig':formatted||state.state;
+  return {text:time?label+' · '+time:label,active,time}
+}
+
 // Which entity states count as an active device, and under which badge.
 function activity(s){
   const [domain]=s.entity_id.split('.'),a=s.attributes||{},on=s.state==='on';
@@ -552,7 +586,7 @@ class House extends HTMLElement {
       this.furniture.removeFromParent();
       this.furniture.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
     }
-    this.contacts=null;this.furniture=null;this.placed=[];
+    this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];
     if(this.site||!this.scene||!this.rooms)return;
     const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map();
     for(const item of (this.draft||this.edits)?.items||[]){const piece=this.fixedOf(item);if(piece)changed.set(piece,item)}
@@ -560,6 +594,10 @@ class House extends HTMLElement {
     for(const item of (this.draft||this.edits)?.items||[]){
       const piece=item.floor===level.key&&makePiece(T,item);if(!piece)continue;
       group.add(piece);
+      if(item.status){
+        const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
+        this.appliances.push({item,piece,room})
+      }
       // The overview cuts the walls low, pieces hanging on them would float there. The editor still shows them.
       if(piece.userData.wall)piece.visible=this.inRoom||!!this.draft;
       if(!piece.userData.bulb)continue;
@@ -630,6 +668,7 @@ class House extends HTMLElement {
     #weather{display:flex;align-items:center;gap:6px;font-weight:600;font-size:16px}#weather svg{width:22px;height:22px}
     #menu{display:none;width:40px;height:40px;border-radius:50%;place-items:center;box-shadow:var(--shade)}:host(.narrow) #menu{display:grid}
     figure button,.landmark{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;display:flex;align-items:center;gap:5px;min-height:30px;padding:0 12px;border-radius:15px;background:var(--card);box-shadow:var(--shade);font-size:13px;font-weight:600;transition:background .2s,color .2s}
+    figure .cycle{color:var(--accent);font-size:12px;font-weight:650}figure .active .cycle{color:inherit}
     .landmark{pointer-events:none;font-weight:500}figure button svg{width:14px;height:14px}
     figure button.active{background:var(--accent);color:#fff}figure button.active svg{fill:#fff!important}
     nav{position:absolute;z-index:3;bottom:20px;left:0;right:0;width:fit-content;margin:0 auto;display:flex;gap:2px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:26px;background:var(--card);box-shadow:var(--shade)}
@@ -735,7 +774,12 @@ class House extends HTMLElement {
     range.oninput=()=>{this.clock=+range.value;this.sunlight()};
     $('#now').onclick=()=>{this.clock=null;this.sunlight()};
     $('#shadows').onclick=()=>{this.shadows=!this.shadows;store('shadows',this.shadows?'on':'off');this.sunlight()};
-    this.timer=setInterval(()=>{if(this.clock==null)this.sunlight()},60000);
+    this.timer=setInterval(()=>{
+      const timed=this.appliances?.some(a=>a.item.remaining);
+      if(timed)this.devices();
+      if(this.clock==null)this.sunlight();
+      else if(timed)this.activity()
+    },60000);
     this.width=0;this.height=0;this.pan=[0,0];this.overviewKey=this.usageKey=null;this.shift=0;this.ready=true;
     $('select').onchange=e=>this.select(+e.target.value);
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
@@ -808,7 +852,7 @@ class House extends HTMLElement {
       $('figure').append(label);return {label,pos:new T.Vector3(x,5,z)}
     });
     this.garden3d=null;$('main').classList.remove('planted');
-    this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];
+    this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
     this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
@@ -952,12 +996,15 @@ class House extends HTMLElement {
   }
   // A click without dragging opens the room under the pointer.
   pick(e){
-    if(this.site||this.eye||!this.parts||!this.renderer||e.target.closest('button'))return;
+    if(this.site||!this.parts||!this.renderer||e.target.closest('button'))return;
     const f=this.$('figure').getBoundingClientRect(),ray=new T.Raycaster();
-    ray.setFromCamera(new T.Vector2((e.clientX-f.left)/f.width*2-1,1-(e.clientY-f.top)/f.height*2),this.camera);
+    ray.setFromCamera(new T.Vector2((e.clientX-f.left)/f.width*2-1,1-(e.clientY-f.top)/f.height*2),this.eye?this.lens:this.camera);
     const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
     for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
       if(!object.isMesh||!shown(object))continue;
+      const id=object.parent?.userData.item?.status;
+      if(id&&this.h?.states[id]){this.moreInfo(id);return}
+      if(this.eye)return;
       const j=this.parts.findIndex(p=>p.pts&&containsPoint(p.pts,point.x,point.z));
       if(j>=0){this.open(j);return}
     }
@@ -1143,13 +1190,23 @@ class House extends HTMLElement {
     const floors=this.plan.map(f=>f.rooms.some(r=>(r.area||r.extra)&&scan(r).found.light));
     const rooms=this.rooms&&!this.site?this.rooms.map(scan):[];
     const lamps=(this.placed||[]).map(({entity})=>{const s=entity&&h.states[entity];return s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null});
-    const key=JSON.stringify([floors,rooms,lamps,this.night>.5]);
+    const appliances=this.appliances.map(({item})=>applianceState(h,item));
+    const key=JSON.stringify([floors,rooms,lamps,appliances,this.night>.5]);
     if(!force&&!changed&&key===this.signature)return false;this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
+    const running=new Map();
+    this.appliances.forEach(({piece,room,item},i)=>{
+      const {active,time}=appliances[i];
+      for(const mesh of piece.children)if(mesh.material?.emissive)
+        mesh.material.emissive.setHex(active?0x087354:0).multiplyScalar(.55);
+      if(!active)return;
+      if(!running.has(room))running.set(room,[]);
+      running.get(room).push({name:CATALOG[item.type].name,time})
+    });
     rooms.forEach(({found,lights},j)=>{
       const part=this.parts[j];if(!part?.label)return;
       const {label,lamp,base}=part;
-      label.querySelectorAll('svg').forEach(e=>e.remove());
+      label.querySelectorAll('svg,.cycle').forEach(e=>e.remove());
       const color=new T.Color(0);let power=0;
       for(const [hex,b] of lights){color.add(new T.Color(hex).multiplyScalar(b/255));power+=b/255}
       if(power)color.multiplyScalar(1/Math.max(...color.toArray(),1e-3));
@@ -1159,6 +1216,13 @@ class House extends HTMLElement {
         label.firstChild.classList.add(kind);label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
       }
       label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
+      const cycles=running.get(j);
+      if(cycles){
+        const badge=document.createElement('span');badge.className='cycle';
+        badge.textContent='▶ '+(cycles.length>1?cycles.length+' Geräte':cycles[0].time||cycles[0].name);
+        const info=cycles.map(c=>c.name+' läuft'+(c.time?' · '+c.time:'')).join(', ');
+        badge.setAttribute('aria-label',info);label.title=[label.title,info].filter(Boolean).join(', ');label.append(badge)
+      }
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
       if(base.material.emissive)base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0)
     });
@@ -1254,6 +1318,8 @@ class House extends HTMLElement {
     if(!h){out.textContent=r.area?'Vorgesehener HA-Bereich · '+r.area:'Noch kein Bereich zugeordnet';return}
     const area=r.area,fixed=new Set(r.live?(this.plan[0].living||[]).map(([id])=>id):[]);
     this.climate(r);
+    const linked=this.appliances.filter(a=>a.room===this.index);
+    for(const {item} of linked)fixed.add(item.status);
     // Devices added by hand in the editor are never folded away.
     const added=new Set(r.base&&r.extra!==r.base.extra?r.extra.filter(id=>!r.base.extra?.includes(id)):[]);
     const metered=new Set(this.site?[]:this.consumers(r).map(e=>e.id));
@@ -1261,18 +1327,27 @@ class House extends HTMLElement {
       .sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
     const main=all.filter(e=>e.rank>=0),more=all.filter(e=>e.rank<0);
     // Rebuild only when the set of devices changes. Otherwise a sensor update could swallow a tap.
-    const key=JSON.stringify([this.floor,this.index,h.areas?.[area]?.name,main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
+    const key=JSON.stringify([this.floor,this.index,h.areas?.[area]?.name,linked.map(({item})=>[item.type,item.status,!!h.states[item.status]]),main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
     if(key!==this.last){
       this.last=key;this.rows=new Map();
       out.textContent=r.title||(area?(h.areas?.[area]?.name||area):'Kein Bereich zugeordnet');
-      if(area&&!main.length)out.append(' · Keine steuerbaren Geräte');
+      if(area&&!main.length&&!linked.length)out.append(' · Keine steuerbaren Geräte');
       const add=(list,target)=>list.forEach(({s:{entity_id:id},name})=>{const row=this.row(id,name,'',false,true);this.rows.set(id,row);target.append(row)});
+      this.applianceRows=linked.map(({item})=>{
+        const row=this.row(item.status,CATALOG[item.type].name,'',false,!!h.states[item.status]);
+        row.title=h.states[item.status]?.attributes.friendly_name||item.status;
+        out.append(row);return row
+      });
       add(main,out);
       if(more.length){
         const box=document.createElement('details'),title=document.createElement('summary');
         title.textContent='Weitere ('+more.length+')';box.append(title);add(more,box);out.append(box)
       }
     }
+    linked.forEach(({item},i)=>{
+      const {text,active}=applianceState(h,item);
+      this.applianceRows[i].update(text,active)
+    });
     for(const {s} of all)this.rows.get(s.entity_id).update(isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s))
   }
   // Room climate: the sensors chosen for the area in Home Assistant first, then the thermostat.
@@ -1286,10 +1361,13 @@ class House extends HTMLElement {
     this.$('#climate').textContent=[t!==null?t.toLocaleString('de-DE',{maximumFractionDigits:1})+' °C':'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
   }
   // One device: the name opens the Home Assistant dialog, lights also get a switch.
+  moreInfo(id){
+    this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}))
+  }
   row(id,name,state,on,enabled){
     const row=document.createElement('div'),b=document.createElement('button'),v=document.createElement('b');let t;
     row.className='row';b.textContent=name;b.append(v);b.disabled=!enabled;
-    b.onclick=()=>this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));
+    b.onclick=()=>this.moreInfo(id);
     row.append(b);
     if(id.startsWith('light.')){
       t=document.createElement('button');t.className='switch';t.setAttribute('role','switch');

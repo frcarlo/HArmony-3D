@@ -63,6 +63,16 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Indoor lighting and shadows · 0.22.0
+
+In the private model, daylight now stays in place when you switch camera angles. Lowering a roller shutter reduces the daylight in the room. When several windows are detected, larger panes contribute more light. Rooms without a recognized window use a soft background light.
+
+Lights and LED strips tint nearby surfaces. The panel approximates reflected light using the color and brightness of active lights in the room. Sections linked to the same light count once. The time slider changes daylight without changing any Home Assistant device.
+
+For LED strips up to 45 cm above the floor, open the room and choose “Sockel” to check the strip from a low angle. The view appears when the model has an interior camera and enough room in front of the strip.
+
+Wood, tile and stone floors reflect light differently. The “Schatten” switch also controls the soft shadows along the baseboards on the upper floors and in the basement. No new model import is needed.
+
 ## LED strips · 0.21.0
 
 Open "Raum bearbeiten" → "Möbel" → "Lampen" → "LED-Streifen". Drag the strip into place or use "An der nächsten Wand ausrichten" to align it with a wall. Set the length (10–600 cm) and mounting height above the floor (3–300 cm). For indirect lighting, leave a small gap between the strip and the surface.

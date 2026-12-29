@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.21.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.21.0';
+import * as T from './three.js?v=0.22.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.22.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -279,7 +279,7 @@ function modelPieces(roots,rooms){
 // The imported upper floors describe walls and lintels as instanced boxes.
 // Only decorate the interior group. The low cutaway and editor remain unobstructed.
 function interiorDetails(inside){
-  const doors=[],trim=[],wood=[],m=new T.Matrix4(),paint=0xeee9df,edge=0xc6b9a7,metal=0x494848;
+  const doors=[],walls=[],trim=[],wood=[],m=new T.Matrix4(),paint=0xeee9df,edge=0xc6b9a7,metal=0x494848;
   for(const mesh of inside.children){
     if(!mesh.isInstancedMesh||mesh.geometry.type!=='BoxGeometry')continue;
     for(let i=0;i<mesh.count;i++){
@@ -293,6 +293,7 @@ function interiorDetails(inside){
         list.push({matrix,color:new T.Color(c)})
       };
       if((h===242||h===220)&&y===h/2){
+        walls.push({x,z,w:side?depth+26:w,d:side?d:depth+26});
         panel(trim,0,6,0,width,10,depth+3.4,paint);
         panel(trim,0,11.4,0,width,1,depth+3.8,edge);
         panel(trim,0,h-2,0,width,4,depth+2.4,paint);
@@ -316,6 +317,10 @@ function interiorDetails(inside){
       }
       doors.push({x,z,side,width,start,end:trim.length})
     }
+  }
+  if(walls.length){
+    const edges=inside.userData.edges=contactShadows(walls);
+    edges.material.opacity=.29;inside.add(edges)
   }
   if(!trim.length)return;
   const frames=detailBatch(inside,trim,new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.7}));
@@ -435,7 +440,8 @@ function contactShadows(items){
   const size=64,pixels=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const dx=Math.abs(x-31.5),dz=Math.abs(y-31.5);
-    pixels[(y*size+x)*4+3]=Math.round(255*(1-ease(13,31,Math.hypot(dx**4,dz**4)**.25)))
+    pixels[(y*size+x)*4+3]=Math.round(255*(
+      .58*(1-ease(16,26,Math.max(dx,dz)))+.42*(1-ease(9,32,Math.hypot(dx**4,dz**4)**.25))))
   }
   const map=new T.DataTexture(pixels,size,size);
   map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
@@ -758,7 +764,7 @@ class House extends HTMLElement {
       if(!piece.userData.bulb)continue;
       const {bulb,cord,halo}=piece.userData;
       if(cord)cord.visible=this.inRoom;
-      const room=halo?this.rooms[this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z))]:null;
+      const room=this.rooms[this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z))];
       this.placed.push({entity:item.entity,bulb,cord,halo,room,lights:[]})
     }
     // Give each lamp one source first, then spread spare sources along long strips.
@@ -766,7 +772,7 @@ class House extends HTMLElement {
     for(let pass=0;pass<4&&budget;pass++)for(const p of this.placed){
       const piece=p.bulb.parent,item=piece.userData.item;
       if(!budget||!p.entity||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
-      const light=new T.PointLight(0xffd29a,0,p.halo?170:420,1.4);
+      const light=new T.PointLight(0xffd29a,0,p.halo?185:420,p.halo?1.05:1.4);
       light.position.y=p.halo?item.height:CATALOG[item.type].lamp;
       piece.add(light);p.lights.push(light);budget--
     }
@@ -933,7 +939,7 @@ class House extends HTMLElement {
     try{this.renderer=new T.WebGLRenderer({alpha:true,antialias:true})}catch{fig.textContent='Für die 3D-Ansicht bitte WebGL 2 aktivieren.'}
     if(this.renderer){
       const r=this.renderer;fig.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
-      r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
+      r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
     }
     this.shadows=store('shadows')!=='off';this.clock=null;
     const range=$('#sky input');
@@ -1094,7 +1100,9 @@ class House extends HTMLElement {
         const kind=/bad|bath|wc/i.test(r.label)?'tile':i===3?'stone':i===2?'ash':'oak';
         if(!finishes.has(kind))finishes.set(kind,floorFinish(kind));
         // Cover the legacy interior-only planks (up to 0.8 cm above zero).
-        base.position.y+=1;base.material.map=finishes.get(kind);base.material.color.setHex(0xffffff)
+        base.position.y+=1;base.material.map=finishes.get(kind);base.material.color.setHex(0xffffff);
+        base.material.roughness={tile:.42,stone:.88,ash:.68,oak:.62}[kind];
+        base.material.bumpMap=base.material.map;base.material.bumpScale=kind==='tile'?.24:.12
       }
       if(r.hideBase)base.visible=false;
       if(r.divider)box(...r.divider,0x829494);
@@ -1116,11 +1124,18 @@ class House extends HTMLElement {
       this.bounds=this.bounds.clone().expandByPoint(new T.Vector3(0,0,-380)).expandByPoint(new T.Vector3(0,0,960))
     }
     $('main').classList.toggle('planted',!!this.garden3d);
-    this.fill=null;
+    this.fill=null;this.dayLamps=[];
+    // The ground floor supplies its own daylight sources inside the model.
+    // Live fixtures are separate scene children and retain their HA state.
+    if(this.model&&i===0)for(const light of this.model.inside.children){
+      if(!light.isPointLight||light.position.y<100)continue;
+      const {x,z}=light.position,room=this.rooms[this.parts.findIndex(p=>containsPoint(p.pts,x,z))];
+      if(room)this.dayLamps.push({light,room,power:light.intensity,color:light.color.clone()})
+    }
     this.panes=windowSurfaces(this.model?.inside,false,this.plan,i);
     if(this.model&&i>0){
       interiorDetails(this.model.inside);
-      this.fill=new T.PointLight(0xfff1de,0,600,1.6);
+      this.fill=new T.PointLight(0xfff1de,0,600,1.15);
       this.model.inside.add(this.fill);
       if(i<3)dressFurniture(scene,this.fixed)
     }
@@ -1153,13 +1168,36 @@ class House extends HTMLElement {
     this.tree()
   }
   enter(i){
-    const list=this.rooms[this.index].views;
+    const views=this.rooms[this.index].views;
+    const list=views&&[...views];
+    // Aim at low LED runs from the room side, clear of the cabinet behind them.
+    if(list){
+      const part=this.parts[this.index];
+      for(const {room,halo,bulb} of this.placed){
+        if(!halo||room!==this.rooms[this.index])continue;
+        const {x,z,turn,height,w}=bulb.parent.userData.item;
+        if(height>45)continue;
+        const dx=-Math.sin(turn*RAD),dz=Math.cos(turn*RAD);
+        const candidates=[1,-1].map(sign=>{
+          let distance=0;
+          for(let d=5;d<=Math.min(190,Math.max(90,w*.85));d+=5){
+            const u=x+sign*dx*d,v=z+sign*dz*d;
+            if(!containsPoint(part.pts,u,v)||this.support(u,v)>30)break;
+            distance=d
+          }
+          return distance*sign
+        });
+        const offset=candidates.sort((a,b)=>Math.abs(b)-Math.abs(a))[0];
+        if(Math.abs(offset)<30)continue;
+        const n=list.length-views.length+1;
+        list.push([n===1?'Sockel':'Sockel '+n,x+dx*offset,height+Math.min(48,Math.abs(offset)*.35),z+dz*offset,x,height+8,z])
+      }
+    }
     if(!this.model||!list||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
     this.viewIndex=i;
     const [,x,y,z,tx,ty,tz]=list[i];
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
-    this.fill?.position.set(x+(tx-x)*.35,175,z+(tz-z)*.35);
     this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=1;
     this.lens=new T.PerspectiveCamera(70,1,1,4100);
     const bar=this.$('#angles');bar.replaceChildren();
@@ -1352,6 +1390,7 @@ class House extends HTMLElement {
     this.windowKey=key;
     for(const [i,{room,blind,glow,y,h}] of this.panes.entries()){
       const {color,opacity}=values.get(room),open=positions[i];
+      this.panes[i].openness=open;
       blind.visible=open<1;blind.scale.y=h*(1-open);blind.position.y=y+h*open/2;
       blind.material.map.repeat.y=blind.scale.y/5;
       if(glow){
@@ -1394,7 +1433,14 @@ class House extends HTMLElement {
     });
     const appliances=this.appliances.map(({item})=>applianceState(h,item));
     const openings=this.openings.map(({item})=>[h.states[item.contact]?.state,coverPosition(h.states[item.cover])]);
-    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,this.night>.5]);
+    // The custom living room handles its own lamps and shutter. Include their
+    // values here too, since dimming does not change the active device count.
+    const liveLight=this.inRoom&&this.rooms[this.index]?.live?[...living].map(id=>{
+      const s=h.states[id];
+      if(id.startsWith('cover.'))return coverPosition(s);
+      if(id.startsWith('light.')&&s?.state==='on')return [lightColor(s.attributes).getHex(),s.attributes.brightness]
+    }):null;
+    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,this.night>.5]);
     if(!force&&!changed&&key===this.signature)return false;this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
     for(const {piece} of this.openings)renderOpening(piece,h.states,this.inRoom,!!this.draft);
@@ -1438,9 +1484,10 @@ class House extends HTMLElement {
         bulb.material.emissive.setHex(hex).multiplyScalar(1.6*b)
       }else bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
       for(const light of lights){
-        light.color.setHex(hex);light.intensity=b*(halo?Math.min(520,bulb.scale.x/lights.length*6):1500)
+        light.color.setHex(hex);light.intensity=b*(halo?Math.min(135,bulb.scale.x/lights.length*1.6):1500)
       }
     });
+    this.indoorLight();
     this.roomStatus=rooms;this.summary(rooms[this.index]?.found);
     this.draw();return true
   }
@@ -1460,10 +1507,69 @@ class House extends HTMLElement {
     const box=new T.Box3().setFromObject(this.scene),sphere=box.getBoundingSphere(new T.Sphere());
     this.focus=sphere.center;this.radius=Math.max(200,sphere.radius);
     const s=this.sun.shadow,cam=s.camera,R=this.radius;
-    s.mapSize.set(2048,2048);s.bias=-.0004;s.normalBias=1.5;s.radius=3;
+    s.mapSize.set(2048,2048);s.bias=-.0004;s.normalBias=1.3;s.radius=this.site?1.5:2.1;
     Object.assign(cam,{left:-R,right:R,top:R,bottom:-R,near:1,far:R*5});cam.updateProjectionMatrix();
     if(!this.sun.target.parent)this.scene.add(this.sun.target);
     s.needsUpdate=true;this.sunlight(false)
+  }
+  // Diffuse daylight from the visible part of each window. Work in floor
+  // coordinates so changing the camera never moves the source.
+  indoorLight(){
+    if(!this.inRoom||this.site||!this.hemi)return;
+    const room=this.rooms[this.index],states=this.h?.states||this.snapshot||{};
+    // Standalone snapshots store the entity ID only as the dictionary key.
+    const state=id=>states[id]&&!states[id].entity_id?{...states[id],entity_id:id}:states[id];
+    const day=1-this.night,sky=mix(0xbcd9ff,0xffd5a5,this.sunWarm*.78);
+    const windows=this.panes.filter(p=>p.room===room);
+    if(!windows.length)for(const {item,room:index} of this.openings){
+      if(index!==this.index||item.type!=='window')continue;
+      windows.push({localX:item.x,localZ:item.z,width:item.w,h:116,y:144,openness:(coverPosition(states[item.cover])??100)/100})
+    }
+    const transmission=r=>{
+      const panes=r===room?windows:this.panes.filter(p=>p.room===r);
+      if(!panes.length){
+        const ids=r.live?(this.plan[0].living||[]).map(([id])=>id):this.entitiesOf(r).map(s=>s.entity_id);
+        for(const {item,room:index} of this.openings)if(this.rooms[index]===r&&item.cover&&!ids.includes(item.cover))ids.push(item.cover);
+        const positions=ids.map(state).filter(s=>s&&isBlind(s)).map(coverPosition).filter(v=>v!==null);
+        return positions.length?positions.reduce((a,b)=>a+b)/positions.length/100:1
+      }
+      let area=0,open=0;
+      for(const p of panes){area+=p.width*p.h;open+=p.width*p.h*(p.openness??1)}
+      return area?open/area:1
+    };
+    const open=transmission(room);
+    for(const {light,room:r,power,color} of this.dayLamps){
+      light.intensity=power*(.035+.965*day*transmission(r));
+      light.color.copy(color).lerp(sky,.48)
+    }
+    if(this.fill){
+      const pos=this.fill.position.set(0,0,0);
+      let weight=0;
+      for(const p of windows){
+        const w=p.width*p.h*(p.openness??1);
+        pos.x+=p.localX*w;pos.z+=p.localZ*w;pos.y+=p.y*w;weight+=w
+      }
+      const centre=new T.Vector3(room.x,165,room.y);
+      if(weight)pos.divideScalar(weight).lerp(centre,.44);else pos.copy(centre);
+      this.fill.color.copy(sky);
+      this.fill.intensity=day*(windows.length?open*(215+165*Math.min(1,weight/22000)):185)
+    }
+    // Approximate diffuse reflection from the ceiling and floor. Count each
+    // light once even when several LED sections share it.
+    const ids=new Set(this.entitiesOf(room).map(s=>s.entity_id));
+    if(room.live)for(const [id] of this.plan[0].living||[])ids.add(id);
+    const bounce=new T.Color(0);let power=0;
+    for(const s of withoutGroups([...ids].map(state).filter(Boolean))){
+      if(!s.entity_id.startsWith('light.')||s.state!=='on')continue;
+      const b=(s.attributes.brightness??255)/255;
+      bounce.add(lightColor(s.attributes).multiplyScalar(b));
+      power+=b
+    }
+    if(power)bounce.multiplyScalar(Math.min(.34,.17*power)/power);
+    this.hemi.color.copy(mix(0x9caad0,0xfff8ea,day)).lerp(sky,.12*day).add(bounce);
+    this.hemi.groundColor.copy(mix(0x62697e,0xd4bda4,day)).add(bounce.multiplyScalar(.65));
+    this.hemi.intensity=.64+.34*day*open+.12*Math.min(2,power);
+    this.sun.intensity=this.directSun*(.06+.16*open)
   }
   // Sun direction, colour and sky from the HA location and either the current or the chosen time.
   sunlight(redraw=true){
@@ -1482,14 +1588,17 @@ class House extends HTMLElement {
     const sun=this.sun,R=this.radius||800,focus=this.focus||new T.Vector3();
     sun.position.copy(focus).addScaledVector(dir,R*2.5);sun.target.position.copy(focus);sun.target.updateMatrixWorld();
     sun.color.copy(up>0?mix(0xfff4e2,0xff9550,warm*.85):new T.Color(0x9fb4ff));
-    sun.intensity=(up>0?.3+3*up*(1-.3*warm):.9*(1-day))*(this.inRoom?.2:1);
+    this.sunWarm=warm*day;
+    sun.intensity=this.directSun=up>0?3.3*up*(1-.3*warm):.9*(1-day);
+    const edges=this.model?.inside?.userData.edges;
+    if(edges)edges.visible=this.shadows;
     sun.castShadow=this.shadows&&!!this.renderer;
-    if(this.fill&&!this.site)this.fill.intensity=320+day*3150;
     if(this.hemi){
       this.hemi.color.copy(mix(0x9aa9d6,0xfffaf1,day).lerp(new T.Color(0xffd3ad),warm*day*.4));
       this.hemi.groundColor.copy(mix(0x56617c,0xc0cddb,day));
       this.hemi.intensity=(.85+.65*day)*(this.inRoom?.55+.25*(1-day):1)
     }
+    if(!redraw||!h)this.indoorLight();
     const sky=mix(0x1c2538,0xdcebfa,day).lerp(new T.Color(0xf5c49a),warm*day*.55);
     if(this.scene?.background?.isColor)this.scene.background.copy(sky);
     const light=mix(0x3a4864,0xfdfcf8,day).lerp(new T.Color(0xfbe1c4),warm*day*.5),dark=mix(0x161d2b,0xe0e6df,day).lerp(new T.Color(0xdcc3b0),warm*day*.4);

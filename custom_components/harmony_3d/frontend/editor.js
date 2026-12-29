@@ -294,6 +294,12 @@ export const EDITOR_CSS=`
 .tabs{display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--fill);margin-top:12px}
 .tabs button{flex:1;height:36px;border-radius:13px;background:none;font-weight:600}.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
 #editor input:not([type=checkbox]),#editor select{width:100%;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:inherit;font:inherit;margin:0}
+#editor .testColors{display:flex;gap:4px;margin-top:4px}
+#editor .testColors button{flex:1;min-width:0;height:40px;padding:0;display:grid;place-items:center;background:transparent;border-radius:12px}
+#editor .testColors button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #0002}
+#editor .testColors button[aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:2px}
+#editor input[type=range]{padding:0;border:0;accent-color:var(--accent);background:transparent}
+#editor .testLevel{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
 #editor option{color:#1b2b2f;background:#fff}
 #editor label.field{display:block;font-size:13px;color:var(--soft);margin-top:10px}#editor label.field>*{margin-top:3px}
 .pair{display:flex;gap:8px}.pair>*{flex:1;min-width:0}
@@ -344,7 +350,7 @@ export class Editor{
     const toggle=el('button',{className:'plain',textContent:this.preview?'Zurück zum Grundriss':'Vorschau vom Fußende',onclick:()=>{
       if(this.preview)this.endPreview();
       else{
-        this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:'#ce5aff',mode:item.entity?'live':'color'};
+        this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:'#ce5aff',brightness:100,mode:item.entity?'live':'color'};
         h.clock=this.clock;this.mark();this.previewCamera();h.sunlight();h.activity(true)
       }
       this.render()
@@ -360,10 +366,28 @@ export class Editor{
     box.append(el('label',{className:'field'},'Lichtvorschau',mode));
     if(preview.mode==='color'){
       const color=el('input',{type:'color',value:preview.color});
-      color.oninput=()=>{preview.color=color.value;h.activity(true)};
-      box.append(el('label',{className:'field'},'Testfarbe',color))
+      const presets=el('div',{className:'testColors',role:'group'});
+      presets.setAttribute('aria-label','Farbvorlagen');
+      const highlight=()=>{
+        for(const b of presets.children)b.setAttribute('aria-pressed',String(b.value===preview.color))
+      };
+      color.oninput=()=>{preview.color=color.value;highlight();h.activity(true)};
+      for(const [title,value] of [['Warmweiß','#ffca87'],['Neutralweiß','#fff4e6'],['Violett','#ce5aff'],['Türkis','#32e0ed']]){
+        const b=el('button',{type:'button',title,value,onclick:()=>{color.value=value;color.oninput()}});
+        b.style.setProperty('--swatch',value);b.setAttribute('aria-label',title);presets.append(b)
+      }
+      highlight();
+      const level=el('span',{className:'testLevel'}),slider=el('input',{type:'range',min:0,max:100,step:1,value:preview.brightness});
+      slider.setAttribute('aria-label','Testhelligkeit');
+      const showLevel=()=>{
+        level.textContent=preview.brightness+' %';slider.setAttribute('aria-valuetext',level.textContent)
+      };
+      slider.oninput=()=>{preview.brightness=Number(slider.value);showLevel();h.activity(true)};
+      showLevel();
+      box.append(el('label',{className:'field'},'Testfarbe',color),presets,
+        el('label',{className:'field'},'Helligkeit',level,slider))
     }
-    box.append(el('p',{textContent:'Die Vorschau schaltet keine Geräte. Die Testfarbe wird nicht gespeichert.'}))
+    box.append(el('p',{textContent:'Die Vorschau schaltet keine Geräte. Testfarbe und Helligkeit werden nicht gespeichert.'}))
   }
   previewCamera(){
     const h=this.house,{bed,item}=this.preview;

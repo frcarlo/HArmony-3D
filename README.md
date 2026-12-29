@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Dimming the mosaic preview · 0.34.0
+
+In **Vorschau vom Fußende**, choose **Testfarbe**. Select warm white, neutral white, violet or turquoise, or pick a custom color. Drag **Helligkeit** from 0 to 100% to preview the tiles and their glow on the wall. At 0% the mosaic is dark. You can compare the preview with the linked Home Assistant state and switch back without losing your settings. Closing the preview clears the test values and leaves the device unchanged.
+
 ## Previewing a mosaic from the bed · 0.33.0
 
 Select a mosaic under **Einrichtung** and choose **Vorschau vom Fußende** in a room with a recognized bed and an interior view. The camera looks from the nearest bed toward the mosaic. Edit its pattern, width or center height while watching the wall. Drag to look around or reset the camera to center the mosaic again.

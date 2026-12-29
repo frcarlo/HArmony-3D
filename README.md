@@ -63,6 +63,14 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Skylights, wall openings and LED strips · 0.23.0
+
+Open “Dachfenster” in a room with an existing skylight to see the sash on the roof slope. HArmony uses the room’s contact automatically when one matching window sensor has “Dachfenster”, “skylight” or “roof window” in its name or ID. Select a different sensor or disable the link under “Raum bearbeiten” → “Geräte” → “Dachfensterkontakt”. The opening angle illustrates the binary contact state.
+
+In the private model, catalog doors and windows now cut openings in supported straight wall panels. Use “An der nächsten Wand ausrichten” to place the frame parallel to a wall. Move or remove the frame to restore the previous wall. These changes apply to the floor and interior views. The exterior model and imported file stay intact.
+
+LED strips now have a slimmer profile with the original grab area. Strips up to 45 cm above the floor cast a continuous glow across the floor instead of using individual point lights. Existing strips keep their positions and light links.
+
 ## Indoor lighting and shadows · 0.22.0
 
 In the private model, daylight now stays in place when you switch camera angles. Lowering a roller shutter reduces the daylight in the room. When several windows are detected, larger panes contribute more light. Rooms without a recognized window use a soft background light.
@@ -85,7 +93,7 @@ Lamps and strips share eight light sources per floor. The first eight linked fix
 
 ## Windows, doors and roller shutters · 0.20.0
 
-Open "Raum bearbeiten" → "Möbel" → "Fenster, Türen und Rollläden". Place a window, door or roller shutter near a wall and choose "An der nächsten Wand ausrichten" to align it. Use "Anschlag rechts" for hinges on the right. Placing an item does not cut a new opening in the wall.
+Open "Raum bearbeiten" → "Möbel" → "Fenster, Türen und Rollläden". Place a window, door or roller shutter near a wall and choose "An der nächsten Wand ausrichten" to align it. Use "Anschlag rechts" for hinges on the right.
 
 Search for a binary sensor under "Fensterkontakt" or "Türkontakt". A window can also have its own cover entity under "Rollladen". For an existing window in the model, you can place a separate roller shutter at the window. Matching exterior windows then show individual positions instead of the room average.
 

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.22.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.22.0';
+import * as T from './three.js?v=0.23.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.23.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -238,6 +238,107 @@ function windowSurfaces(root,site,plan,floor){
     p.blind.position.set(x,y,z);p.blind.visible=false;parent.add(p.blind)
   }
   return panes
+}
+
+// Each sloping skylight in the imported upper floors has a tilted blue pane.
+// Keep its timber reveal and pitch. The movable sash belongs to the interior only.
+function skylights(model,parts,rooms){
+  const roofs=[],matrix=new T.Matrix4(),color=new T.Color();
+  for(const mesh of [...model.inside.children]){
+    if(!mesh.isInstancedMesh||!mesh.instanceColor||mesh.geometry.type!=='BoxGeometry')continue;
+    for(let i=0;i<mesh.count;i++){
+      mesh.getColorAt(i,color);if(color.getHex()!==0xbadbe7)continue;
+      mesh.getMatrixAt(i,matrix);
+      const m=matrix.elements,[x,y,z]=m.slice(12,15),pitch=Math.atan2(-m[9],m[10]);
+      if(pitch<.15||pitch>1.45)continue;
+      // The landing window spans the stairwell and the end of the hall.
+      let index=parts.findIndex(p=>containsPoint(p.pts,x,z));
+      if(!rooms[index]?.views)index=parts.findIndex((p,j)=>rooms[j].views&&containsPoint(p.pts,x,z-110));
+      if(index<0)continue;
+      const room=rooms[index],w=m[0],d=Math.hypot(m[9],m[10]);
+      const frame=new T.Group(),sash=new T.Group();
+      frame.position.set(x,y,z);frame.rotation.x=pitch;frame.add(sash);model.inside.add(frame);
+      const box=(parent,a,b,c,u,v,t,material)=>{
+        const o=new T.Mesh(new T.BoxGeometry(a,b,c),material);o.position.set(u,v,t);parent.add(o);return o
+      };
+      const white=new T.MeshStandardMaterial({color:0xf4eee2}),sky=new T.MeshBasicMaterial();
+      box(frame,w,1,d,0,2,0,sky);
+      // Top hinge, with the bottom edge swinging down into the room.
+      sash.position.set(0,-2,-d/2);
+      for(const sign of [-1,1]){
+        box(sash,4,5,d,sign*(w/2-2),0,d/2,white);
+        box(sash,w-8,5,4,0,0,d/2+sign*(d/2-2),white)
+      }
+      box(sash,w-8,1,d-8,0,0,d/2,new T.MeshStandardMaterial({color:0xa2cde1,transparent:true,opacity:.32,depthWrite:false,roughness:.18}));
+      box(sash,21,3,3,0,-4,d-4,new T.MeshStandardMaterial({color:0x615e55}));
+      const marker=box(model.cut,w,3,9,x,73,z,new T.MeshBasicMaterial());
+      roofs.push({room,frame,sash,sky,marker,x,y,z,w,d,pitch});
+      mesh.setMatrixAt(i,new T.Matrix4().makeScale(0,0,0));mesh.instanceMatrix.needsUpdate=true
+    }
+  }
+  return roofs
+}
+
+// Subtract rectangles from solid, axis-aligned wall panels. Keep the originals
+// for undo and recompute from those same bounds on every committed placement.
+function wallOpenings(model){
+  const walls=[],hidden=new T.Matrix4().makeScale(0,0,0);
+  for(const group of [model.inside,model.cut])for(const mesh of group.children){
+    if(!mesh.isInstancedMesh||!mesh.instanceColor||mesh.geometry.type!=='BoxGeometry')continue;
+    for(let i=0;i<mesh.count;i++){
+      const matrix=new T.Matrix4();mesh.getMatrixAt(i,matrix);
+      const m=matrix.elements,[w,h,d,x,y,z]=[m[0],m[5],m[10],m[12],m[13],m[14]];
+      if([1,2,4,6,8,9].some(k=>Math.abs(m[k])>.001))continue;
+      const side=w<d,width=Math.max(w,d),depth=Math.min(w,d);
+      if(width<15||depth<8||depth>16)continue;
+      const bottom=y-h/2,top=y+h/2;
+      if(group===model.cut?!(bottom===0||h===4&&top<=70):
+        !(bottom===0&&[220,242,250,98,10].includes(h)||[6,11.4,98].some(v=>Math.abs(y-v)<.01)&&h<=10))continue;
+      const color=new T.Color();mesh.getColorAt(i,color);
+      walls.push({mesh,i,matrix,group,side,center:side?z:x,normal:side?x:z,width,depth,bottom,top,color})
+    }
+  }
+  let batches=[],key;
+  return openings=>{
+    const cuts=openings.map(o=>o.item).filter(i=>i.type==='door'||i.type==='window');
+    const next=JSON.stringify(cuts.map(i=>[i.type,i.x,i.z,i.w,i.turn]));
+    if(next===key)return;
+    key=next;
+    for(const batch of batches){batch.removeFromParent();batch.geometry.dispose();batch.material.dispose();batch.dispose()}
+    batches=[];
+    const fragments=new Map();
+    for(const wall of walls){
+      const {mesh,i,matrix,group,side,center,normal,width,depth,bottom,top,color}=wall;
+      let pieces=[[center-width/2,center+width/2,bottom,top]],changed=false;
+      for(const item of cuts){
+        if(item.turn%180!==(side?90:0)||Math.abs((side?item.x:item.z)-normal)>item.d/2+depth/2+6)continue;
+        const u=side?item.z:item.x,left=u-item.w/2,right=u+item.w/2;
+        const low=item.type==='door'?0:84,high=item.type==='door'?210:206;
+        pieces=pieces.flatMap(([a,b,c,d])=>{
+          if(left>=b||right<=a||low>=d||high<=c)return [[a,b,c,d]];
+          changed=true;
+          const l=Math.max(a,left),r=Math.min(b,right);
+          return [[a,l,c,d],[r,b,c,d],[l,r,c,low],[l,r,high,d]].filter(([x,X,y,Y])=>X-x>.01&&Y-y>.01)
+        })
+      }
+      if(changed||wall.changed){
+        mesh.setMatrixAt(i,changed?hidden:matrix);mesh.instanceMatrix.needsUpdate=true;
+        mesh.boundingBox=mesh.boundingSphere=null;wall.changed=changed
+      }
+      if(!changed||!pieces.length)continue;
+      if(!fragments.has(group))fragments.set(group,[]);
+      for(const [a,b,c,d] of pieces){
+        const mid=(a+b)/2;
+        const part=new T.Matrix4().makeScale(side?depth:b-a,d-c,side?b-a:depth);
+        part.setPosition(side?normal:mid,(c+d)/2,side?mid:normal);
+        fragments.get(group).push({matrix:part,color})
+      }
+    }
+    for(const [group,list] of fragments){
+      const mesh=detailBatch(group,list,new T.BoxGeometry(),new T.MeshStandardMaterial());
+      mesh.castShadow=mesh.receiveShadow=true;batches.push(mesh)
+    }
+  }
 }
 
 // Furniture of the approved model. It arrives as loose blocks, so blocks that touch each other within
@@ -676,6 +777,7 @@ class House extends HTMLElement {
     const {rooms}=this.draft||this.edits||{rooms:{}};
     for(const f of this.plan)for(const r of f.rooms){
       const e=rooms[r.key]||{};
+      r.skylight=e.skylight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
     }
   }
@@ -762,16 +864,16 @@ class House extends HTMLElement {
       // The overview cuts the walls low, pieces hanging on them would float there. The editor still shows them.
       if(piece.userData.wall&&!piece.userData.opening)piece.visible=this.inRoom||!!this.draft;
       if(!piece.userData.bulb)continue;
-      const {bulb,cord,halo}=piece.userData;
+      const {bulb,cord,halo,wash}=piece.userData;
       if(cord)cord.visible=this.inRoom;
       const room=this.rooms[this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z))];
-      this.placed.push({entity:item.entity,bulb,cord,halo,room,lights:[]})
+      this.placed.push({entity:item.entity,bulb,cord,halo,wash,room,lights:[]})
     }
     // Give each lamp one source first, then spread spare sources along long strips.
     let budget=LAMPS;
     for(let pass=0;pass<4&&budget;pass++)for(const p of this.placed){
       const piece=p.bulb.parent,item=piece.userData.item;
-      if(!budget||!p.entity||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
+      if(!budget||!p.entity||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
       const light=new T.PointLight(0xffd29a,0,p.halo?185:420,p.halo?1.05:1.4);
       light.position.y=p.halo?item.height:CATALOG[item.type].lamp;
       piece.add(light);p.lights.push(light);budget--
@@ -786,6 +888,7 @@ class House extends HTMLElement {
     }
     if(contacts.length)group.add(this.contacts=contactShadows(contacts));
     this.model?.inside?.userData.syncDoors?.(this.openings);
+    this.cutWalls?.(this.openings);
     this.lift();this.scene.add(group)
   }
   roomLamp(r,pts){
@@ -1024,6 +1127,7 @@ class House extends HTMLElement {
       $('figure').append(label);return {label,pos:new T.Vector3(x,5,z)}
     });
     this.garden3d=null;$('main').classList.remove('planted');
+    this.roofs=[];this.cutWalls=null;
     this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];this.openings=[];
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
@@ -1139,6 +1243,8 @@ class House extends HTMLElement {
       this.model.inside.add(this.fill);
       if(i<3)dressFurniture(scene,this.fixed)
     }
+    this.roofs=this.model&&i>0?skylights(this.model,this.parts,this.rooms):[];
+    this.cutWalls=this.model?wallOpenings(this.model):null;
     this.furnish();this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0,false);this.overview()
   }
@@ -1173,6 +1279,14 @@ class House extends HTMLElement {
     // Aim at low LED runs from the room side, clear of the cabinet behind them.
     if(list){
       const part=this.parts[this.index];
+      for(const {room,x,y,z} of this.roofs)if(room===this.rooms[this.index]){
+        const original=views.findIndex(v=>v[0]==='Dachfenster');
+        const offset=containsPoint(part.pts,x+70,z-175)?70:-70;
+        const view=original>=0?['Dachfenster',x,85,z-83,x,y-22,z,.72]:
+          ['Dachfenster',x+offset,105,z-175,x,y-27,z,.92];
+        if(original>=0)list[original]=view;else list.push(view)
+      }
+      const firstStrip=list.length;
       for(const {room,halo,bulb} of this.placed){
         if(!halo||room!==this.rooms[this.index])continue;
         const {x,z,turn,height,w}=bulb.parent.userData.item;
@@ -1189,16 +1303,16 @@ class House extends HTMLElement {
         });
         const offset=candidates.sort((a,b)=>Math.abs(b)-Math.abs(a))[0];
         if(Math.abs(offset)<30)continue;
-        const n=list.length-views.length+1;
+        const n=list.length-firstStrip+1;
         list.push([n===1?'Sockel':'Sockel '+n,x+dx*offset,height+Math.min(48,Math.abs(offset)*.35),z+dz*offset,x,height+8,z])
       }
     }
     if(!this.model||!list||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
     this.viewIndex=i;
-    const [,x,y,z,tx,ty,tz]=list[i];
+    const [,x,y,z,tx,ty,tz,zoom=1]=list[i]||list[0];
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
-    this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=1;
+    this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=zoom;
     this.lens=new T.PerspectiveCamera(70,1,1,4100);
     const bar=this.$('#angles');bar.replaceChildren();
     ['Etage',...list.map(v=>v[0])].forEach((caption,k)=>{
@@ -1217,9 +1331,9 @@ class House extends HTMLElement {
     for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
       if(!object.isMesh||!shown(object))continue;
       let owner=object;
-      while(owner&&!owner.userData.item)owner=owner.parent;
+      while(owner&&!owner.userData.item&&!owner.userData.entity)owner=owner.parent;
       const item=owner?.userData.item;
-      const id=object.userData.entity||item?.status||item?.contact||item?.cover;
+      const id=owner?.userData.entity||item?.status||item?.contact||item?.cover;
       if(id&&this.h?.states[id]){this.moreInfo(id);return}
       if(this.eye)return;
       const j=this.parts.findIndex(p=>p.pts&&containsPoint(p.pts,point.x,point.z));
@@ -1348,6 +1462,7 @@ class House extends HTMLElement {
     for(const x of Array.isArray(r.extra)?r.extra:[])for(const id of x.includes('.')?[x]:this.areaIndex[x]||[])ids.add(id);
     // A linked strip may belong to another HA area. Show its light once per room.
     for(const p of this.placed||[])if(p.room===r&&p.entity)ids.add(p.entity);
+    if(r.skylight)ids.add(r.skylight);
     if(!all&&r.hide)for(const id of r.hide)ids.delete(id);
     return [...ids].map(id=>h.states[id]).filter(Boolean)
   }
@@ -1405,7 +1520,7 @@ class House extends HTMLElement {
     const changed=this.updateWindows();
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
-    const lit=new Set((this.placed||[]).filter(p=>p.lights.length).map(p=>p.entity));
+    const lit=new Set((this.placed||[]).filter(p=>p.lights.length||p.wash).map(p=>p.entity));
     const scan=r=>{
       const found={},lights=[];
       const entities=new Map(this.entitiesOf(r).map(s=>[s.entity_id,s]));
@@ -1440,10 +1555,23 @@ class House extends HTMLElement {
       if(id.startsWith('cover.'))return coverPosition(s);
       if(id.startsWith('light.')&&s?.state==='on')return [lightColor(s.attributes).getHex(),s.attributes.brightness]
     }):null;
-    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,this.night>.5]);
+    const roofStates=this.roofs.map(({room})=>{
+      const ids=this.entitiesOf(room).filter(s=>s.entity_id.startsWith('binary_sensor.')&&
+        /dachfenster|skylight|roof.window/i.test(s.entity_id+' '+s.attributes.friendly_name)&&
+        ['window','opening',undefined].includes(s.attributes.device_class));
+      const id=room.skylight??(ids.length===1?ids[0].entity_id:null);
+      return [id,h.states[id]?.state]
+    });
+    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,this.night>.5]);
     if(!force&&!changed&&key===this.signature)return false;this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
     for(const {piece} of this.openings)renderOpening(piece,h.states,this.inRoom,!!this.draft);
+    this.roofs.forEach(({frame,sash,marker},i)=>{
+      const [id,state]=roofStates[i];
+      frame.userData.entity=marker.userData.entity=id;
+      sash.rotation.x=state==='on'?.29:0;
+      marker.visible=!!id;marker.material.color.setHex(state==='on'?0xe18b35:state==='off'?0x247966:0x85898b)
+    });
     const running=new Map();
     this.appliances.forEach(({piece,room,item},i)=>{
       const {active,time}=appliances[i];
@@ -1476,10 +1604,11 @@ class House extends HTMLElement {
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
       if(base.material.emissive)base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0)
     });
-    (this.placed||[]).forEach(({bulb,lights,halo},i)=>{
+    (this.placed||[]).forEach(({bulb,lights,halo,wash},i)=>{
       const [hex,b]=lamps[i]||[0,0];
       if(halo){
-        halo.color.setHex(hex);halo.opacity=b*.55;
+        halo.color.setHex(hex);halo.opacity=b*(wash?.24:.48);
+        if(wash){wash.color.setHex(hex);wash.opacity=b*.74}
         bulb.material.color.setHex(b?0x191919:0xa9aba9);
         bulb.material.emissive.setHex(hex).multiplyScalar(1.6*b)
       }else bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
@@ -1525,6 +1654,7 @@ class House extends HTMLElement {
       if(index!==this.index||item.type!=='window')continue;
       windows.push({localX:item.x,localZ:item.z,width:item.w,h:116,y:144,openness:(coverPosition(states[item.cover])??100)/100})
     }
+    for(const roof of this.roofs)if(roof.room===room)windows.push({localX:roof.x,localZ:roof.z,y:roof.y,width:roof.w,h:roof.d,openness:1});
     const transmission=r=>{
       const panes=r===room?windows:this.panes.filter(p=>p.room===r);
       if(!panes.length){
@@ -1600,6 +1730,7 @@ class House extends HTMLElement {
     }
     if(!redraw||!h)this.indoorLight();
     const sky=mix(0x1c2538,0xdcebfa,day).lerp(new T.Color(0xf5c49a),warm*day*.55);
+    for(const roof of this.roofs||[])roof.sky.color.copy(sky);
     if(this.scene?.background?.isColor)this.scene.background.copy(sky);
     const light=mix(0x3a4864,0xfdfcf8,day).lerp(new T.Color(0xfbe1c4),warm*day*.5),dark=mix(0x161d2b,0xe0e6df,day).lerp(new T.Color(0xdcc3b0),warm*day*.4);
     this.classList.toggle('night',day<.45);

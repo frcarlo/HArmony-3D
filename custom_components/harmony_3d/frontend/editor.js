@@ -79,7 +79,7 @@ export const CATALOG={
   wallcabinet:{name:'Oberschrank',w:60,d:36,wall:true,make:(w,d)=>[['b',0,145,0,w,70,d-2,WOOD],...Array.from({length:Math.max(1,Math.round(w/50))},(_,i)=>{const n=Math.max(1,Math.round(w/50));return ['b',-w/2+w*(i+.5)/n,147,d/2-.4,w/n-2,66,1.4,WHITE]})]},
   hood:{name:'Dunstabzug',w:60,d:48,wall:true,make:(w,d)=>[['b',0,150,0,w,7,d,METAL],['b',0,157,-d/4,w*.4,80,d*.45,METAL]]},
   robot:{name:'Saugroboter',min:[30,39],w:35,d:42,make:(w,d)=>[['b',0,0,-d/2+5,w*.6,12,10,BLACK],['c',0,1,4,w,8,w,BLACK],['c',0,9,4,w*.3,2,w*.3,METAL]]},
-  strip:{name:'LED-Streifen',w:120,d:5,min:[10,5],lamp:225,make:()=>[],glow:(w,d,y=225)=>['b',0,y-1.5,0,w,3,d]},
+  strip:{name:'LED-Streifen',w:120,d:5,min:[10,5],lamp:225,make:()=>[],glow:(w,d,y=225)=>['b',0,y-.25,0,w,.5,1]},
   pendant:{name:'Deckenlampe',w:45,d:45,free:true,lamp:192,make:()=>[],glow:(w,d)=>['s',0,180,0,w,24,d],cord:[204,46]},
   floorlamp:{name:'Stehlampe',w:40,d:40,free:true,lamp:148,make:(w,d)=>[['c',0,0,0,w*.7,3,d*.7,DARK],['c',0,3,0,3,135,3,DARK]],glow:(w,d)=>['c',0,132,0,w,30,d]},
   tablelamp:{name:'Tischlampe',on:75,w:26,d:26,free:true,lamp:98,make:(w,d)=>[['c',0,75,0,w*.6,3,d*.6,DARK],['c',0,78,0,3,12,3,DARK]],glow:(w,d)=>['c',0,88,0,w,20,d]}
@@ -176,6 +176,25 @@ export function makePiece(T,item,finishes={}){
     bulb.scale.set(a,h,b);bulb.position.set(x,y+h/2,z);group.add(bulb);group.userData.bulb=bulb;
     if(item.type==='strip'){
       bulb.userData.entity=item.entity;
+      // Preserve the original grab area even with the much thinner diffuser.
+      const hit=new T.Mesh(new T.BoxGeometry(w,4,d),new T.MeshBasicMaterial({visible:false}));
+      hit.position.copy(bulb.position);hit.userData.entity=item.entity;group.add(hit);
+      if(item.height<=45){
+        // Integrate the glow along the whole run, with rounded falloff past its ends.
+        const reach=24+item.height*1.35,width=w+reach*2;
+        const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;
+        const ctx=canvas.getContext('2d'),image=ctx.createImageData(256,64);
+        for(let j=0;j<64;j++)for(let i=0;i<256;i++){
+          const dx=Math.max(0,Math.abs((i+.5)/256-.5)*width-w/2),dz=((j+.5)/32-1)*reach;
+          const fade=Math.max(0,1-Math.hypot(dx,dz)/reach);
+          image.data.set([255,255,255,Math.round(255*fade**2)],(j*256+i)*4)
+        }
+        ctx.putImageData(image,0,0);
+        const wash=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+        const plane=new T.Mesh(new T.PlaneGeometry(width,reach*2),wash);
+        plane.rotation.x=-Math.PI/2;plane.position.y=.9;plane.renderOrder=1;plane.raycast=()=>{};group.add(plane);
+        group.userData.wash=wash
+      }
       // A soft edge around the diffuser, independent of the floor's light budget.
       const canvas=document.createElement('canvas');canvas.width=1;canvas.height=64;
       const ctx=canvas.getContext('2d'),fade=ctx.createLinearGradient(0,0,0,64);
@@ -183,7 +202,7 @@ export function makePiece(T,item,finishes={}){
       ctx.fillStyle=fade;ctx.fillRect(0,0,1,64);
       const halo=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
       for(const angle of [0,Math.PI/2]){
-        const plane=new T.Mesh(new T.PlaneGeometry(w,28),halo);
+        const plane=new T.Mesh(new T.PlaneGeometry(w,item.height<=45?6:16),halo);
         plane.position.copy(bulb.position);plane.rotation.x=angle;plane.raycast=()=>{};group.add(plane)
       }
       group.userData.halo=halo
@@ -290,7 +309,7 @@ export class Editor{
   }
   // Keep only what differs from the imported model, so later imports still reach untouched rooms.
   assign(key,value){
-    const r=this.room,all=this.draft.rooms,e=all[r.key]??={},base={area:r.base.area||'',extra:r.base.extra||[],hide:[]};
+    const r=this.room,all=this.draft.rooms,e=all[r.key]??={},base={skylight:'auto',area:r.base.area||'',extra:r.base.extra||[],hide:[]};
     if(JSON.stringify(value)===JSON.stringify(base[key]))delete e[key];else e[key]=value;
     if(!Object.keys(e).length)delete all[r.key];
     this.house.applyEdits();this.render()
@@ -324,6 +343,15 @@ export class Editor{
     select.value=r.area||'';select.dataset.focus='area';
     const extra=r.extra||[],fixed=new Set(r.live?(h.plan[0].living||[]).map(([id])=>id):[]);
     this.body.append(el('label',{className:'field'},'Bereich in Home Assistant',select));
+    if(h.roofs?.some(roof=>roof.room===r)){
+      const sensor=el('select',{onchange:()=>this.assign('skylight',sensor.value)},new Option('Automatisch erkennen','auto'),new Option('Kein Kontakt',''));
+      for(const [id,s] of Object.entries(h.h.states)){
+        if(id===r.skylight||id.startsWith('binary_sensor.')&&['window','opening',undefined].includes(s.attributes.device_class))sensor.add(new Option(this.name(id)+' · '+id,id))
+      }
+      if(r.skylight&&!h.h.states[r.skylight])sensor.add(new Option(r.skylight,r.skylight));
+      sensor.value=r.skylight??'auto';sensor.dataset.focus='skylight';
+      this.body.append(el('label',{className:'field'},'Dachfensterkontakt',sensor))
+    }
     const list=h.entitiesOf(r,true).filter(s=>!fixed.has(s.entity_id)&&!extra.includes(s.entity_id))
       .map(s=>({id:s.entity_id,name:this.name(s.entity_id),rank:this.rank(s)})).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
     const row=({id,name})=>{
@@ -665,7 +693,9 @@ export class Editor{
     }
     const model=item.type==='model',group=model?this.stand:this.house.furniture.children.find(g=>g.userData.item===item);
     if(model)this.house.place(this.house.fixedOf(item),item);
-    if(group)this.movePiece(group);this.house.lift();this.house.draw()
+    if(group)this.movePiece(group);
+    if(item.type==='door'||item.type==='window')this.house.cutWalls?.(this.house.openings);
+    this.house.lift();this.house.draw()
   }
   ray(e){
     const f=this.house.$('figure').getBoundingClientRect(),ray=new this.T.Raycaster();

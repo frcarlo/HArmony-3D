@@ -57,9 +57,11 @@ def validate_edits(rooms, items):
     result = {"rooms": {}, "items": []}
     origins = set()
     for key, room in rooms.items():
-        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide"}:
+        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight"}:
             raise ValueError
         clean = {}
+        if "skylight" in room:
+            clean["skylight"] = "" if room["skylight"] == "" else _text(room["skylight"], CONTACT)
         if "area" in room:
             clean["area"] = "" if room["area"] == "" else _text(room["area"], AREA)
         if "extra" in room:

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.20.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.20.0';
+import * as T from './three.js?v=0.21.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.21.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -756,17 +756,27 @@ class House extends HTMLElement {
       // The overview cuts the walls low, pieces hanging on them would float there. The editor still shows them.
       if(piece.userData.wall&&!piece.userData.opening)piece.visible=this.inRoom||!!this.draft;
       if(!piece.userData.bulb)continue;
-      let light=null;
-      if(item.entity&&this.placed.filter(p=>p.light).length<LAMPS){
-        light=new T.PointLight(0xffd29a,0,420,1.4);light.position.y=CATALOG[item.type].lamp;piece.add(light)
-      }
-      if(piece.userData.cord)piece.userData.cord.visible=this.inRoom;
-      this.placed.push({entity:item.entity,bulb:piece.userData.bulb,cord:piece.userData.cord,light})
+      const {bulb,cord,halo}=piece.userData;
+      if(cord)cord.visible=this.inRoom;
+      const room=halo?this.rooms[this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z))]:null;
+      this.placed.push({entity:item.entity,bulb,cord,halo,room,lights:[]})
+    }
+    // Give each lamp one source first, then spread spare sources along long strips.
+    let budget=LAMPS;
+    for(let pass=0;pass<4&&budget;pass++)for(const p of this.placed){
+      const piece=p.bulb.parent,item=piece.userData.item;
+      if(!budget||!p.entity||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
+      const light=new T.PointLight(0xffd29a,0,p.halo?170:420,1.4);
+      light.position.y=p.halo?item.height:CATALOG[item.type].lamp;
+      piece.add(light);p.lights.push(light);budget--
+    }
+    for(const {lights,halo,bulb} of this.placed)if(halo){
+      lights.forEach((light,i)=>light.position.x=bulb.scale.x*((i+.5)/lights.length-.5))
     }
     const contacts=(this.fixed||[]).filter(f=>!f.flat&&f.box.min.y<12&&!f.parts.some(p=>p.shade&&p.rug));
     for(const child of group.children){
       const {item}=child.userData,type=CATALOG[item.type];
-      if(!type.wall&&!type.on&&item.type!=='rug'&&item.type!=='pendant')contacts.push(item)
+      if(!type.wall&&!type.on&&item.type!=='strip'&&item.type!=='rug'&&item.type!=='pendant')contacts.push(item)
     }
     if(contacts.length)group.add(this.contacts=contactShadows(contacts));
     this.model?.inside?.userData.syncDoors?.(this.openings);
@@ -1298,6 +1308,8 @@ class House extends HTMLElement {
     }
     const ids=new Set(this.areaIndex[r.area]||[]);
     for(const x of Array.isArray(r.extra)?r.extra:[])for(const id of x.includes('.')?[x]:this.areaIndex[x]||[])ids.add(id);
+    // A linked strip may belong to another HA area. Show its light once per room.
+    for(const p of this.placed||[])if(p.room===r&&p.entity)ids.add(p.entity);
     if(!all&&r.hide)for(const id of r.hide)ids.delete(id);
     return [...ids].map(id=>h.states[id]).filter(Boolean)
   }
@@ -1354,7 +1366,7 @@ class House extends HTMLElement {
     const changed=this.updateWindows();
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
-    const lit=new Set((this.placed||[]).filter(p=>p.light).map(p=>p.entity));
+    const lit=new Set((this.placed||[]).filter(p=>p.lights.length).map(p=>p.entity));
     const scan=r=>{
       const found={},lights=[];
       const entities=new Map(this.entitiesOf(r).map(s=>[s.entity_id,s]));
@@ -1375,7 +1387,11 @@ class House extends HTMLElement {
       const position=coverPosition(h.states[item.cover]);
       if(position!==null&&position<100)found.blind ||= 1
     }
-    const lamps=(this.placed||[]).map(({entity})=>{const s=entity&&h.states[entity];return s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null});
+    const lamps=(this.placed||[]).map(({entity,halo})=>{
+      if(halo&&!entity&&this.draft)return [0xffd29a,.6];
+      const s=entity&&h.states[entity];
+      return s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null
+    });
     const appliances=this.appliances.map(({item})=>applianceState(h,item));
     const openings=this.openings.map(({item})=>[h.states[item.contact]?.state,coverPosition(h.states[item.cover])]);
     const key=JSON.stringify([floors,rooms,lamps,appliances,openings,this.night>.5]);
@@ -1414,10 +1430,16 @@ class House extends HTMLElement {
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
       if(base.material.emissive)base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0)
     });
-    (this.placed||[]).forEach(({bulb,light},i)=>{
+    (this.placed||[]).forEach(({bulb,lights,halo},i)=>{
       const [hex,b]=lamps[i]||[0,0];
-      bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
-      if(light){light.color.setHex(hex||0xffd29a);light.intensity=b*1500}
+      if(halo){
+        halo.color.setHex(hex);halo.opacity=b*.55;
+        bulb.material.color.setHex(b?0x191919:0xa9aba9);
+        bulb.material.emissive.setHex(hex).multiplyScalar(1.6*b)
+      }else bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
+      for(const light of lights){
+        light.color.setHex(hex);light.intensity=b*(halo?Math.min(520,bulb.scale.x/lights.length*6):1500)
+      }
     });
     this.roomStatus=rooms;this.summary(rooms[this.index]?.found);
     this.draw();return true

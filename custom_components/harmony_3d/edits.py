@@ -69,7 +69,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -80,6 +80,12 @@ def validate_edits(rooms, items):
             "w": _number(item.get("w"), 5, 1000),
             "d": _number(item.get("d"), 5, 1000),
         }
+        if clean["type"] == "strip":
+            clean["height"] = _number(item.get("height"), 3, 300)
+            if clean["d"] != 5 or not 10 <= clean["w"] <= 600:
+                raise ValueError
+        elif "height" in item:
+            raise ValueError
         if any(key in item for key in ("contact", "cover", "right")):
             if "entity" in item:
                 raise ValueError

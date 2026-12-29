@@ -63,6 +63,16 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## LED strips · 0.21.0
+
+Open "Raum bearbeiten" → "Möbel" → "Lampen" → "LED-Streifen". Drag the strip into place or use "An der nächsten Wand ausrichten" to align it with a wall. Set the length (10–600 cm) and mounting height above the floor (3–300 cm). For indirect lighting, leave a small gap between the strip and the surface.
+
+Under "Leuchtet mit", search for a Home Assistant light by name or entity ID. An unlinked strip has a warm preview in the editor. A linked strip follows the light’s state, color and brightness. Tap it in the model to open the light’s Home Assistant dialog.
+
+Choose "Links" or "Rechts" to continue around a 90° corner at the marked end. "Anderes Ende wählen" swaps the ends. Each new section copies the height and light link. Adjust its length first, then add the next corner. Sections remain independently editable, so moving one later does not move its neighbors. Select "Speichern" to save the layout.
+
+Lamps and strips share eight light sources per floor. The first eight linked fixtures get one each. Longer strips use spare sources to spread light across nearby surfaces. Additional sections still glow in their light’s color.
+
 ## Windows, doors and roller shutters · 0.20.0
 
 Open "Raum bearbeiten" → "Möbel" → "Fenster, Türen und Rollläden". Place a window, door or roller shutter near a wall and choose "An der nächsten Wand ausrichten" to align it. Use "Anschlag rechts" for hinges on the right. Placing an item does not cut a new opening in the wall.

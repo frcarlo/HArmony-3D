@@ -79,6 +79,7 @@ export const CATALOG={
   wallcabinet:{name:'Oberschrank',w:60,d:36,wall:true,make:(w,d)=>[['b',0,145,0,w,70,d-2,WOOD],...Array.from({length:Math.max(1,Math.round(w/50))},(_,i)=>{const n=Math.max(1,Math.round(w/50));return ['b',-w/2+w*(i+.5)/n,147,d/2-.4,w/n-2,66,1.4,WHITE]})]},
   hood:{name:'Dunstabzug',w:60,d:48,wall:true,make:(w,d)=>[['b',0,150,0,w,7,d,METAL],['b',0,157,-d/4,w*.4,80,d*.45,METAL]]},
   robot:{name:'Saugroboter',min:[30,39],w:35,d:42,make:(w,d)=>[['b',0,0,-d/2+5,w*.6,12,10,BLACK],['c',0,1,4,w,8,w,BLACK],['c',0,9,4,w*.3,2,w*.3,METAL]]},
+  strip:{name:'LED-Streifen',w:120,d:5,min:[10,5],lamp:225,make:()=>[],glow:(w,d,y=225)=>['b',0,y-1.5,0,w,3,d]},
   pendant:{name:'Deckenlampe',w:45,d:45,free:true,lamp:192,make:()=>[],glow:(w,d)=>['s',0,180,0,w,24,d],cord:[204,46]},
   floorlamp:{name:'Stehlampe',w:40,d:40,free:true,lamp:148,make:(w,d)=>[['c',0,0,0,w*.7,3,d*.7,DARK],['c',0,3,0,3,135,3,DARK]],glow:(w,d)=>['c',0,132,0,w,30,d]},
   tablelamp:{name:'Tischlampe',on:75,w:26,d:26,free:true,lamp:98,make:(w,d)=>[['c',0,75,0,w*.6,3,d*.6,DARK],['c',0,78,0,3,12,3,DARK]],glow:(w,d)=>['c',0,88,0,w,20,d]}
@@ -88,12 +89,12 @@ CATALOG.model={name:'Möbelstück'};
 const APPLIANCES=new Set(['dishwasher','washer','dryer','stove','fridge','freezer','hood','microwave','coffee','robot']);
 const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
   ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
-  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Fenster, Türen und Rollläden',['window','door','blind']],['Lampen',['pendant','floorlamp','tablelamp']]];
+  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Fenster, Türen und Rollläden',['window','door','blind']],['Lampen',['pendant','floorlamp','tablelamp','strip']]];
 // Smallest size in cm, below it fixed details such as handles and doors would stick out.
 const smallest=(item,k)=>CATALOG[item.type].min?.[k]??Math.max(4,Math.round((item.type==='model'?item[k?'d':'w']:CATALOG[item.type][k?'d':'w'])*.5));
 // Height range of a catalogue piece above its own base.
 export const heights=item=>{
-  const type=CATALOG[item.type],list=[...type.make(item.w,item.d),...(type.glow?[type.glow(item.w,item.d)]:[])];
+  const type=CATALOG[item.type],list=[...type.make(item.w,item.d),...(type.glow?[type.glow(item.w,item.d,item.height)]:[])];
   return [Math.min(...list.map(p=>p[2])),Math.max(...list.map(p=>p[2]+p[5]))]
 };
 const color=c=>'#'+c.toString(16).padStart(6,'0');
@@ -171,8 +172,22 @@ export function makePiece(T,item,finishes={}){
     mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
   }}
   if(type.glow){
-    const [shape,x,y,z,a,h,b]=type.glow(w,d),bulb=new T.Mesh(shapes[shape](),new T.MeshStandardMaterial({color:0xf3e7d2,roughness:.6}));
+    const [shape,x,y,z,a,h,b]=type.glow(w,d,item.height),bulb=new T.Mesh(shapes[shape](),new T.MeshStandardMaterial({color:0xf3e7d2,roughness:.6}));
     bulb.scale.set(a,h,b);bulb.position.set(x,y+h/2,z);group.add(bulb);group.userData.bulb=bulb;
+    if(item.type==='strip'){
+      bulb.userData.entity=item.entity;
+      // A soft edge around the diffuser, independent of the floor's light budget.
+      const canvas=document.createElement('canvas');canvas.width=1;canvas.height=64;
+      const ctx=canvas.getContext('2d'),fade=ctx.createLinearGradient(0,0,0,64);
+      for(const [t,a] of [[0,0],[.35,.2],[.5,1],[.65,.2],[1,0]])fade.addColorStop(t,'rgba(255,255,255,'+a+')');
+      ctx.fillStyle=fade;ctx.fillRect(0,0,1,64);
+      const halo=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
+      for(const angle of [0,Math.PI/2]){
+        const plane=new T.Mesh(new T.PlaneGeometry(w,28),halo);
+        plane.position.copy(bulb.position);plane.rotation.x=angle;plane.raycast=()=>{};group.add(plane)
+      }
+      group.userData.halo=halo
+    }
     if(type.cord){
       const cord=new T.Mesh(shapes.c(),new T.MeshStandardMaterial({color:DARK}));
       cord.scale.set(1.6,type.cord[1],1.6);cord.position.y=type.cord[0]+type.cord[1]/2;group.add(cord);group.userData.cord=cord
@@ -186,6 +201,7 @@ export function movePiece(group){
 }
 // Small view of a catalogue entry, from the front for pieces on the wall and from the top for all others.
 function thumbnail(type){
+  if(type===CATALOG.strip)return '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M7 36V13H57" fill="none" stroke="#847861" stroke-width="9" stroke-linejoin="round"/><path d="M7 36V13H57" fill="none" stroke="#ffdb8d" stroke-width="6"/><path d="M7 35V13H57" fill="none" stroke="#fff9dc" stroke-width="3" stroke-dasharray="4 3"/></svg>';
   if(type.wall||type.front){
     const parts=type.make(type.w,type.d).sort((a,b)=>a[3]-b[3]),low=Math.min(...parts.map(p=>p[2])),high=Math.max(...parts.map(p=>p[2]+p[5])),size=Math.max(type.w,high-low)*1.12;
     return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([,x,y,,a,h,,c])=>
@@ -403,7 +419,9 @@ export class Editor{
     const search=()=>{
       const words=input.value.trim().toLowerCase().split(/\s+/),matches=[];
       for(const id of Object.keys(ha.states)){
-        if(key==='contact'){
+        if(key==='entity'){
+          if(!id.startsWith('light.'))continue
+        }else if(key==='contact'){
           if(!id.startsWith('binary_sensor.')||!['door','garage_door','window','opening',undefined,null].includes(ha.states[id].attributes.device_class))continue
         }else if(key==='cover'){
           if(!id.startsWith('cover.')||!['shutter','blind','shade','curtain',undefined,null].includes(ha.states[id].attributes.device_class))continue
@@ -436,10 +454,40 @@ export class Editor{
         }});input.dataset.focus=key;return el('label',{className:'field'},label,input)
       };
       const turn=(by,text,label)=>{
-        const b=el('button',{className:'small',textContent:text,onclick:()=>{item.turn=(item.turn+by+360)%360;this.settle(item);this.refresh()}});
+        const b=el('button',{className:'small',textContent:text,onclick:()=>{
+          const next={...item,turn:(item.turn+by+360)%360};
+          this.message='';
+          if(item.type!=='strip'){item.turn=next.turn;this.settle(item)}
+          else if(!this.settle(next))this.message='In dieser Richtung ist der Streifen zu lang.';
+          else Object.assign(item,next);
+          this.refresh()
+        }});
         b.setAttribute('aria-label',label);b.dataset.focus='turn'+by;return b
       };
-      box.append(el('div',{className:'pair'},size('w','Breite (cm)'),size('d','Tiefe (cm)')));
+      if(item.type==='strip'){
+        const dimension=(key,label,min,max)=>{
+          const input=el('input',{type:'number',min,max,step:1,value:item[key],onchange:()=>{
+            if(!input.value){input.value=item[key];return}
+            const value=Math.max(min,Math.min(max,Math.round(+input.value)));
+            this.message='';
+            if(key==='height')item.height=value;
+            else{
+              // Keep the start anchored when extending a run around a corner.
+              const next=this.stripAt(item,item.turn,(value-item.w)/2,value);
+              if(this.fits(next,next.x,next.z))Object.assign(item,next);
+              else this.message='Zu wenig Platz am Ende. Verschiebe oder drehe den Streifen.'
+            }
+            this.refresh()
+          }});
+          input.dataset.focus=key;return el('label',{className:'field'},label,input)
+        };
+        box.append(el('div',{className:'pair'},dimension('w','Länge (cm)',10,600),dimension('height','Höhe (cm)',3,300)));
+        this.entityField(box,item,'entity','Leuchtet mit');
+        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}),
+          el('h3',{textContent:'Am markierten Ende weiterführen'}),
+          el('div',{className:'pair'},...[-90,90].map(by=>el('button',{className:'small',textContent:by<0?'↰ Links':'↱ Rechts',onclick:()=>this.extendStrip(item,by)}))),
+          el('button',{className:'plain',textContent:'Anderes Ende wählen',onclick:()=>{item.turn=(item.turn+180)%360;this.refresh()}}))
+      }else box.append(el('div',{className:'pair'},size('w','Breite (cm)'),size('d','Tiefe (cm)')));
       if(type.opening){
         if(item.type!=='blind'){
           this.entityField(box,item,'contact',item.type==='door'?'Türkontakt':'Fensterkontakt');
@@ -455,7 +503,7 @@ export class Editor{
         this.entityField(box,item,'status','Betriebszustand');
         if(item.status)this.entityField(box,item,'remaining','Restlaufzeit oder Endzeit (optional)')
       }
-      if(type.lamp){
+      if(type.lamp&&item.type!=='strip'){
         const ids=this.lights();if(item.entity&&!ids.includes(item.entity))ids.push(item.entity);
         const select=el('select',{onchange:()=>{if(select.value)item.entity=select.value;else delete item.entity;this.refresh()}},new Option('Ohne Verknüpfung',''),...ids.map(id=>new Option(this.name(id),id)));
         select.value=item.entity||'';select.dataset.focus='entity';box.append(el('label',{className:'field'},'Leuchtet mit',select))
@@ -468,7 +516,7 @@ export class Editor{
     }
     this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
     const row=(i,k)=>{
-      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
+      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
       b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus=i.type+k;return b
     };
     if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Möbel in diesem Raum'}),...pieces.map(row));
@@ -490,13 +538,28 @@ export class Editor{
     if(this.draft.items.length>=500){this.message=FULL;this.footer();return}
     this.message='';
     const {w,d,lamp}=CATALOG[id],h=this.house,r=this.room,item={floor:h.plan[h.floor].key,type:id,x:Math.round(r.x),z:Math.round(r.y),turn:0,w,d};
-    if(lamp){
+    if(id==='strip')item.height=lamp;
+    else if(lamp){
       const used=new Set(this.draft.items.map(i=>i.entity)),free=this.lights().find(e=>!used.has(e));
       if(free)item.entity=free
     }
     if(CATALOG[id].on){if(!this.onTop(item)){this.settle(item,true);this.message='Keine freie Abstellfläche gefunden. Das Stück steht auf dem Boden und lässt sich auf ein Möbel ziehen.'}}
     else if((CATALOG[id].free||!this.againstWall(item))&&!this.settle(item,true))this.message='Kein freier Platz in diesem Raum. Das Stück überschneidet sich mit anderen Möbeln.';
     this.draft.items.push(item);this.selected=item;this.refresh();h.$('aside').scrollTop=0
+  }
+  stripAt(item,turn,offset,w){
+    const round=v=>Math.round(v*10)/10;
+    return {...item,turn,w,x:round(item.x+offset*Math.cos(turn*RAD)),z:round(item.z+offset*Math.sin(turn*RAD))}
+  }
+  extendStrip(item,by){
+    if(this.draft.items.length>=500){this.message=FULL;this.footer();return}
+    const end=this.stripAt(item,item.turn,item.w/2,item.w),turn=(item.turn+by+360)%360;
+    for(let w=Math.min(120,item.w);w>=10;w--){
+      const next=this.stripAt(end,turn,w/2,w);
+      if(!this.fits(next,next.x,next.z))continue;
+      this.message='';this.draft.items.push(next);this.selected=next;this.refresh();return
+    }
+    this.message='Hier ist kein Platz für die Ecke. Wähle die andere Richtung oder das andere Ende.';this.footer()
   }
   remove(item){
     if(item.type==='model'){item.gone=true;this.commit()}else this.draft.items.splice(this.draft.items.indexOf(item),1);
@@ -515,6 +578,7 @@ export class Editor{
       const {w,d}=this.selected,model=h.fixedOf(this.selected),[low,high]=model?[model.box.min.y,model.box.max.y]:heights(this.selected),a=w/2+4,b=d/2+4,t=2.5,bars=[];
       for(const y of [Math.max(1,low),high+3])for(const s of [-1,1])bars.push([0,y,s*b,2*a+t,t,t],[s*a,y,0,t,t,2*b+t]);
       for(const s of [-1,1])for(const u of [-1,1])bars.push([s*a,(low+high)/2+2,u*b,t,Math.max(t,high-low),t]);
+      if(this.selected.type==='strip')bars.push([w/2,high+4,0,12,10,14]);
       const m=this.marker=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0x17a58c,transparent:true,opacity:.85,depthTest:false,depthWrite:false}),bars.length),to=new T.Matrix4();
       bars.forEach(([x,y,z,...size],i)=>m.setMatrixAt(i,to.makeScale(...size).setPosition(x,y,z)));m.renderOrder=9;group.add(m)
     }
@@ -551,7 +615,7 @@ export class Editor{
   }
   // Project onto the nearest wall segment long enough for the opening.
   alignWall(item){
-    const pts=this.part.pts,margin=item.w/2+2,gap=item.d/2+5;
+    const pts=this.part.pts,margin=item.w/2+2,gap=item.d/2+(item.type==='strip'?12:5);
     let best;
     pts.forEach(([a,b],i)=>{
       const [x,z]=pts[(i+1)%pts.length],len=Math.hypot(x-a,z-b);
@@ -572,7 +636,7 @@ export class Editor{
     const pts=this.part.pts,others=this.others(item);
     const walls=pts.map(([a,b],i)=>{const [c,d]=pts[(i+1)%pts.length];return {a,b,c,d,length:Math.hypot(c-a,d-b)}}).sort((a,b)=>b.length-a.length);
     for(const {a,b,c,d,length} of walls)for(const side of [1,-1]){
-      const nx=-(d-b)/length*side,nz=(c-a)/length*side,gap=item.d/2+4;
+      const nx=-(d-b)/length*side,nz=(c-a)/length*side,gap=item.d/2+(item.type==='strip'?12:4);
       const spot={...item,turn:(Math.round(Math.atan2(-nx,nz)/RAD)+360)%360};
       for(let s=0;s<=length/2;s+=10)for(const t of s?[s,-s]:[0]){
         const f=.5+t/length,x=Math.round(a+(c-a)*f+nx*gap),z=Math.round(b+(d-b)*f+nz*gap);

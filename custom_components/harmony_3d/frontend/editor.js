@@ -300,6 +300,9 @@ export const EDITOR_CSS=`
 #editor .testColors button[aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:2px}
 #editor input[type=range]{padding:0;border:0;accent-color:var(--accent);background:transparent}
 #editor .testLevel{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
+#editor .runHeight{margin-top:4px}
+#editor .runHeight button{flex:0 0 auto;background:var(--accent);color:white}
+#editor .runHeight button:disabled{opacity:.5;cursor:default}
 #editor option{color:#1b2b2f;background:#fff}
 #editor label.field{display:block;font-size:13px;color:var(--soft);margin-top:10px}#editor label.field>*{margin-top:3px}
 .pair{display:flex;gap:8px}.pair>*{flex:1;min-width:0}
@@ -361,6 +364,33 @@ export class Editor{
     }
     return run
   }
+  stripHeightControls(box,item){
+    const run=this.stripRun(item);
+    if(run.length<2)return;
+    const label='Höhe für alle '+run.length+' Abschnitte (cm)';
+    const input=el('input',{type:'number',min:3,max:300,step:1,required:true,value:item.height});
+    input.dataset.focus='runHeight';input.setAttribute('aria-label',label);
+    const apply=el('button',{type:'button',className:'small',textContent:'Übernehmen'});
+    const update=()=>{apply.disabled=run.every(segment=>segment.height===input.valueAsNumber)};
+    input.oninput=update;update();
+    apply.onclick=()=>{
+      if(!input.reportValidity())return;
+      // Resolve the complete run before changing heights, as that changes connectivity.
+      const current=this.stripRun(item);
+      if(current.length!==run.length||current.some(segment=>!run.includes(segment))){
+        this.message='Die verbundenen Abschnitte haben sich geändert. Bitte prüfe die Auswahl.';
+        this.render();return
+      }
+      for(const segment of run)segment.height=input.valueAsNumber;
+      this.message='';this.refresh()
+    };
+    input.onkeydown=e=>{
+      if(e.key==='Enter'){e.preventDefault();e.stopPropagation();apply.click()}
+    };
+    const title=el('label',{className:'field',textContent:label,htmlFor:'stripRunHeight'});
+    input.id='stripRunHeight';
+    box.append(title,el('div',{className:'pair runHeight'},input,apply))
+  }
   previewTargets(){
     const p=this.preview;
     p.run=p.item.type==='strip'?this.stripRun(p.item):[p.item];
@@ -414,7 +444,7 @@ export class Editor{
           this.message='';this.footer();preview.camera=next;this.previewCamera()
         };
         box.append(el('label',{className:'field'},'Kamerablick',camera),
-          el('p',{textContent:'Länge und Höhe ändern nur den ausgewählten Abschnitt.'}))
+          el('p',{textContent:'Der Kamerablick ändert die Auswahl nicht.'}))
       }
     }
     const mode=el('select',{},new Option('Testfarbe','color'),new Option('Aus','off'));
@@ -733,6 +763,7 @@ export class Editor{
           input.dataset.focus=key;return el('label',{className:'field'},label,input)
         };
         box.append(el('div',{className:'pair'},dimension('w','Länge (cm)',10,600),dimension('height','Höhe (cm)',3,300)));
+        this.stripHeightControls(box,item);
         this.entityField(box,item,'entity','Leuchtet mit');
         box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
         if(!this.preview)box.append(

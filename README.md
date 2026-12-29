@@ -63,11 +63,17 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Setting a shared LED strip height · 0.37.0
+
+Select a connected LED strip under **Einrichtung**. In the floor plan or strip preview, enter a height from 3 to 300 cm under **Höhe für alle … Abschnitte (cm)**. Check the segment count, then choose **Übernehmen** or press Enter. The change applies to the whole connected run in the draft, even if you are previewing only one segment. Choose **Speichern** to keep it or cancel the edit to discard it.
+
+The individual **Höhe (cm)** field still changes only the selected strip. Changing the shared height preserves the lengths, positions and linked lights.
+
 ## Previewing connected LED strips · 0.36.0
 
 Choose **Streifen ansehen** to test a complete run, including corners. The editor groups strips in the same room when their ends meet within 2 cm, their mounting heights are within 1 cm of the selected strip and they share a light or are all unlinked. It shows the number of segments and their combined length.
 
-Use **Kamerablick** to inspect another segment. Clear **Alle … Abschnitte testen** to preview only the selected strip. Length and height edits apply only to the original selection, even when looking at another segment. The grouping is recalculated as you edit and never changes light assignments.
+Use **Kamerablick** to inspect another segment. Clear **Alle … Abschnitte testen** to preview only the selected strip. The individual length and height fields apply only to the original selection, even when looking at another segment. The grouping is recalculated as you edit and never changes light assignments.
 
 ## LED strip preview · 0.35.0
 

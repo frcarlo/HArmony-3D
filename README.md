@@ -63,6 +63,14 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## People and room activity · 0.24.0
+
+Tap the presence card to see who is home and which rooms report activity. The card counts visible Home Assistant `person` entities whose state is `home`. Unknown and unavailable states appear as “Unbekannt”. The overview does not display names, location coordinates or other zone names. Tap a person in the list to open their Home Assistant dialog.
+
+Green room labels indicate occupancy or presence. Amber indicates motion only. Several active sensors in one room produce one room entry, with presence taking priority. Tap a room in the list to switch to its floor and open it. Room sensors cannot identify a person or tell you how many people are there.
+
+The panel uses existing Home Assistant states and room assignments. It does not create trackers or store a location history.
+
 ## Skylights, wall openings and LED strips · 0.23.0
 
 Open “Dachfenster” in a room with an existing skylight to see the sash on the roof slope. HArmony uses the room’s contact automatically when one matching window sensor has “Dachfenster”, “skylight” or “roof window” in its name or ID. Select a different sensor or disable the link under “Raum bearbeiten” → “Geräte” → “Dachfensterkontakt”. The opening angle illustrates the binary contact state.

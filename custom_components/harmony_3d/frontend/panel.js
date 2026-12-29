@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.23.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.23.0';
+import * as T from './three.js?v=0.24.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.24.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -20,6 +20,7 @@ const ICONS={
   media:'<path d="M8 5v14l11-7z"/>',
   climate:'<path d="M12 2c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.6 1.4-4.2 2.6-5.3.2 2 1.1 3.2 2.4 3.6C11 8 11 5 12 2z"/>',
   fan:'<g id="b"><path d="M12 10.5c-1.2-2.4-1.4-6 1.2-7.4 2.5-1.3 4.2 2 2 4.6z"/></g><use href="#b" transform="rotate(120 12 12)"/><use href="#b" transform="rotate(240 12 12)"/><circle cx="12" cy="12" r="2"/>',
+  motion:'<path d="M3 5a13 13 0 0 1 13 13h-2A11 11 0 0 0 3 7zm0 5a8 8 0 0 1 8 8H9a6 6 0 0 0-6-6zm0 5a3 3 0 0 1 3 3H3zM3 1a17 17 0 0 1 17 17h-2A15 15 0 0 0 3 3z"/>',
   presence:'<circle cx="12" cy="6" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2z"/>',
   open:'<path d="M4 3h12v18H4zm2 2v14h8V5zm10 0 4 2v14l-4-2z"/>',
   vacuum:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="#fff"/>'
@@ -95,7 +96,8 @@ function activity(s){
   if(domain==='fan'||domain==='humidifier')return on&&'fan';
   if(domain==='vacuum')return s.state==='cleaning'&&'vacuum';
   if(domain==='binary_sensor'&&on){
-    if(['motion','occupancy','presence'].includes(a.device_class))return 'presence';
+    if(a.device_class==='motion')return 'motion';
+    if(['occupancy','presence'].includes(a.device_class))return 'presence';
     if(['door','window','opening','garage_door'].includes(a.device_class))return 'open'
   }
   return false
@@ -964,6 +966,16 @@ class House extends HTMLElement {
     #cards button{display:flex;align-items:center;gap:11px;text-align:left;padding:11px 14px;border-radius:16px;box-shadow:var(--shade);min-width:0}
     #cards span{min-width:0}#cards strong,#cards small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cards strong{font-size:14px}
     #cards svg{color:var(--on)}#cards img{width:36px;height:36px;border-radius:8px;object-fit:cover;margin:-2px 0 -2px -4px}
+    #presence{width:min(390px,calc(100% - 28px));max-height:80dvh;padding:20px;border:0;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 12px 48px #0003}
+    #presence::backdrop{background:#15242b59}
+    #presence h2{line-height:36px}#presence h3{margin:18px 0 5px;color:var(--soft);font-size:13px;font-weight:600}
+    #presenceClose{float:right;width:36px;height:36px;border-radius:50%;background:var(--fill);font-size:22px}
+    #presenceList button{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px 0;min-height:48px;border-top:1px solid var(--line);background:none}
+    #presenceList span{flex:1;overflow-wrap:anywhere}#presenceList small{flex:none}
+    #presenceList button:before{content:'';width:9px;height:9px;border-radius:50%;background:var(--line)}
+    #presenceList :is(.home,.presence):before{background:var(--accent)}#presenceList .motion:before{background:var(--on)}
+    figure button.occupied{box-shadow:0 0 0 2px var(--accent),var(--shade)}
+    figure button.moving{box-shadow:0 0 0 2px var(--on),var(--shade)}
     .open #cards{opacity:0;visibility:hidden}
     aside{position:absolute;z-index:3;top:22px;right:22px;width:316px;max-height:calc(100% - 44px);overflow:auto;padding:18px;border-radius:22px;background:var(--card);box-shadow:var(--shade);visibility:hidden;opacity:0;transform:translateX(16px);transition:opacity .22s,transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s}
     .open aside{visibility:visible;opacity:1;transform:none;transition-delay:0s}
@@ -1024,7 +1036,8 @@ class House extends HTMLElement {
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
     <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
-    <nav aria-label="Etagen"></nav></main>`;
+    <nav aria-label="Etagen"></nav>
+    <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog></main>`;
     this.$=$;const fig=$('figure');
     // Phones have no room for five full floor names.
     const tab=(b,name)=>{
@@ -1060,6 +1073,8 @@ class House extends HTMLElement {
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
     $('#edit').onclick=()=>this.editor.open();
+    $('#presenceClose').onclick=()=>$('#presence').close();
+    $('#presence').onkeydown=e=>e.stopPropagation();
     $('#info').onclick=()=>this.setCard(!this.card);
     $('#close').onclick=()=>{if(this.eye&&!this.site)this.leave();else if(this.frame)this.fly(this.whole(),()=>this.frame=null);this.setCard(false)};
     const sky=open=>{$('#sky').hidden=!open;$('#sun').setAttribute('aria-expanded',open)};
@@ -1363,8 +1378,14 @@ class House extends HTMLElement {
     this.flight=requestAnimationFrame(step)
   }
   leave(){this.eye=null;this.setCard(false);this.mode(false);this.reset()}
+  tintPresence(part){
+    if(!part.floorLight)return;
+    const glow=part.base.material.emissive.copy(part.floorLight);
+    if(!this.inRoom&&!this.draft&&part.signal)glow.add(new T.Color(part.signal).multiplyScalar(.16))
+  }
   tintFloors(){
     this.parts.forEach(({base},k)=>{
+      this.tintPresence(this.parts[k]);
       const selected=this.card&&k===this.index&&!this.inRoom;
       base.material.color.setHex(selected?0x83cdbc:base.material.map?0xffffff:0xd8c6aa)
     })
@@ -1589,11 +1610,13 @@ class House extends HTMLElement {
       for(const [hex,b] of lights){color.add(new T.Color(hex).multiplyScalar(b/255));power+=b/255}
       if(power)color.multiplyScalar(1/Math.max(...color.toArray(),1e-3));
       label.classList.toggle('lit',!!found.light);
+      label.classList.toggle('occupied',!!found.presence);
+      label.classList.toggle('moving',!found.presence&&!!found.motion);
       for(const kind of Object.keys(ICONS).filter(k=>found[k]).reverse()){
         label.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>');
         label.firstChild.classList.add(kind);label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
       }
-      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',presence:'Anwesenheit',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
+      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',presence:'Präsenz',motion:'Bewegung',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
       const cycles=running.get(j);
       if(cycles){
         const badge=document.createElement('span');badge.className='cycle';
@@ -1602,7 +1625,12 @@ class House extends HTMLElement {
         badge.setAttribute('aria-label',info);label.title=[label.title,info].filter(Boolean).join(', ');label.append(badge)
       }
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
-      if(base.material.emissive)base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0)
+      if(base.material.emissive){
+        base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0);
+        part.floorLight=base.material.emissive.clone();
+        part.signal=found.presence?0x158870:found.motion?0xc07b22:null;
+        this.tintPresence(part)
+      }
     });
     (this.placed||[]).forEach(({bulb,lights,halo,wash},i)=>{
       const [hex,b]=lamps[i]||[0,0];
@@ -1622,11 +1650,11 @@ class House extends HTMLElement {
   }
   summary(found={}){
     const out=this.$('#summary');out.replaceChildren();if(this.site)return;
-    const words={blind:['Rollladen (teilweise) zu','Rollläden (teilweise) zu'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],presence:['Anwesenheit','Anwesenheit'],open:['offen','offen'],vacuum:['saugt','saugen']};
+    const words={blind:['Rollladen (teilweise) zu','Rollläden (teilweise) zu'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],presence:['Präsenz','Präsenz'],motion:['Bewegung','Bewegung'],open:['offen','offen'],vacuum:['saugt','saugen']};
     for(const kind of Object.keys(ICONS).filter(k=>found[k])){
       const n=found[kind],tag=document.createElement('span');
       tag.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>';
-      tag.append(n+' '+words[kind][n>1?1:0]);out.append(tag)
+      tag.append((kind==='presence'||kind==='motion'?'':n+' ')+words[kind][n>1?1:0]);out.append(tag)
     }
   }
   // Enable shadows on every solid mesh of the current scene and fit the sun's shadow camera to it.
@@ -1848,20 +1876,67 @@ class House extends HTMLElement {
     row.update(state,on);return row
   }
   // Weather next to the title and up to three cards for what is going on in the whole house.
+  // Only HA person states identify residents. Room sensors report activity,
+  // never identities or a head count. Do not copy GPS coordinates or zone names.
+  presenceCard(active){
+    const people=[];
+    for(const s of Object.values(this.h.states)){
+      const id=s.entity_id;
+      if(!id.startsWith('person.')||this.h.entities?.[id]?.hidden||this.h.entities?.[id]?.hidden_by)continue;
+      people.push({id,name:s.attributes.friendly_name||id.slice(7),
+        status:offline(s)?'Unbekannt':s.state==='home'?'Zu Hause':'Abwesend'})
+    }
+    const home=people.filter(p=>p.status==='Zu Hause'),unknown=people.filter(p=>p.status==='Unbekannt');
+    const title=home.length?home.length+' zu Hause':unknown.length?'Anwesenheit unklar':'Niemand zu Hause';
+    const detail=active.length?(active.length===1?'1 Raum aktiv':active.length+' Räume aktiv'):'Keine Raummeldungen';
+    const dialog=this.$('#presence'),list=this.$('#presenceList');
+    const key=JSON.stringify([people,active]);
+    if(this.presenceKey!==key||!list.childElementCount){
+      this.presenceKey=key;
+      const focus=this.shadowRoot.activeElement?.dataset.key;
+      list.replaceChildren();
+      const heading=text=>{const el=document.createElement('h3');el.textContent=text;list.append(el)};
+      const row=(key,name,status,kind,action)=>{
+        const b=document.createElement('button'),label=document.createElement('span'),value=document.createElement('small');
+        b.dataset.key=key;b.className=kind;label.textContent=name;value.textContent=status;
+        b.append(label,value);b.onclick=()=>{dialog.close();action()};list.append(b)
+      };
+      if(people.length){
+        heading('Personen');
+        for(const p of people.sort((a,b)=>a.name.localeCompare(b.name,'de')))
+          row(p.id,p.name,p.status,p.status==='Zu Hause'?'home':'',()=>this.moreInfo(p.id))
+      }
+      heading('Raumaktivität');
+      for(const {i,j,kind} of active){
+        const f=this.plan[i];
+        row(i+'-'+j,f.rooms[j].label+' · '+f.name,kind==='presence'?'Präsenz':'Bewegung',kind,()=>{
+          if(this.site||this.floor!==i)this.build(i);else if(this.eye)this.leave();
+          this.open(j)
+        })
+      }
+      if(!active.length)list.append('Keine aktive Präsenz- oder Bewegungsmeldung.');
+      if(dialog.open&&focus)([...list.querySelectorAll('button')].find(b=>b.dataset.key===focus)||this.$('#presenceClose')).focus({preventScroll:true})
+    }
+    return people.length||active.length?[people.length?title:detail,people.length?detail:'Präsenz und Bewegung','presence',{}]:null
+  }
   overview(){
     const h=this.h;if(!h||!this.ready)return;
     const w=h.states['weather.forecast_home']||Object.values(h.states).find(s=>s.entity_id.startsWith('weather.'));
     const temp=w?.attributes.temperature,dark=this.night>.55,living=(this.plan[0].living||[]).map(([id])=>id);
-    const seen=new Set(),lights=[],open=[],media=[];
+    const seen=new Set(),lights=[],open=[],media=[],active=[];
     this.plan.forEach((f,i)=>f.rooms.forEach((r,j)=>{
+      let signal;
       const extra=r.live?living.map(id=>h.states[id]).filter(Boolean):[];
       for(const s of withoutGroups([...this.entitiesOf(r),...extra])){
         if(seen.has(s.entity_id))continue;seen.add(s.entity_id);
         const kind=activity(s),list={light:lights,open,media}[kind];
+        if(kind==='presence'||kind==='motion'&&!signal)signal=kind;
         if(list)list.push({s,i,j,room:r.label})
       }
+      if(signal)active.push({i,j,kind:signal})
     }));
     const names=list=>[...new Set(list.map(e=>e.room))].join(', '),cards=[];
+    const presence=this.presenceCard(active);if(presence)cards.push(presence);
     if(lights.length)cards.push([names(lights).includes(',')?'Licht in '+new Set(lights.map(e=>e.room)).size+' Räumen':'Licht an',names(lights),'light',lights[0]]);
     if(media.length){const {s,room}=media[0],a=s.attributes;cards.push([a.media_title||'Wiedergabe',[a.media_artist,room].filter(Boolean).join(' · '),'media',media[0],a.entity_picture])}
     if(open.length)cards.push([open.length===1?'Fenster/Tür offen':open.length+' Fenster/Türen offen',names(open),'open',open[0]]);
@@ -1886,7 +1961,10 @@ class House extends HTMLElement {
       else b.innerHTML=svg(icon==='power'?BOLT:ICONS[icon]);
       if(icon==='power')b.dataset.usage='';
       t.textContent=title;d.textContent=text;b.title=text;box.append(t,d);b.append(box);
-      b.onclick=()=>{if(this.site||this.floor!==i)this.build(i);else if(this.eye)this.leave();this.open(j)};
+      if(icon==='presence'){
+        b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-controls','presence');
+        b.onclick=()=>$('#presence').showModal()
+      }else b.onclick=()=>{if(this.site||this.floor!==i)this.build(i);else if(this.eye)this.leave();this.open(j)};
       return b
     }));label()
   }

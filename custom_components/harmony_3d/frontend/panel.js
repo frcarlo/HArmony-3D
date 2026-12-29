@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.41.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.41.0';
+import * as T from './three.js?v=0.42.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.42.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -953,8 +953,7 @@ class House extends HTMLElement {
         const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
         this.appliances.push({item,piece,room})
       }
-      // The overview cuts the walls low, pieces hanging on them would float there. The editor still shows them.
-      if(piece.userData.wall&&!piece.userData.opening)piece.visible=this.inRoom||!!this.draft;
+      if(piece.userData.hideInOverview)piece.visible=this.inRoom||!!this.draft;
       if(!piece.userData.bulb)continue;
       const {bulb,cord,halo,wash}=piece.userData;
       if(cord)cord.visible=this.inRoom;
@@ -1456,7 +1455,7 @@ class House extends HTMLElement {
     for(const {piece} of this.openings)renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft);
     this.tintFloors();
     for(const {cord} of this.placed||[])if(cord)cord.visible=this.inRoom;
-    for(const piece of this.furniture?.children||[])if(piece.userData.wall&&!piece.userData.opening)piece.visible=this.inRoom||!!this.draft;
+    for(const piece of this.furniture?.children||[])if(piece.userData.hideInOverview)piece.visible=this.inRoom||!!this.draft;
     this.sunlight(false);
     this.tree()
   }

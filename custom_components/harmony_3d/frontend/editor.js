@@ -263,7 +263,8 @@ export function makePiece(T,item,finishes={}){
       cord.scale.set(1.6,type.cord[1],1.6);cord.position.y=type.cord[0]+type.cord[1]/2;group.add(cord);group.userData.cord=cord
     }
   }
-  if(type.wall)group.userData.wall=true;
+  // Keep the mosaic visible as a light even when the overview cuts walls low.
+  if(type.wall&&!type.opening&&item.type!=='mosaic')group.userData.hideInOverview=true;
   group.userData.item=item;movePiece(group);return group
 }
 export function movePiece(group){
@@ -814,7 +815,9 @@ export class Editor{
       el('summary',{textContent:'Position (cm)'}),
       el('p',{textContent:'Objektmitte im Grundriss'}),
       el('div',{className:'pair'},field('x','Von links'),field('z','Von oben')),
-      el('p',{textContent:'Schrittweite 1 cm'}),arrows);
+      el('p',{textContent:'Schrittweite 1 cm'}),arrows,
+      el('label',{className:'item'},el('span',{textContent:'Beim Ziehen einrasten'}),
+        el('input',{type:'checkbox',checked:this.snapping!==false,onchange:e=>this.snapping=e.target.checked})));
     box.ontoggle=()=>{
       if(!box.isConnected)return;
       if(box.open&&!this.positionOpen)box.scrollIntoView({block:'nearest'});
@@ -1166,8 +1169,80 @@ export class Editor{
     if(target!==this.selected||this.tab!=='furniture')this.choose(target);
     this.message='';this.grab={item:target,y,dx:target.x-p.x,dz:target.z-p.z};h.$('figure').focus({preventScroll:true});return true
   }
-  move(e){const g=this.grab;if(!g)return false;const p=this.floorPoint(e,g.y);if(p)this.moveTo(g.item,p.x+g.dx,p.z+g.dz);return true}
-  up(){if(!this.grab)return false;this.grab=null;this.footer();return true}
+  // Project the moving footprint onto each wall normal and each neighbour's axes.
+  // Cache these guides for one drag. All distances are in plan centimetres.
+  snapGuides(item){
+    const guides=[],pts=this.part.pts,angle=item.turn*RAD,c=Math.cos(angle),s=Math.sin(angle);
+    const radius=(u,v)=>(Math.abs(u*c+v*s)*item.w+Math.abs(v*c-u*s)*item.d)/2;
+    for(let i=0;i<pts.length;i++){
+      const [x,z]=pts[i],[a,b]=pts[(i+1)%pts.length],length=Math.hypot(a-x,b-z);
+      if(!length)continue;
+      const u=(z-b)/length,v=(a-x)/length;
+      guides.push({x:(x+a)/2,z:(z+b)/2,u,v,span:length/2,r:radius(u,v)})
+    }
+    for(const other of this.pieces){
+      if(other===item||other.type==='rug'||this.house.fixedOf(other)?.box.max.y<3)continue;
+      const {x,z,w,d,turn}=other;
+      for(const [angle,half,span] of [[turn,w/2,d/2],[turn+90,d/2,w/2]]){
+        const u=Math.cos(angle*RAD),v=Math.sin(angle*RAD),r=radius(u,v);
+        guides.push({x,z,u,v,span:span+radius(-v,u)+30,half,r,other})
+      }
+    }
+    return guides
+  }
+  snap(item,x,z,guides){
+    const candidates=[];
+    for(const g of guides){
+      const {u,v,r,half}=g,dx=x-g.x,dz=z-g.z;
+      if(Math.abs(dz*u-dx*v)>g.span)continue;
+      if(g.other?.type===item.type&&Math.hypot(dx,dz)<8)continue;
+      const distance=dx*u+dz*v;
+      const offer=target=>{
+        const offset=target-distance;
+        if(Math.abs(offset)<=5)candidates.push({u,v,offset,wall:half===undefined})
+      };
+      if(half===undefined)offer(distance<0?-r:r);
+      else{
+        // Align centres, matching edges or adjacent edges, without rotating the piece.
+        offer(0);offer(half-r);offer(r-half);offer(half+r);offer(-half-r)
+      }
+    }
+    candidates.sort((a,b)=>Number(b.wall)-Number(a.wall)||Math.abs(a.offset)-Math.abs(b.offset));
+    // A pointer just outside both sides of a corner needs both corrections at once.
+    for(const a of candidates){
+      if(!a.wall)break;
+      for(const b of candidates){
+        if(!b.wall)break;
+        if(Math.abs(a.u*b.u+a.v*b.v)>1e-6)continue;
+        const px=x+a.u*a.offset+b.u*b.offset,pz=z+a.v*a.offset+b.v*b.offset;
+        if(this.fits(item,px,pz))return {x:px,z:pz,active:true}
+      }
+    }
+    let first=null;
+    for(const guide of candidates){
+      const {u,v,offset}=guide;
+      if(first&&Math.abs(first.u*u+first.v*v)>1e-6)continue;
+      const a=x+offset*u,b=z+offset*v;
+      if(!this.fits(item,a,b))continue;
+      x=a;z=b;
+      if(first)break;
+      first=guide
+    }
+    return {x,z,active:!!first}
+  }
+  move(e){
+    const g=this.grab;if(!g)return false;
+    const p=this.floorPoint(e,g.y);if(!p)return true;
+    const x=p.x+g.dx,z=p.z+g.dz;
+    const target=this.snapping===false||e.altKey?{x,z}:this.snap(g.item,x,z,g.guides??=this.snapGuides(g.item));
+    this.marker?.material.color.setHex(target.active?0xffab36:0x17a58c);
+    this.moveTo(g.item,target.x,target.z);
+    return true
+  }
+  up(){
+    if(!this.grab)return false;
+    this.grab=null;this.marker?.material.color.setHex(0x17a58c);this.house.draw();this.footer();return true
+  }
   key(e){
     if(this.tab==='furniture'&&!this.preview&&!this.grab&&!this.busy&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&
        /^[dcv]$/i.test(e.key)&&!e.composedPath()[0].matches?.('input,textarea,select,[contenteditable]')){

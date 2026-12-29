@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Snap furniture while dragging · 0.42.0
+
+Drag a piece within 5 cm of a wall or a nearby piece’s edge or center line. The selection turns orange when it snaps. You can align two edges at a corner. The piece keeps its rotation.
+
+Hold **Alt** while dragging to bypass snapping, or turn off **Position (cm) → Beim Ziehen einrasten** for the current panel session. Numeric inputs and arrow controls always move freely. A drag counts as one undo step.
+
 ## Precise positioning · 0.41.0
 
 Select a piece in **Raum bearbeiten → Einrichtung** and expand **Position (cm)**. Enter the distance from the left (**Von links**) or top (**Von oben**) of the room’s bounding rectangle to the center of the piece. These measurements follow the floor plan even when you rotate the view. Press Enter or leave the field to apply the value.
@@ -117,7 +123,7 @@ Choose a test color, simulate the light being off or display the linked Home Ass
 
 ## Custom LED mosaic patterns · 0.32.0
 
-Select an LED mosaic under **Einrichtung**. Choose **Waben** for 13 hexagons, **Quadrate** for 15 squares or **S-Form · 10 Waben** for a vertical S. The S starts at 40 cm wide and about 69 cm tall. Adjust its width and center height to match your wall. Tap fields in the front view to hide or restore them. At least one field must remain. Changing shape resets the pattern to a full grid. All visible tiles follow the same linked light or switch. Existing mosaics keep their original 13 hexagons.
+LED mosaics stay visible in the floor overview and interior views even when switched off. Select an LED mosaic under **Einrichtung**. Choose **Waben** for 13 hexagons, **Quadrate** for 15 squares or **S-Form · 10 Waben** for a vertical S. The S starts at 40 cm wide and about 69 cm tall. Adjust its width and center height to match your wall. Tap fields in the front view to hide or restore them. At least one field must remain. Changing shape resets the pattern to a full grid. All visible tiles follow the same linked light or switch. Existing mosaics keep their original 13 hexagons.
 
 ## Bed views and LED mosaics · 0.31.0
 

@@ -320,14 +320,14 @@ export const EDITOR_CSS=`
 #editor label.field{display:block;font-size:13px;color:var(--soft);margin-top:10px}#editor label.field>*{margin-top:3px}
 .pair{display:flex;gap:8px}.pair>*{flex:1;min-width:0}
 .item{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
-.item span{flex:1;min-width:0}.item small{display:block}.item input{width:20px;height:20px;accent-color:var(--accent);flex:none}label.item{cursor:pointer}
+.item span{flex:1;min-width:0}.item small:not([hidden]){display:block}.item input{width:20px;height:20px;accent-color:var(--accent);flex:none}label.item{cursor:pointer}
 .item.off span{color:var(--soft);text-decoration:line-through}
 button.item{width:100%;background:none;text-align:left}button.item[aria-pressed=true]{color:var(--accent);font-weight:700}
 .small{flex:none;min-height:36px;padding:0 13px;border-radius:12px;background:var(--fill);font-size:14px}
 .catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 .catalog button{min-width:0;padding:8px 3px;border-radius:14px;background:var(--fill);font-size:12px;line-height:1.2;overflow-wrap:anywhere;hyphens:auto}
 .catalog svg{display:block;width:44px;height:44px;margin:0 auto 5px;fill:none}
-.selected{margin-top:14px;padding:12px;border-radius:16px;background:var(--fill)}.selected strong{display:block}.selected .copy-actions{margin-top:8px}.copy-actions .small{flex:1;padding:0 4px;overflow-wrap:anywhere}.selected .plain{text-align:center}
+.selected{margin-top:14px;padding:12px;border-radius:16px;background:var(--fill)}.selected strong{display:block;overflow-wrap:anywhere}#editor .plain{overflow-wrap:anywhere}.selected .copy-actions{margin-top:8px}.copy-actions .small{flex:1;padding:0 4px;overflow-wrap:anywhere}.selected .plain{text-align:center}
 .finish{position:sticky;bottom:-18px;margin:16px -18px -18px;padding:12px 18px 16px;background:linear-gradient(var(--card),var(--card)),var(--card);border-top:1px solid var(--line);z-index:1}
 .finish button{min-height:44px;border-radius:14px;background:var(--fill);font-weight:600}.finish .save{background:var(--accent);color:#fff}.finish button:disabled{opacity:.5;cursor:default}
 .finish p{margin:0 0 8px;color:var(--ink)}figure:focus{outline:none}
@@ -709,7 +709,45 @@ export class Editor{
       else{this.message=FULL;Object.assign(item,h.original(piece));delete item.gone;h.place(piece);if(this.stand)this.movePiece(this.stand);h.draw()}
     }
   }
-  label(item){return item.type==='model'?this.house.fixedOf(item).name:CATALOG[item.type].name}
+  defaultLabel(item){return item.type==='model'?this.house.fixedOf(item).name:CATALOG[item.type].name}
+  label(item){return item.name||this.defaultLabel(item)}
+  groupLabel(item){return item.groupName||'Gruppe '+item.group}
+  nameField(item){
+    const key=item.group?'groupName':'name',fallback=item.group?'Gruppe '+item.group:this.defaultLabel(item);
+    const input=el('input',{type:'text',maxLength:60,value:item[key]||'',placeholder:fallback});
+    input.dataset.focus=key;
+    const clean=()=>input.value.replace(/[\p{C}\p{Z}]+/gu,' ').trim();
+    const updateSave=()=>{
+      this.foot.querySelector('.save').disabled=this.busy||(!this.dirty&&clean()===(item[key]||''))
+    };
+    input.oninput=updateSave;
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='Escape'){e.stopPropagation();input.value=item[key]||'';updateSave();input.blur()}
+      if(e.key==='Enter'){e.preventDefault();input.blur()}
+    };
+    input.onchange=()=>{
+      const name=clean();input.value=name;
+      if(name===(item[key]||''))return;
+      if(item.type==='model'&&!this.draft.items.includes(item)&&this.draft.items.length>=500){
+        input.value=item[key]||'';this.message=FULL;this.footer();return
+      }
+      const targets=item.group?this.draft.items.filter(i=>i.group===item.group&&i.floor===item.floor):[item];
+      for(const i of targets){if(name)i[key]=name;else delete i[key]}
+      // Preserve the button receiving the click when the field loses focus.
+      this.commit();this.checkpoint();updateSave();
+      const title=this.body.querySelector('.selected strong');
+      title.textContent=item.group?this.groupLabel(item)+' · '+this.members(item).length+' Objekte':this.label(item);
+      for(const row of this.body.querySelectorAll('button.item[aria-pressed=true]')){
+        if(item.group)row.querySelector('.group-name').textContent=this.groupLabel(item);
+        else{
+          row.firstChild.firstChild.textContent=this.label(item);
+          row.querySelector('.kind').hidden=!name
+        }
+      }
+    };
+    return el('label',{className:'field'},item.group?'Gruppenname':'Eigener Name',input)
+  }
   lights(){
     const h=this.house,fixed=new Set((h.plan[0].living||[]).map(([id])=>id));
     return h.entitiesOf(this.room).filter(s=>s.entity_id.startsWith('light.')&&!fixed.has(s.entity_id)).map(s=>s.entity_id)
@@ -762,7 +800,7 @@ export class Editor{
   }
   template(item){
     const {type,w,d,turn}=item,copy={type,w,d,turn};
-    for(const key of ['height','pattern','right','parts'])if(key in item)copy[key]=structuredClone(item[key]);
+    for(const key of ['height','pattern','right','parts','name'])if(key in item)copy[key]=structuredClone(item[key]);
     if(type!=='model')return copy;
     // Snapshot the original boxes, never the unique edit handle or a live light.
     const f=this.house.fixedOf(item),tint=new this.T.Color(),round=n=>Math.round(n*10)/10;
@@ -941,7 +979,7 @@ export class Editor{
     if(this.selected.locked)return;
     const {floor,group}=this.selected;
     for(const i of [...this.draft.items])if(i.floor===floor&&i.group===group){
-      delete i.group;
+      delete i.group;delete i.groupName;
       if(i.type!=='model'||this.house.fixedOf(i))this.commit(i)
     }
     this.choose(this.selected)
@@ -982,18 +1020,18 @@ export class Editor{
     }
     if(item?.locked){
       this.body.append(el('div',{className:'selected'},
-        el('strong',{textContent:(item.group?'Gruppe '+item.group:this.label(item))+' · Gesperrt'}),
+        el('strong',{textContent:(item.group?this.groupLabel(item):this.label(item))+' · Gesperrt'}),
         this.lockButton(item),this.copyControls(item)))
     }else if(item?.group){
       const members=this.members(item);
       this.body.append(el('div',{className:'selected'},
-        el('strong',{textContent:'Gruppe '+item.group+' · '+members.length+' Objekte'}),
+        el('strong',{textContent:this.groupLabel(item)+' · '+members.length+' Objekte'}),this.nameField(item),
         el('p',{textContent:'Position bezogen auf „'+this.label(item)+'“. Zum Verschieben ein Gruppenmitglied ziehen.'}),
         this.lockButton(item),this.positionControls(item),this.turnControls(item),this.copyControls(item),
         el('button',{className:'plain',textContent:'Gruppe auflösen',onclick:()=>this.ungroup()})))
     }else if(item){
       const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:this.label(item)}));
-      if(!this.preview)box.append(this.lockButton(item),this.copyControls(item),this.positionControls(item));
+      if(!this.preview)box.append(this.nameField(item),this.lockButton(item),this.copyControls(item),this.positionControls(item));
       const base=item.type==='model'?h.original(h.fixedOf(item)):item;
       const size=(key,label)=>{
         const low=smallest(base,key==='d'?1:0),input=el('input',{type:'number',min:low,max:600,step:5,value:item[key],onchange:()=>{
@@ -1097,7 +1135,8 @@ export class Editor{
     if(!this.picking&&!item?.locked)this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
     const row=(i,k)=>{
       const b=el('button',{className:'item',onclick:()=>this.picking?this.pick(i):this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
-      if(i.group)b.firstChild.append(el('small',{textContent:'Gruppe '+i.group}));
+      b.firstChild.append(el('small',{className:'kind',hidden:!i.name,textContent:this.defaultLabel(i)}));
+      if(i.group)b.firstChild.append(el('small',{className:'group-name',textContent:this.groupLabel(i)}));
       if(i.locked)b.firstChild.append(el('small',{textContent:'Gesperrt'}));
       b.disabled=!!(this.picking&&(i.group||i.locked));
       b.setAttribute('aria-pressed',this.picking?this.picking.has(i):i===item||!!i.group&&i.group===item?.group);b.dataset.focus=i.type+k;return b
@@ -1195,7 +1234,12 @@ export class Editor{
     const c=Math.cos(-turn*RAD),s=Math.sin(-turn*RAD),a=w/2-1,b=d/2-1;
     return [[-a,-b],[0,-b],[a,-b],[a,0],[a,b],[0,b],[-a,b],[-a,0]].map(([u,v])=>[x+u*c+v*s,z-u*s+v*c])
   }
-  fits(item,x,z){return this.outline(item,x,z).every(([u,v])=>this.containsPoint(this.part.pts,u,v))}
+  fits(item,x,z){
+    // Room boundaries follow wall centre lines. Reserve half the wall thickness
+    // behind the mosaic without enlarging its collision box against furniture.
+    const footprint=item.type==='mosaic'?{...item,d:item.d+10}:item;
+    return this.outline(footprint,x,z).every(([u,v])=>this.containsPoint(this.part.pts,u,v))
+  }
   // Space a piece takes up as boxes [x, x, z, z, y, y]. Rugs take up none.
   space(item,x=item.x,z=item.z){
     const h=this.house,model=h.fixedOf(item);if(model)return h.boxes(model,item);
@@ -1243,7 +1287,7 @@ export class Editor{
     const pts=this.part.pts,others=this.others(item);
     const walls=pts.map(([a,b],i)=>{const [c,d]=pts[(i+1)%pts.length];return {a,b,c,d,length:Math.hypot(c-a,d-b)}}).sort((a,b)=>b.length-a.length);
     for(const {a,b,c,d,length} of walls)for(const side of [1,-1]){
-      const nx=-(d-b)/length*side,nz=(c-a)/length*side,gap=item.d/2+(item.type==='strip'?12:4);
+      const nx=-(d-b)/length*side,nz=(c-a)/length*side,gap=item.d/2+(item.type==='strip'?12:item.type==='mosaic'?5:4);
       const spot={...item,turn:(Math.round(Math.atan2(-nx,nz)/RAD)+360)%360};
       if(keepTurn&&spot.turn!==item.turn%360)continue;
       for(let s=0;s<=length/2;s+=10)for(const t of s?[s,-s]:[0]){
@@ -1328,7 +1372,7 @@ export class Editor{
       const [x,z]=pts[i],[a,b]=pts[(i+1)%pts.length],length=Math.hypot(a-x,b-z);
       if(!length)continue;
       const u=(z-b)/length,v=(a-x)/length;
-      guides.push({x:(x+a)/2,z:(z+b)/2,u,v,span:length/2,r:radius(u,v)})
+      guides.push({x:(x+a)/2,z:(z+b)/2,u,v,span:length/2,r:radius(u,v)+(item.type==='mosaic'?5:0)})
     }
     for(const other of this.pieces){
       if(other===item||(item.group&&other.group===item.group)||other.type==='rug'||this.house.fixedOf(other)?.box.max.y<3)continue;

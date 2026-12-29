@@ -57,7 +57,7 @@ def validate_edits(rooms, items):
         raise ValueError
     result = {"rooms": {}, "items": []}
     origins = set()
-    group_locks = {}
+    group_settings = {}
     part_count = 0
     for key, room in rooms.items():
         if key == "@garden":
@@ -82,7 +82,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern", "parts", "group", "locked"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern", "parts", "group", "locked", "name", "groupName"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -93,6 +93,14 @@ def validate_edits(rooms, items):
             "w": _number(item.get("w"), 5, 1000),
             "d": _number(item.get("d"), 5, 1000),
         }
+        if "groupName" in item and "group" not in item:
+            raise ValueError
+        for field in ("name", "groupName"):
+            if field in item:
+                name = _text(item[field], limit=60).strip()
+                if not name or not name.isprintable():
+                    raise ValueError
+                clean[field] = name
         if "locked" in item:
             if item["locked"] is not True or "gone" in item:
                 raise ValueError
@@ -102,8 +110,8 @@ def validate_edits(rooms, items):
                 raise ValueError
             clean["group"] = _number(item["group"], 1, 500)
             key = (clean["floor"], clean["group"])
-            locked = "locked" in clean
-            if group_locks.setdefault(key, locked) != locked:
+            settings = ("locked" in clean, clean.get("groupName"))
+            if group_settings.setdefault(key, settings) != settings:
                 raise ValueError
         if (clean["type"] == "replica") != ("parts" in item):
             raise ValueError

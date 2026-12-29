@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Custom furniture and group names · 0.46.0
+
+Select an unlocked piece in **Einrichtung** and enter **Eigener Name**, or use **Gruppenname** for a group. Press Enter or leave the field to apply, then save. Clear the field to restore the default label. Names are limited to 60 characters and do not rename Home Assistant entities.
+
+Individual names survive grouping, ungrouping and copying. A duplicated group starts with its own group number. Renaming is undoable.
+
 ## Lock furniture and groups · 0.45.0
 
 In **Raum bearbeiten → Einrichtung**, select an object or group and choose **Sperren** or **Gruppe sperren**, then save. Locked pieces show **Gesperrt** in the list and a blue-gray outline when selected. Dragging, arrow keys and Delete leave them in place. Choose **Entsperren** or **Gruppe entsperren** to edit them again.

@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Undo and redo in the room editor · 0.39.0
+
+Use **↶ Rückgängig** and **↷ Wiederholen** at the top of **Raum bearbeiten**. The editor keeps up to 50 steps in the current draft. Dragging a piece or updating an entire LED strip run counts as one step. Camera changes and preview colors are excluded. Undoing or redoing while previewing returns you to the floor plan.
+
+Use Ctrl+Z (Cmd+Z on Mac) to undo, and Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y to redo. Text fields keep their native shortcuts. A new edit after undo clears the redo branch. Saving or discarding the draft ends the history.
+
 ## Linking connected LED strips · 0.38.0
 
 Select a strip under **Einrichtung** and expand **Leuchte für alle … Abschnitte**. Search by name or entity ID and choose a light to link the whole run. If it already has a light, you can replace it directly or unlink all segments. Check the segment count before choosing a result. The preview follows the new light, and **Speichern** saves the draft. No commands are sent to the light.

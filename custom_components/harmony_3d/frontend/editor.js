@@ -291,7 +291,10 @@ export const EDITOR_CSS=`
 #editor .tileMap.hex button{clip-path:polygon(0 50%,25% 7%,75% 7%,100% 50%,75% 93%,25% 93%)}
 #editor .tileMap button[aria-pressed=true]{background:linear-gradient(145deg,#ffe6aa,#ed9b40)}
 #editor .tileMap button:focus-visible{box-shadow:inset 0 0 0 6px var(--accent)}
-.tabs{display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--fill);margin-top:12px}
+#editor .history{display:flex;gap:4px;float:right;margin-left:6px}
+#editor .history button{width:42px;height:42px;border-radius:12px;background:var(--fill);font-size:23px;color:var(--accent)}
+#editor .history button:disabled{opacity:.35;color:var(--soft);cursor:default}
+.tabs{clear:both;display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--fill);margin-top:12px}
 .tabs button{flex:1;height:36px;border-radius:13px;background:none;font-weight:600}.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
 #editor input:not([type=checkbox]),#editor select{width:100%;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:inherit;font:inherit;margin:0}
 #editor .testColors{display:flex;gap:4px;margin-top:4px}
@@ -340,6 +343,7 @@ export class Editor{
     if(h.eye)h.leave();
     this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
     const {rooms,items}=h.edits;h.draft=structuredClone({rooms,items});this.before=JSON.stringify(h.draft);
+    this.history=[];this.cursor=-1;
     // The pieces in the scene have to belong to the draft, otherwise they cannot be picked up.
     h.furnish();
     h.$('main').classList.add('editing');h.setCard(true);
@@ -520,6 +524,7 @@ export class Editor{
   close(){
     this.endPreview();
     const h=this.house;
+    this.history=[];this.cursor=-1;
     h.draft=null;this.mark();this.root?.remove();this.root=null;this.grab=null;this.selected=null;
     h.$('main').classList.remove('editing');h.applyEdits();
     if(h.clock!==this.clock){h.clock=this.clock;h.sunlight()}
@@ -550,6 +555,38 @@ export class Editor{
     if(!Object.keys(e).length)delete all[r.key];
     this.house.applyEdits();this.render()
   }
+  // Checkpoint completed edits only. Pointer movement is committed on release.
+  checkpoint(){
+    if(this.grab)return;
+    const data=JSON.stringify(this.draft);
+    if(this.history[this.cursor]?.data!==data){
+      this.history.splice(this.cursor+1);
+      this.history.push({data});
+      if(this.history.length>51)this.history.shift();
+      this.cursor=this.history.length-1;
+      this.armed=false
+    }
+    const current=this.history[this.cursor];
+    current.tab=this.tab;
+    current.index=this.draft.items.indexOf(this.selected);
+    current.origin=this.selected?.type==='model'?this.selected.from:null;
+    this.undo.disabled=!!this.busy||this.cursor<=0;
+    this.redo.disabled=!!this.busy||this.cursor>=this.history.length-1
+  }
+  travel(step){
+    const target=this.history[this.cursor+step];
+    if(!target||this.busy||this.grab)return;
+    const h=this.house;
+    this.endPreview();
+    this.cursor+=step;this.armed=false;this.message='';this.query='';
+    h.draft=JSON.parse(target.data);this.originals.clear();
+    this.tab=target.tab;this.selected=h.draft.items[target.index]??null;
+    if(!this.selected&&target.origin){
+      this.selected=this.untouched().find(i=>i.from[0]===target.origin[0]&&i.from[1]===target.origin[1])??null
+    }
+    h.applyEdits();this.mark();this.render();
+    h.$('figure').focus({preventScroll:true})
+  }
   render(){
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
     this.body=el('div');this.foot=el('div',{className:'finish'});
@@ -557,13 +594,18 @@ export class Editor{
       const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.tab=id;this.selected=null;this.mark();this.render()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
-    this.root.replaceChildren(el('small',{textContent:'Raum bearbeiten'}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
+    const action=(title,icon,step)=>{
+      const b=el('button',{type:'button',title,textContent:icon,onclick:()=>this.travel(step)});
+      b.setAttribute('aria-label',title);return b
+    };
+    this.undo=action('Rückgängig','↶',-1);this.redo=action('Wiederholen','↷',1);
+    this.root.replaceChildren(el('div',{className:'history'},this.undo,this.redo),el('small',{textContent:'Raum bearbeiten'}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
     this.tab==='devices'?this.devices():this.furniture();
     this.footer();this.house.$('aside').scrollTop=top;
     if(active)this.root.querySelector('[data-focus="'+CSS.escape(active)+'"]')?.focus({preventScroll:true})
   }
   footer(){
-    this.commit();
+    this.commit();this.checkpoint();
     const dirty=this.dirty;if(!dirty)this.armed=false;
     this.foot.replaceChildren(...(this.message?[el('p',{textContent:this.message,role:'alert'})]:[]),el('div',{className:'pair'},
       el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
@@ -1018,6 +1060,11 @@ export class Editor{
   move(e){const g=this.grab;if(!g)return false;const p=this.floorPoint(e,g.y);if(p)this.moveTo(g.item,p.x+g.dx,p.z+g.dz);return true}
   up(){if(!this.grab)return false;this.grab=null;this.footer();return true}
   key(e){
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[zy]$/i.test(e.key)){
+      if(e.composedPath()[0].matches?.('input,textarea,select,[contenteditable]'))return;
+      e.preventDefault();e.stopPropagation();
+      this.travel(e.shiftKey||e.key.toLowerCase()==='y'?1:-1);return
+    }
     if(e.composedPath()[0].matches?.('[role=tab]')&&/^Arrow(Left|Right)$/.test(e.key)){
       this.root.querySelector('[role=tab][aria-selected=false]').click();this.root.querySelector('[role=tab][aria-selected=true]').focus();
       e.preventDefault();e.stopPropagation();return

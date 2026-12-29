@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Rotate and duplicate groups · 0.44.0
+
+Select a group member under **Einrichtung**. Rotate the whole arrangement by 15° in either direction or 90° clockwise around the average of its members’ centers. If any piece would leave the room, the group stays in place.
+
+**Gruppe duplizieren** (Ctrl/Cmd+D) looks for space nearby in the same room. The copy is a separate group with the same arrangement and no device links. Imported furniture uses the same simplified shapes as individual copies. Each rotation or duplication takes one undo step.
+
 ## Group furniture · 0.43.0
 
 Under **Raum bearbeiten → Einrichtung**, choose **Mehrere auswählen**. Tap two or more pieces in the same room in the model or list, then choose **Gruppieren**. You can combine imported and added pieces. Drag any member to move the group. Position fields refer to the selected member. The group stops when any member reaches the room boundary.

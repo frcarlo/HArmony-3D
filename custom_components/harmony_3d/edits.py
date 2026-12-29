@@ -57,6 +57,7 @@ def validate_edits(rooms, items):
         raise ValueError
     result = {"rooms": {}, "items": []}
     origins = set()
+    part_count = 0
     for key, room in rooms.items():
         if key == "@garden":
             if not isinstance(room, dict) or set(room) != {"lights"}:
@@ -80,7 +81,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern", "parts"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -91,6 +92,28 @@ def validate_edits(rooms, items):
             "w": _number(item.get("w"), 5, 1000),
             "d": _number(item.get("d"), 5, 1000),
         }
+        if (clean["type"] == "replica") != ("parts" in item):
+            raise ValueError
+        if "parts" in item:
+            parts = item["parts"]
+            if not isinstance(parts, list) or not 1 <= len(parts) <= 200:
+                raise ValueError
+            part_count += len(parts)
+            if part_count > 3000 or "entity" in item:
+                raise ValueError
+            clean["parts"] = []
+            for part in parts:
+                if not isinstance(part, list) or len(part) != 8:
+                    raise ValueError
+                shape, x, y, z, width, height, depth, color = part
+                if shape not in ("b", "c", "s") or type(color) is not int:
+                    raise ValueError
+                clean["parts"].append([
+                    shape, _number(x, -1000, 1000), _number(y, -1000, 1000),
+                    _number(z, -1000, 1000), _number(width, 0, 1200),
+                    _number(height, 0.1, 1000), _number(depth, 0, 1200),
+                    _number(color, 0, 0xFFFFFF),
+                ])
         if "pattern" in item:
             pattern = _text(item["pattern"], re.compile(r"(?:[01]{10}|[01]{13}|[01]{15})"))
             if clean["type"] != "mosaic" or "1" not in pattern:

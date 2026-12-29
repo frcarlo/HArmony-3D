@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Duplicate and copy furniture · 0.40.0
+
+In **Raum bearbeiten → Einrichtung**, select a piece and choose **Duplizieren** (Ctrl/Cmd+D) to place a copy nearby. **Kopieren** (Ctrl/Cmd+C) keeps a snapshot in the panel. Open another room or floor and choose **… einfügen** (Ctrl/Cmd+V). You can paste repeatedly until you reload the panel. Each placement can be undone separately.
+
+Copies retain size, rotation, hinge side, LED height and mosaic pattern. Link devices separately for each copy. Imported pieces become independent **Modellkopie** objects made from simplified shapes and colors. Textures, shadows and built-in lights are excluded.
+
 ## Undo and redo in the room editor · 0.39.0
 
 Use **↶ Rückgängig** and **↷ Wiederholen** at the top of **Raum bearbeiten**. The editor keeps up to 50 steps in the current draft. Dragging a piece or updating an entire LED strip run counts as one step. Camera changes and preview colors are excluded. Undoing or redoing while previewing returns you to the floor plan.

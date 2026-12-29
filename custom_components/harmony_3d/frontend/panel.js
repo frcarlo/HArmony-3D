@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.39.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.39.0';
+import * as T from './three.js?v=0.40.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.40.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -919,7 +919,7 @@ class House extends HTMLElement {
     for(const item of items){
       const type=CATALOG[item.type];if(!type?.make||type.on||type.wall)continue;
       const [u,v]=at(item);if(Math.abs(u)>item.w/2||Math.abs(v)>item.d/2)continue;
-      for(const [,a,y,b,w,h,d] of type.make(item.w,item.d))if(Math.abs(u-a)<=w/2&&Math.abs(v-b)<=d/2)take(y+h,w,d)
+      for(const [,a,y,b,w,h,d] of type.make(item.w,item.d,item))if(Math.abs(u-a)<=w/2&&Math.abs(v-b)<=d/2)take(y+h,w,d)
     }
     return top
   }

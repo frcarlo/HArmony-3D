@@ -87,6 +87,9 @@ export const CATALOG={
 };
 // A piece that came with the imported model. It has no parts of its own, the panel moves the originals.
 CATALOG.model={name:'Möbelstück'};
+// Independent snapshots use thousandths of the footprint and vertical centimetres.
+CATALOG.replica={name:'Modellkopie',min:[5,5],make:(w,d,item)=>item.parts.map(
+  ([shape,x,y,z,a,h,b,c])=>[shape,x*w/1000,y,z*d/1000,a*w/1000,h,b*d/1000,c])};
 const APPLIANCES=new Set(['dishwasher','washer','dryer','stove','fridge','freezer','hood','microwave','coffee','robot']);
 const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
   ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
@@ -99,7 +102,7 @@ export const heights=item=>{
     const half=mosaicLayout(item).height/2;
     return [item.height-half,item.height+half]
   }
-  const type=CATALOG[item.type],list=[...type.make(item.w,item.d),...(type.glow?[type.glow(item.w,item.d,item.height)]:[])];
+  const type=CATALOG[item.type],list=[...type.make(item.w,item.d,item),...(type.glow?[type.glow(item.w,item.d,item.height)]:[])];
   return [Math.min(...list.map(p=>p[2])),Math.max(...list.map(p=>p[2]+p[5]))]
 };
 const color=c=>'#'+c.toString(16).padStart(6,'0');
@@ -167,7 +170,7 @@ function mosaicLayout(item){
 export function makePiece(T,item,finishes={}){
   const type=CATALOG[item.type];if(!type?.make)return null;
   const group=new T.Group(),{w,d}=item,shapes={p:()=>cushion(T),b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
-  const matrix=new T.Matrix4(),tint=new T.Color(),parts=type.make(w,d);
+  const matrix=new T.Matrix4(),tint=new T.Color(),parts=type.make(w,d,item);
   if(type.opening){
     const detail=new T.Group(),leaf=new T.Group(),sign=item.right?-1:1;
     const hinge=sign*((item.type==='door'?5:3)-w/2);
@@ -321,7 +324,7 @@ button.item{width:100%;background:none;text-align:left}button.item[aria-pressed=
 .catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 .catalog button{min-width:0;padding:8px 3px;border-radius:14px;background:var(--fill);font-size:12px;line-height:1.2;overflow-wrap:anywhere;hyphens:auto}
 .catalog svg{display:block;width:44px;height:44px;margin:0 auto 5px;fill:none}
-.selected{margin-top:14px;padding:12px;border-radius:16px;background:var(--fill)}.selected strong{display:block}.selected .plain{text-align:center}
+.selected{margin-top:14px;padding:12px;border-radius:16px;background:var(--fill)}.selected strong{display:block}.selected .copy-actions{margin-top:8px}.copy-actions .small{flex:1;padding:0 4px;overflow-wrap:anywhere}.selected .plain{text-align:center}
 .finish{position:sticky;bottom:-18px;margin:16px -18px -18px;padding:12px 18px 16px;background:linear-gradient(var(--card),var(--card)),var(--card);border-top:1px solid var(--line);z-index:1}
 .finish button{min-height:44px;border-radius:14px;background:var(--fill);font-weight:600}.finish .save{background:var(--accent);color:#fff}.finish button:disabled{opacity:.5;cursor:default}
 .finish p{margin:0 0 8px;color:var(--ink)}figure:focus{outline:none}
@@ -341,6 +344,7 @@ export class Editor{
     await h.loadEdits();
     if(!h.edits||h.draft||h.site||h.floor!==floor||h.index!==index)return;
     if(h.eye)h.leave();
+    if(this.clipboard?.user!==h.h?.user?.id)this.clipboard=null;
     this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
     const {rooms,items}=h.edits;h.draft=structuredClone({rooms,items});this.before=JSON.stringify(h.draft);
     this.history=[];this.cursor=-1;
@@ -750,10 +754,53 @@ export class Editor{
     };
     input.onfocus=input.oninput=search
   }
+  template(item){
+    const {type,w,d,turn}=item,copy={type,w,d,turn};
+    for(const key of ['height','pattern','right','parts'])if(key in item)copy[key]=structuredClone(item[key]);
+    if(type!=='model')return copy;
+    // Snapshot the original boxes, never the unique edit handle or a live light.
+    const f=this.house.fixedOf(item),tint=new this.T.Color(),round=n=>Math.round(n*10)/10;
+    copy.type='replica';
+    copy.parts=f.parts.filter(p=>!(p.shade&&p.rug)).map(({mesh,i,box:{min,max}})=>{
+      tint.setHex(0xffffff);
+      if(i!==null&&mesh.instanceColor)mesh.getColorAt(i,tint);
+      if(mesh.material.color)tint.multiply(mesh.material.color);
+      const shape=({CylinderGeometry:'c',SphereGeometry:'s'})[mesh.geometry.type]||'b';
+      return [shape,round(((min.x+max.x)/2-f.x)*1000/f.w),round(min.y),round(((min.z+max.z)/2-f.z)*1000/f.d),
+        round((max.x-min.x)*1000/f.w),Math.max(.1,round(max.y-min.y)),round((max.z-min.z)*1000/f.d),tint.getHex()]
+    });
+    return copy
+  }
+  copy(){
+    this.clipboard={user:this.house.h?.user?.id,item:this.template(this.selected)};
+    this.message='';this.render();this.house.$('aside').scrollTop=0
+  }
+  paste(source){
+    const h=this.house,fail=message=>{this.message=message;this.footer()};
+    if(this.draft.items.length>=500)return fail(FULL);
+    const item=source?this.template(source):structuredClone(this.clipboard.item);
+    if(item.parts&&(!item.parts.length||item.parts.length>200||this.draft.items.reduce((n,i)=>n+(i.parts?.length||0),item.parts.length)>3000))
+      return fail('Zu viele Einzelteile für eine Modellkopie.');
+    item.floor=h.plan[h.floor].key;
+    item.x=source?.x??this.room.x;item.z=source?.z??this.room.y;
+    const mounted=CATALOG[item.type].wall&&this.againstWall(item,true);
+    if(!mounted&&!this.settle(item,true,true))return fail('Kein freier Platz für die Kopie. Verschiebe zuerst ein Möbelstück.');
+    this.message='';this.draft.items.push(item);this.selected=item;this.refresh();h.$('aside').scrollTop=0
+  }
   furniture(){
     const h=this.house,item=this.selected,all=this.pieces,pieces=all.filter(i=>i.type!=='model'),given=all.filter(i=>i.type==='model').sort((a,b)=>b.w*b.d-a.w*a.d);
+    if(this.clipboard&&!this.preview){
+      const paste=el('button',{className:'plain',textContent:this.label(this.clipboard.item)+' einfügen',onclick:()=>this.paste()});
+      paste.dataset.focus='paste';this.body.append(paste)
+    }
     if(item){
       const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:this.label(item)}));
+      if(!this.preview){
+        const duplicate=el('button',{className:'small',textContent:'Duplizieren',onclick:()=>this.paste(item)});
+        const copy=el('button',{className:'small',textContent:'Kopieren',onclick:()=>this.copy()});
+        duplicate.dataset.focus='duplicate';copy.dataset.focus='copy';
+        box.append(el('div',{className:'pair copy-actions'},duplicate,copy))
+      }
       const base=item.type==='model'?h.original(h.fixedOf(item)):item;
       const size=(key,label)=>{
         const low=smallest(base,key==='d'?1:0),input=el('input',{type:'number',min:low,max:600,step:5,value:item[key],onchange:()=>{
@@ -1001,12 +1048,13 @@ export class Editor{
     this.refresh()
   }
   // New cabinets, beds and the like start with their back to the longest wall that has room for them.
-  againstWall(item){
+  againstWall(item,keepTurn=false){
     const pts=this.part.pts,others=this.others(item);
     const walls=pts.map(([a,b],i)=>{const [c,d]=pts[(i+1)%pts.length];return {a,b,c,d,length:Math.hypot(c-a,d-b)}}).sort((a,b)=>b.length-a.length);
     for(const {a,b,c,d,length} of walls)for(const side of [1,-1]){
       const nx=-(d-b)/length*side,nz=(c-a)/length*side,gap=item.d/2+(item.type==='strip'?12:4);
       const spot={...item,turn:(Math.round(Math.atan2(-nx,nz)/RAD)+360)%360};
+      if(keepTurn&&spot.turn!==item.turn%360)continue;
       for(let s=0;s<=length/2;s+=10)for(const t of s?[s,-s]:[0]){
         const f=.5+t/length,x=Math.round(a+(c-a)*f+nx*gap),z=Math.round(b+(d-b)*f+nz*gap);
         if(this.fits(spot,x,z)&&this.clear(spot,x,z,others)){Object.assign(item,{turn:spot.turn,x,z});return true}
@@ -1015,10 +1063,13 @@ export class Editor{
     return false
   }
   // Next free spot around the current position. Without one, only the centre has to be in the room.
-  settle(item,apart){
+  settle(item,apart,copy=false){
+    // Even low rugs and thin lights must not be hidden exactly under their source.
+    const occupied=copy?this.pieces.filter(i=>i.type===item.type||item.type==='replica'&&i.type==='model'):[];
     const others=apart?this.others(item):[],clear=(x,z)=>this.clear(item,x,z,others);
-    for(const free of others.length?[true,false]:[false])for(let r=0;r<=600;r+=10)for(let k=0;k<(r?24:1);k++){
+    for(const free of copy?[true]:others.length?[true,false]:[false])for(let r=0;r<=600;r+=10)for(let k=0;k<(r?24:1);k++){
       const x=Math.round(item.x+r*Math.cos(k*Math.PI/12)),z=Math.round(item.z+r*Math.sin(k*Math.PI/12));
+      if(copy&&occupied.some(i=>Math.hypot(i.x-x,i.z-z)<5))continue;
       if(this.fits(item,x,z)&&(!free||clear(x,z))){item.x=x;item.z=z;return free||!others.length}
     }
     return false
@@ -1060,6 +1111,15 @@ export class Editor{
   move(e){const g=this.grab;if(!g)return false;const p=this.floorPoint(e,g.y);if(p)this.moveTo(g.item,p.x+g.dx,p.z+g.dz);return true}
   up(){if(!this.grab)return false;this.grab=null;this.footer();return true}
   key(e){
+    if(this.tab==='furniture'&&!this.preview&&!this.grab&&!this.busy&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&
+       /^[dcv]$/i.test(e.key)&&!e.composedPath()[0].matches?.('input,textarea,select,[contenteditable]')){
+      const key=e.key.toLowerCase();
+      if(key==='v'?!this.clipboard:!this.selected)return;
+      if(key==='c'&&!window.getSelection()?.isCollapsed)return;
+      e.preventDefault();e.stopPropagation();
+      if(!e.repeat)key==='c'?this.copy():this.paste(key==='d'?this.selected:null);
+      return
+    }
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[zy]$/i.test(e.key)){
       if(e.composedPath()[0].matches?.('input,textarea,select,[contenteditable]'))return;
       e.preventDefault();e.stopPropagation();

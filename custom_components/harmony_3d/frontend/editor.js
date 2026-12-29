@@ -532,7 +532,7 @@ export class Editor{
     this.endPreview();
     const h=this.house;
     this.history=[];this.cursor=-1;
-    h.draft=null;this.mark();this.root?.remove();this.root=null;this.grab=null;this.selected=null;
+    this.picking=null;h.draft=null;this.mark();this.root?.remove();this.root=null;this.grab=null;this.selected=null;
     h.$('main').classList.remove('editing');h.applyEdits();
     if(h.clock!==this.clock){h.clock=this.clock;h.sunlight()}
     h.select(this.index)
@@ -586,7 +586,7 @@ export class Editor{
     const h=this.house;
     this.endPreview();
     this.cursor+=step;this.armed=false;this.message='';this.query='';
-    h.draft=JSON.parse(target.data);this.originals.clear();
+    this.picking=null;h.draft=JSON.parse(target.data);this.originals.clear();
     this.tab=target.tab;this.selected=h.draft.items[target.index]??null;
     if(!this.selected&&target.origin){
       this.selected=this.untouched().find(i=>i.from[0]===target.origin[0]&&i.from[1]===target.origin[1])??null
@@ -598,7 +598,7 @@ export class Editor{
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
     this.body=el('div');this.foot=el('div',{className:'finish'});
     const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung']].map(([id,name])=>{
-      const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.tab=id;this.selected=null;this.mark();this.render()}});
+      const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.picking=null;this.tab=id;this.selected=null;this.mark();this.render()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
     const action=(title,icon,step)=>{
@@ -697,8 +697,8 @@ export class Editor{
       return this.originals.get(f)
     })
   }
-  commit(){
-    const item=this.selected;if(item?.type!=='model')return;
+  commit(item=this.selected){
+    if(item?.type!=='model')return;
     const h=this.house,piece=h.fixedOf(item),items=this.draft.items,k=items.indexOf(item),same=JSON.stringify(h.original(piece))===JSON.stringify(item);
     if(same&&k>=0){items.splice(k,1);this.originals.set(piece,item)}
     else if(!same&&k<0){
@@ -844,13 +844,61 @@ export class Editor{
     else this.moveTo(item,u,v);
     this.footer()
   }
+  members(item){
+    if(!item?.group)return item?[item]:[];
+    return this.draft.items.filter(i=>i.group===item.group&&i.floor===item.floor&&
+      (i.type!=='model'||this.house.fixedOf(i))&&this.containsPoint(this.part.pts,i.x,i.z))
+  }
+  pick(item){
+    if(item.group)return;
+    if(this.picking.has(item))this.picking.delete(item);else this.picking.add(item);
+    this.message='';this.mark();this.render()
+  }
+  groupSelection(){
+    const items=[...this.picking];
+    if(items.length<2)return;
+    if(this.draft.items.length+items.filter(i=>!this.draft.items.includes(i)).length>500){
+      this.message=FULL;this.footer();return
+    }
+    const used=new Set(this.draft.items.map(i=>i.group));
+    let id=1;while(used.has(id))id++;
+    for(const i of items){i.group=id;this.commit(i)}
+    this.picking=null;this.choose(items[0])
+  }
+  ungroup(){
+    const {floor,group}=this.selected;
+    for(const i of [...this.draft.items])if(i.floor===floor&&i.group===group){
+      delete i.group;
+      if(i.type!=='model'||this.house.fixedOf(i))this.commit(i)
+    }
+    this.choose(this.selected)
+  }
   furniture(){
     const h=this.house,item=this.selected,all=this.pieces,pieces=all.filter(i=>i.type!=='model'),given=all.filter(i=>i.type==='model').sort((a,b)=>b.w*b.d-a.w*a.d);
-    if(this.clipboard&&!this.preview){
+    if(this.picking){
+      const count=this.picking.size;
+      this.body.append(el('strong',{textContent:count+' ausgewählt'}),
+        el('p',{textContent:'Im Modell oder in der Liste antippen. Bestehende Gruppen zuerst auflösen.'}),
+        el('div',{className:'pair'},
+          el('button',{className:'plain',textContent:'Zurück',onclick:()=>{this.picking=null;this.choose(null)}}),
+          el('button',{className:'plain',textContent:'Gruppieren',disabled:count<2,onclick:()=>this.groupSelection()})))
+    }else if(!this.preview&&!item?.group&&all.filter(i=>!i.group).length>1){
+      this.body.append(el('button',{className:'plain',textContent:'Mehrere auswählen',onclick:()=>{
+        this.picking=new Set(item?[item]:[]);this.choose(null)
+      }}))
+    }
+    if(this.clipboard&&!this.preview&&!this.picking){
       const paste=el('button',{className:'plain',textContent:this.label(this.clipboard.item)+' einfügen',onclick:()=>this.paste()});
       paste.dataset.focus='paste';this.body.append(paste)
     }
-    if(item){
+    if(item?.group){
+      const members=this.members(item);
+      this.body.append(el('div',{className:'selected'},
+        el('strong',{textContent:'Gruppe '+item.group+' · '+members.length+' Objekte'}),
+        el('p',{textContent:'Position bezogen auf „'+this.label(item)+'“. Zum Verschieben ein Gruppenmitglied ziehen.'}),
+        this.positionControls(item),
+        el('button',{className:'plain',textContent:'Gruppe auflösen',onclick:()=>this.ungroup()})))
+    }else if(item){
       const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:this.label(item)}));
       if(!this.preview){
         const duplicate=el('button',{className:'small',textContent:'Duplizieren',onclick:()=>this.paste(item)});
@@ -970,15 +1018,18 @@ export class Editor{
       this.body.append(box)
     }
     if(this.preview)return;
-    this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
+    if(!this.picking)this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
     const row=(i,k)=>{
-      const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
-      b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus=i.type+k;return b
+      const b=el('button',{className:'item',onclick:()=>this.picking?this.pick(i):this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
+      if(i.group)b.firstChild.append(el('small',{textContent:'Gruppe '+i.group}));
+      b.disabled=!!(this.picking&&i.group);
+      b.setAttribute('aria-pressed',this.picking?this.picking.has(i):i===item||!!i.group&&i.group===item?.group);b.dataset.focus=i.type+k;return b
     };
     if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Einrichtung in diesem Raum'}),...pieces.map(row));
     if(given.length){
       const box=el('details',{open:!!this.given||item?.type==='model',ontoggle:()=>this.given=box.open},el('summary',{textContent:'Aus dem Modell ('+given.length+')'}),...given.map(row));this.body.append(box)
     }
+    if(this.picking)return;
     const gone=this.draft.items.filter(i=>i.gone&&h.fixedOf(i)&&this.containsPoint(this.part.pts,...i.from));
     if(gone.length)this.body.append(el('h3',{textContent:'Entfernt'}),...gone.map(i=>{
       const b=el('button',{className:'small',textContent:'Zurückholen',onclick:()=>{delete i.gone;Object.assign(i,h.original(h.fixedOf(i)));this.selected=i;this.refresh()}});
@@ -1040,19 +1091,24 @@ export class Editor{
   // Accent-coloured border on the floor around the selected piece.
   mark(){
     const h=this.house,T=this.T;
-    if(this.marker){this.marker.removeFromParent();this.marker.dispose();this.marker.geometry.dispose();this.marker.material.dispose();this.marker=null}
-    if(this.stand){this.stand.removeFromParent();this.stand=null}
-    if(this.preview)return;
-    let group=this.selected&&h.furniture?.children.find(g=>g.userData.item===this.selected);
-    if(this.selected?.type==='model'){group=this.stand=new T.Group();group.userData.item=this.selected;h.scene.add(group);this.movePiece(group)}
-    if(group){
+    for(const m of this.frames||[]){m.removeFromParent();m.dispose();m.geometry.dispose();m.material.dispose()}
+    for(const stand of this.stands?.values()||[])stand.removeFromParent();
+    this.frames=[];this.stands=new Map();this.marker=this.stand=null;
+    if(this.preview||!this.draft)return;
+    for(const item of this.picking||this.members(this.selected)){
+      let group=h.furniture?.children.find(g=>g.userData.item===item);
+      if(item.type==='model'){
+        group=new T.Group();group.userData.item=item;h.scene.add(group);this.movePiece(group);
+        this.stands.set(item,group);if(item===this.selected)this.stand=group
+      }
+      if(!group)continue;
       // Frame around the whole piece. It stays visible in front of everything else.
-      const {w,d}=this.selected,model=h.fixedOf(this.selected),[low,high]=model?[model.box.min.y,model.box.max.y]:heights(this.selected),a=w/2+4,b=d/2+4,t=2.5,bars=[];
+      const {w,d}=item,model=h.fixedOf(item),[low,high]=model?[model.box.min.y,model.box.max.y]:heights(item),a=w/2+4,b=d/2+4,t=2.5,bars=[];
       for(const y of [Math.max(1,low),high+3])for(const s of [-1,1])bars.push([0,y,s*b,2*a+t,t,t],[s*a,y,0,t,t,2*b+t]);
       for(const s of [-1,1])for(const u of [-1,1])bars.push([s*a,(low+high)/2+2,u*b,t,Math.max(t,high-low),t]);
-      if(this.selected.type==='strip')bars.push([w/2,high+4,0,12,10,14]);
-      const m=this.marker=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0x17a58c,transparent:true,opacity:.85,depthTest:false,depthWrite:false}),bars.length),to=new T.Matrix4();
-      bars.forEach(([x,y,z,...size],i)=>m.setMatrixAt(i,to.makeScale(...size).setPosition(x,y,z)));m.renderOrder=9;group.add(m)
+      if(item.type==='strip')bars.push([w/2,high+4,0,12,10,14]);
+      const m=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0x17a58c,transparent:true,opacity:.85,depthTest:false,depthWrite:false}),bars.length),to=new T.Matrix4();
+      bars.forEach(([x,y,z,...size],i)=>m.setMatrixAt(i,to.makeScale(...size).setPosition(x,y,z)));m.renderOrder=9;group.add(m);m.raycast=()=>{};this.frames.push(m);if(item===this.selected)this.marker=m
     }
     h.draw()
   }
@@ -1132,22 +1188,35 @@ export class Editor{
     return false
   }
   placementCheck(item){
-    // Oversized imported furniture can still be moved by its centre.
-    return this.fits(item,item.x,item.z)?(u,v)=>this.fits(item,u,v):(u,v)=>this.containsPoint(this.part.pts,u,v)
+    // Test the same translation for every member, including oversized imported pieces.
+    const checks=this.members(item).map(i=>({i,full:this.fits(i,i.x,i.z)}));
+    return (x,z)=>checks.every(({i,full})=>{
+      const u=i.x+(x-item.x),v=i.z+(z-item.z);
+      return full?this.fits(i,u,v):this.containsPoint(this.part.pts,u,v)
+    })
   }
-  // Move towards a point and slide along walls instead of stopping in front of them.
+  // Slide along walls without changing the spacing inside a group.
   moveTo(item,x,z){
-    const ok=this.placementCheck(item);
-    for(const [dx,dz] of [[x-item.x,0],[0,z-item.z]]){
+    const members=this.members(item),ok=this.placementCheck(item);
+    let u=item.x,v=item.z;
+    for(const [dx,dz] of [[x-u,0],[0,z-v]]){
       let low=0,high=1;
-      if(ok(item.x+dx,item.z+dz))low=1;
-      else for(let i=0;i<8;i++){const mid=(low+high)/2;ok(item.x+dx*mid,item.z+dz*mid)?low=mid:high=mid}
-      item.x=Math.round((item.x+dx*low)*10)/10;item.z=Math.round((item.z+dz*low)*10)/10
+      if(ok(u+dx,v+dz))low=1;
+      else for(let i=0;i<8;i++){const mid=(low+high)/2;ok(u+dx*mid,v+dz*mid)?low=mid:high=mid}
+      u+=dx*low;v+=dz*low
     }
-    const model=item.type==='model',group=model?this.stand:this.house.furniture.children.find(g=>g.userData.item===item);
-    if(model)this.house.place(this.house.fixedOf(item),item);
-    if(group)this.movePiece(group);
-    if(item.type==='door'||item.type==='window')this.house.cutWalls?.(this.house.openings);
+    // Round one shared offset, keeping a rounded boundary point inside the room.
+    let dx=Math.round((u-item.x)*10)/10,dz=Math.round((v-item.z)*10)/10;
+    if(!ok(item.x+dx,item.z+dz)){
+      dx=Math.trunc((u-item.x)*10)/10;dz=Math.trunc((v-item.z)*10)/10
+    }
+    for(const i of members){
+      i.x=Math.round((i.x+dx)*10)/10;i.z=Math.round((i.z+dz)*10)/10;
+      const model=i.type==='model',group=model?this.stands.get(i):this.house.furniture.children.find(g=>g.userData.item===i);
+      if(model)this.house.place(this.house.fixedOf(i),i);
+      if(group)this.movePiece(group)
+    }
+    if(members.some(i=>i.type==='door'||i.type==='window'))this.house.cutWalls?.(this.house.openings);
     this.house.lift();this.house.draw()
   }
   ray(e){
@@ -1166,6 +1235,7 @@ export class Editor{
     // A rug or lamp lying under or above another piece gives way to the piece already selected.
     const find=x=>{const m=model(x);if(m)return m;let o=x.object;while(!o.userData.item)o=o.parent;return o.userData.item};
     const item=(hits.find(x=>find(x)===this.selected)||hits[0]),target=find(item),y=item.point.y,p=this.floorPoint(e,y);
+    if(this.picking){this.pick(target);return true}
     if(target!==this.selected||this.tab!=='furniture')this.choose(target);
     this.message='';this.grab={item:target,y,dx:target.x-p.x,dz:target.z-p.z};h.$('figure').focus({preventScroll:true});return true
   }
@@ -1181,7 +1251,7 @@ export class Editor{
       guides.push({x:(x+a)/2,z:(z+b)/2,u,v,span:length/2,r:radius(u,v)})
     }
     for(const other of this.pieces){
-      if(other===item||other.type==='rug'||this.house.fixedOf(other)?.box.max.y<3)continue;
+      if(other===item||(item.group&&other.group===item.group)||other.type==='rug'||this.house.fixedOf(other)?.box.max.y<3)continue;
       const {x,z,w,d,turn}=other;
       for(const [angle,half,span] of [[turn,w/2,d/2],[turn+90,d/2,w/2]]){
         const u=Math.cos(angle*RAD),v=Math.sin(angle*RAD),r=radius(u,v);
@@ -1235,16 +1305,19 @@ export class Editor{
     const p=this.floorPoint(e,g.y);if(!p)return true;
     const x=p.x+g.dx,z=p.z+g.dz;
     const target=this.snapping===false||e.altKey?{x,z}:this.snap(g.item,x,z,g.guides??=this.snapGuides(g.item));
-    this.marker?.material.color.setHex(target.active?0xffab36:0x17a58c);
+    const snapped=target.active&&(!g.item.group||this.placementCheck(g.item)(target.x,target.z));
+    for(const frame of this.frames||[])frame.material.color.setHex(snapped?0xffab36:0x17a58c);
     this.moveTo(g.item,target.x,target.z);
     return true
   }
   up(){
     if(!this.grab)return false;
-    this.grab=null;this.marker?.material.color.setHex(0x17a58c);this.house.draw();this.footer();return true
+    this.grab=null;
+    for(const frame of this.frames||[])frame.material.color.setHex(0x17a58c);
+    this.house.draw();this.footer();return true
   }
   key(e){
-    if(this.tab==='furniture'&&!this.preview&&!this.grab&&!this.busy&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&
+    if(this.tab==='furniture'&&!this.picking&&!this.selected?.group&&!this.preview&&!this.grab&&!this.busy&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&
        /^[dcv]$/i.test(e.key)&&!e.composedPath()[0].matches?.('input,textarea,select,[contenteditable]')){
       const key=e.key.toLowerCase();
       if(key==='v'?!this.clipboard:!this.selected)return;
@@ -1266,12 +1339,12 @@ export class Editor{
       if(e.key==='Escape'){this.endPreview();this.render();e.preventDefault()}
       return
     }
-    if(e.key==='Escape'){if(this.selected)this.choose(null);return}
+    if(e.key==='Escape'){if(this.picking||this.selected){this.picking=null;this.choose(null)}return}
     const item=this.selected;if(!item||e.composedPath()[0].matches?.('input,select'))return;
     const step={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
     if(step){
       this.nudge(item,...step,e.shiftKey?1:5)
-    }else if(e.key==='Delete'||e.key==='Backspace')this.remove(item);
+    }else if(!item.group&&(e.key==='Delete'||e.key==='Backspace'))this.remove(item);
     else return;
     e.preventDefault();e.stopPropagation()
   }

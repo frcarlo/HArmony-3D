@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Group furniture · 0.43.0
+
+Under **Raum bearbeiten → Einrichtung**, choose **Mehrere auswählen**. Tap two or more pieces in the same room in the model or list, then choose **Gruppieren**. You can combine imported and added pieces. Drag any member to move the group. Position fields refer to the selected member. The group stops when any member reaches the room boundary.
+
+Choose **Speichern** to keep the group. To edit individual pieces again, select a member and choose **Gruppe auflösen**. This keeps positions and device links intact. Grouping, moving and ungrouping are separate undo steps.
+
 ## Snap furniture while dragging · 0.42.0
 
 Drag a piece within 5 cm of a wall or a nearby piece’s edge or center line. The selection turns orange when it snaps. You can align two edges at a corner. The piece keeps its rotation.

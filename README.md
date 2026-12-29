@@ -63,6 +63,12 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Favorite views · 0.26.0
+
+Set up a floor, room or garden view, then choose the star in the header (**Lieblingsansichten**). Enter a name and click **Speichern**. Select a saved name to return to the same camera position, direction and zoom. To remove an entry, choose **Löschen** and then **Bestätigen**.
+
+Favorites are stored in this browser for the current Home Assistant user. They do not sync across devices and are removed when you clear site data. Restoring a view keeps live device states and the current lighting settings.
+
 ## Garden and outdoor lighting · 0.25.0
 
 The extended private model adds flower beds, small trees and outdoor fixtures to the ground floor and property views. Choose **Grundstück → Beete** for a close-up. Use **Bepflanzung ausblenden** in the property panel to hide the planting. No model reimport is needed.

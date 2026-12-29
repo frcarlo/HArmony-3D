@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.25.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.25.0';
+import * as T from './three.js?v=0.26.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.26.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1054,8 +1054,8 @@ class House extends HTMLElement {
     #cards button{display:flex;align-items:center;gap:11px;text-align:left;padding:11px 14px;border-radius:16px;box-shadow:var(--shade);min-width:0}
     #cards span{min-width:0}#cards strong,#cards small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cards strong{font-size:14px}
     #cards svg{color:var(--on)}#cards img{width:36px;height:36px;border-radius:8px;object-fit:cover;margin:-2px 0 -2px -4px}
-    #gardenLights,#presence{width:min(390px,calc(100% - 28px));max-height:80dvh;padding:20px;border:0;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 12px 48px #0003}
-    #gardenLights::backdrop,#presence::backdrop{background:#15242b59}
+    #favorites,#gardenLights,#presence{width:min(390px,calc(100% - 28px));max-height:80dvh;padding:20px;border:0;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 12px 48px #0003}
+    #favorites::backdrop,#gardenLights::backdrop,#presence::backdrop{background:#15242b59}
     #gardenLights label{display:block;color:var(--soft);font-size:13px;margin:14px 0}
     #gardenLights select{display:block;color:var(--ink);width:100%;margin-top:5px;height:44px;background:var(--fill);padding:0 10px;border-radius:12px}
     #gardenLights option{color:#1b2b2f;background:white}
@@ -1123,15 +1123,29 @@ class House extends HTMLElement {
     }
     @media(pointer:coarse){@container (max-width:559.98px) or (max-height:499.98px) or ((max-width:759.98px) and (min-height:500px)){#tools :is(#plus,#minus){display:none}}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+    #bookmark{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:-5px 0;border-radius:50%;color:var(--accent)}
+    .editing #bookmark{display:none}
+    #favorites form,#savedViews>div{display:flex;gap:6px;margin-top:10px}
+    #favorites button,#viewName{border:0;border-radius:12px;padding:0 12px;min-height:44px;background:var(--fill);font:inherit;color:inherit}
+    #viewName,#savedViews button:first-child{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}
+    #favorites form button{background:var(--accent);color:white}
+    #favorites #viewsClose{float:right;margin-left:6px;font-size:22px}
+    #viewsTitle{font-size:clamp(16px,5.3vw,21px);line-height:44px}
+    #favorites p{margin:8px 0 16px}
+    #favorites [role=alert]{color:var(--on)}
     #edit{text-align:center!important}
     ${EDITOR_CSS}</style><main><article><figure></figure></article>
-    <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><h1></h1><span id="weather"></span></div><small><span id="time"></span><span id="status"></span></small></header>
+    <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
     <div id="cards"></div><div id="angles" hidden></div>
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
     <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
     <nav aria-label="Etagen"></nav>
     <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog>
+    <dialog id="favorites" aria-labelledby="viewsTitle"><button id="viewsClose" aria-label="Schließen">×</button>
+    <h2 id="viewsTitle">Lieblingsansichten</h2><p>Speichere den aktuellen Blickwinkel in diesem Browser.</p>
+    <form><input id="viewName" aria-label="Name der Ansicht" maxlength="40" required><button>Speichern</button></form>
+    <div role="alert"></div><div id="savedViews"></div></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
     <div id="gardenFields"></div><div role="alert"></div>
@@ -1168,6 +1182,8 @@ class House extends HTMLElement {
     },60000);
     this.width=0;this.height=0;this.pan=[0,0];this.overviewKey=this.usageKey=null;this.shift=0;this.ready=true;
     $('select').onchange=e=>this.select(+e.target.value);
+    $('#bookmark').hidden=!this.renderer;
+    $('#bookmark').onclick=()=>this.favorites();
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
     $('#edit').onclick=()=>this.site?this.editGarden():this.editor.open();
@@ -1638,6 +1654,88 @@ class House extends HTMLElement {
       }
     }
     return true
+  }
+  favorites(){
+    if(!this.renderer||this.draft)return;
+    const dialog=this.$('#favorites'),list=this.$('#savedViews'),input=this.$('#viewName');
+    const message=dialog.querySelector('[role=alert]'),key='views.v1.'+(this.h?.user?.id||'local');
+    let views=[],snapshot=store(key);
+    try{
+      const data=JSON.parse(snapshot);
+      if(Array.isArray(data))views=data.filter(v=>typeof v?.name==='string')
+    }catch{}
+    const persist=next=>{
+      if(store(key)!==snapshot){
+        message.textContent='Die Liste wurde geändert. Öffne die Lieblingsansichten erneut.';return false
+      }
+      const data=JSON.stringify(next);
+      if(store(key,data)===null){
+        message.textContent='Der Browser konnte die Ansichten nicht speichern.';return false
+      }
+      snapshot=data;views=next;message.textContent='';return true
+    };
+    const render=()=>{
+      list.replaceChildren();
+      for(const v of views){
+        const row=document.createElement('div'),go=document.createElement('button'),remove=document.createElement('button');
+        go.textContent=v.name;
+        go.onclick=()=>{
+          if(this.restoreView(v))dialog.close();
+          else message.textContent='Diese Ansicht passt nicht mehr zum Modell.'
+        };
+        remove.textContent='Löschen';remove.setAttribute('aria-label',v.name+' löschen');
+        remove.onclick=()=>{
+          if(remove.textContent==='Löschen'){remove.textContent='Bestätigen';return}
+          if(persist(views.filter(other=>other!==v)))render()
+        };
+        row.append(go,remove);list.append(row)
+      }
+    };
+    message.textContent='';render();
+    input.value=(this.site?this.$('h2').textContent:this.eye||this.frame?this.rooms[this.index].label:this.plan[this.floor].name).slice(0,40);
+    dialog.onkeydown=e=>e.stopPropagation();
+    this.$('#viewsClose').onclick=()=>dialog.close();
+    dialog.querySelector('form').onsubmit=e=>{
+      e.preventDefault();
+      const name=input.value.trim();
+      if(!name||views.some(v=>v.name===name)){
+        message.textContent='Bitte gib einen neuen Namen ein.';input.select();return
+      }
+      const f=this.$('figure'),frame=this.frame;
+      const view={name,card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
+        camera:this.eye?this.viewIndex:null,eye:this.eye?.toArray(),
+        frame:frame?[frame.min.toArray(),frame.max.toArray()]:null,
+        angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:[this.pan[0]/f.clientWidth,this.pan[1]/f.clientHeight]};
+      if(persist([view,...views]))dialog.close()
+    };
+    dialog.showModal();input.select()
+  }
+  restoreView(v){
+    const vector=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
+    if(!vector([v.angle,v.pitch,v.zoom],3)||v.zoom<=0||!vector(v.pan,2)||
+      (v.eye&&(!vector(v.eye,3)||!Number.isInteger(v.camera)||v.camera<0))||
+      (v.frame&&(!Array.isArray(v.frame)||v.frame.length!==2||!v.frame.every(a=>vector(a,3)))))return false;
+    if(v.floor===null){
+      if(!this.plan[0].site||!this.api.makeSite)return false;
+      if(!this.site)this.showSite();
+      this.garden(v.eye&&this.site.cameras[v.camera-1]?v.camera:v.eye?1:0)
+    }else{
+      const floor=this.plan.findIndex(f=>f.key===v.floor),room=this.plan[floor]?.rooms.findIndex(r=>r.key===v.room);
+      if(floor<0||room<0||v.eye&&!this.plan[floor].rooms[room].views)return false;
+      if(this.floor!==floor)this.build(floor);
+      this.reset();this.eye=null;this.select(room,false);
+      if(v.eye){
+        this.enter(v.camera);
+        if(!this.eye)return false;
+        if(!this.$('#angles button.active'))this.enter(0)
+      }
+    }
+    this.setCard(v.card===true);
+    if(v.eye)this.eye.fromArray(v.eye);
+    this.frame=v.frame?new T.Box3(...v.frame.map(a=>new T.Vector3().fromArray(a))):null;
+    const f=this.$('figure');
+    this.pan=[v.pan[0]*f.clientWidth,v.pan[1]*f.clientHeight];
+    this.angle=v.angle;this.pitch=v.pitch;this.zoom=v.zoom;this.draw();return true
   }
   editGarden(){
     if(!this.h?.user?.is_admin||!this.edits||!this.site)return;

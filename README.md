@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Previewing connected LED strips · 0.36.0
+
+Choose **Streifen ansehen** to test a complete run, including corners. The editor groups strips in the same room when their ends meet within 2 cm, their mounting heights are within 1 cm of the selected strip and they share a light or are all unlinked. It shows the number of segments and their combined length.
+
+Use **Kamerablick** to inspect another segment. Clear **Alle … Abschnitte testen** to preview only the selected strip. Length and height edits apply only to the original selection, even when looking at another segment. The grouping is recalculated as you edit and never changes light assignments.
+
 ## LED strip preview · 0.35.0
 
 In a room with an interior view, select an LED strip under **Einrichtung** and choose **Streifen ansehen**. The camera looks from the side with more free space. For low strips, it moves down to show the light on the floor. Change the length, mounting height, test color and brightness before saving. Choose **Home Assistant** to compare with the linked light. Preview settings never change the actual light.

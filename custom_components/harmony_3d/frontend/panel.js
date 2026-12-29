@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.35.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.35.0';
+import * as T from './three.js?v=0.36.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.36.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -2085,7 +2085,7 @@ class House extends HTMLElement {
     }
     const lamps=(this.placed||[]).map(({entity,halo,bulb})=>{
       const preview=this.editor?.preview;
-      if(preview&&preview.item===bulb.parent.userData.item&&preview.mode!=='live'){
+      if(preview?.targets.has(bulb.parent.userData.item)&&preview.mode!=='live'){
         return preview.mode==='off'||preview.brightness===0?null:[parseInt(preview.color.slice(1),16),preview.brightness/100]
       }
       if((halo||bulb.parent.userData.item.type==='mosaic')&&!entity&&this.draft)return [0xffd29a,.6];

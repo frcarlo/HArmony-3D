@@ -341,6 +341,32 @@ export class Editor{
     this.clock=h.clock;if(h.night>.3){h.clock=720;h.sunlight()}
     this.render();this.view();this.root.querySelector('.tabs button').focus()
   }
+  stripRun(item){
+    // Compare both ends so reversing a segment does not break the run.
+    const ends=i=>[-1,1].map(sign=>this.stripAt(i,i.turn,sign*i.w/2,i.w));
+    const remaining=new Map();
+    for(const {room,halo,bulb} of this.house.placed){
+      const other=bulb.parent.userData.item;
+      if(halo&&room===this.room&&other!==item&&other.entity===item.entity&&Math.abs(other.height-item.height)<=1){
+        remaining.set(other,ends(other))
+      }
+    }
+    const run=[item];
+    for(const segment of run){
+      const points=ends(segment);
+      for(const [other,pair] of remaining){
+        if(!points.some(a=>pair.some(b=>Math.hypot(a.x-b.x,a.z-b.z)<=2)))continue;
+        remaining.delete(other);run.push(other)
+      }
+    }
+    return run
+  }
+  previewTargets(){
+    const p=this.preview;
+    p.run=p.item.type==='strip'?this.stripRun(p.item):[p.item];
+    p.targets=new Set(p.single?[p.item]:p.run);
+    if(!p.targets.has(p.camera))p.camera=p.item
+  }
   previewControls(box,item){
     const h=this.house;
     if(!this.room.views||!h.model)return;
@@ -357,13 +383,40 @@ export class Editor{
         }
         this.message='';
         this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:strip?'#ffca87':'#ce5aff',brightness:100,mode:item.entity?'live':'color'};
-        h.clock=this.clock;this.mark();this.previewCamera();h.sunlight();h.activity(true)
+        this.previewTargets();h.clock=this.clock;this.mark();this.previewCamera();h.sunlight();h.activity(true)
       }
       this.render()
     }});
     toggle.dataset.focus='preview';box.append(toggle);
     if(!this.preview)return;
     const preview=this.preview;
+    if(strip&&preview.run.length>1){
+      const total=preview.run.reduce((sum,i)=>sum+i.w,0);
+      const group=el('input',{type:'checkbox',checked:!preview.single});
+      group.dataset.focus='previewRun';
+      group.onchange=()=>{
+        preview.single=!group.checked;this.previewTargets();this.previewCamera();this.render();h.activity(true)
+      };
+      box.append(el('label',{className:'item'},group,'Alle '+preview.run.length+' Abschnitte testen ('+total+' cm)'));
+      if(!preview.single){
+        const camera=el('select');
+        preview.run.forEach((segment,i)=>{
+          const option=new Option((i?'Abschnitt '+(i+1):'Auswahl')+' · '+segment.w+' cm',String(i));
+          camera.add(option)
+        });
+        camera.value=String(preview.run.indexOf(preview.camera));camera.dataset.focus='previewCamera';
+        camera.onchange=()=>{
+          const next=preview.run[Number(camera.value)];
+          if(!h.stripView(next,this.index)){
+            camera.value=String(preview.run.indexOf(preview.camera));
+            this.message='Kein freier Blick auf diesen Abschnitt.';this.footer();return
+          }
+          this.message='';this.footer();preview.camera=next;this.previewCamera()
+        };
+        box.append(el('label',{className:'field'},'Kamerablick',camera),
+          el('p',{textContent:'Länge und Höhe ändern nur den ausgewählten Abschnitt.'}))
+      }
+    }
     const mode=el('select',{},new Option('Testfarbe','color'),new Option('Aus','off'));
     if(item.entity)mode.add(new Option('Home Assistant','live'));
     if(!item.entity&&preview.mode==='live')preview.mode='color';
@@ -396,7 +449,7 @@ export class Editor{
     box.append(el('p',{textContent:'Die Vorschau schaltet keine Geräte. Testfarbe und Helligkeit werden nicht gespeichert.'}))
   }
   previewCamera(){
-    const h=this.house,{bed,item}=this.preview;
+    const h=this.house,{bed,camera:item}=this.preview;
     const view=bed?[bed.u,137,bed.v,item.x,item.height,item.z]:h.stripView(item,this.index);
     if(!view)return;
     const [x,y,z,tx,ty,tz]=view,dx=tx-x,dz=tz-z;
@@ -681,8 +734,7 @@ export class Editor{
         };
         box.append(el('div',{className:'pair'},dimension('w','Länge (cm)',10,600),dimension('height','Höhe (cm)',3,300)));
         this.entityField(box,item,'entity','Leuchtet mit');
-        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}),
-        );
+        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
         if(!this.preview)box.append(
           el('h3',{textContent:'Am markierten Ende weiterführen'}),
           el('div',{className:'pair'},...[-90,90].map(by=>el('button',{className:'small',textContent:by<0?'↰ Links':'↱ Rechts',onclick:()=>this.extendStrip(item,by)}))),
@@ -773,8 +825,8 @@ export class Editor{
   refresh(){
     this.commit();this.house.furnish();
     if(this.preview?.item.type==='strip'){
-      const item=this.preview.item;
-      if(this.house.stripView(item,this.index))this.previewCamera();
+      this.previewTargets();
+      if(this.house.stripView(this.preview.camera,this.index))this.previewCamera();
       else{
         this.endPreview();
         this.message='Kein freier Blick auf den Streifen. Die Änderung bleibt im Entwurf.'

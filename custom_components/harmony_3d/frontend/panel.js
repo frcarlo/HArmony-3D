@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.44.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.44.0';
+import * as T from './three.js?v=0.45.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.45.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -133,7 +133,16 @@ function renderOpening(piece,states,inside,editing){
   const missing=(item.contact&&!['on','off'].includes(contact))||(item.cover&&position===null);
   plan.visible=!inside&&!editing;detail.visible=!plan.visible;
   plan.material.color.setHex(open?0xe18b35:missing?0x85898b:position!==null&&position<100?0x536e9a:item.contact?0x247966:0x58849a);
-  leaf.rotation.y=open&&!editing?-sign*(item.type==='door'?68:34)*RAD:0;
+  const profile=item.type==='window'&&opening.windowProfile?.(item);
+  if(opening.windowProfile&&item.type==='window'){
+    detail.scale.y=profile?(profile.top-profile.bottom)/122:1;
+    detail.position.y=profile?profile.bottom-84*detail.scale.y:0
+  }
+  leaf.rotation.y=open&&!editing&&!profile?.tilt?-sign*(item.type==='door'?68:34)*RAD:0;
+  // Pivot a hopper sash at the sill, allowing for the scaled frame.
+  leaf.rotation.x=open&&!editing&&profile?.tilt ? 0.12 : 0;
+  leaf.position.z=-87*Math.sin(leaf.rotation.x);
+  leaf.position.y=87*(1-Math.cos(leaf.rotation.x));
   if(curtain){
     const closed=position===null?(item.cover?0:.5):1-position/100;
     curtain.visible=closed>0;curtain.scale.y=116*closed;
@@ -315,7 +324,8 @@ function wallOpenings(model){
       for(const item of cuts){
         if(item.turn%180!==(side?90:0)||Math.abs((side?item.x:item.z)-normal)>item.d/2+depth/2+6)continue;
         const u=side?item.z:item.x,left=u-item.w/2,right=u+item.w/2;
-        const low=item.type==='door'?0:84,high=item.type==='door'?210:206;
+        const profile=item.type==='window'?model.windowProfile?.(item):null;
+        const low=item.type==='door'?0:profile?.bottom??84,high=item.type==='door'?210:profile?.top??206;
         pieces=pieces.flatMap(([a,b,c,d])=>{
           if(left>=b||right<=a||low>=d||high<=c)return [[a,b,c,d]];
           changed=true;
@@ -945,6 +955,7 @@ class House extends HTMLElement {
       const piece=item.floor===level.key&&makePiece(T,item,finishes);if(!piece)continue;
       group.add(piece);
       if(piece.userData.opening){
+        piece.userData.opening.windowProfile=this.model?.windowProfile;
         const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
         this.openings.push({item,piece,room});
         renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft)
@@ -2209,7 +2220,9 @@ class House extends HTMLElement {
     const windows=this.panes.filter(p=>p.room===room);
     if(!windows.length)for(const {item,room:index} of this.openings){
       if(index!==this.index||item.type!=='window')continue;
-      windows.push({localX:item.x,localZ:item.z,width:item.w,h:116,y:144,openness:(coverPosition(states[item.cover])??100)/100})
+      const profile=this.model?.windowProfile?.(item);
+      const h=profile?profile.top-profile.bottom:116,y=profile?(profile.top+profile.bottom)/2:144;
+      windows.push({localX:item.x,localZ:item.z,width:item.w,h,y,openness:(coverPosition(states[item.cover])??100)/100})
     }
     for(const roof of this.roofs)if(roof.room===room)windows.push({localX:roof.x,localZ:roof.z,y:roof.y,width:roof.w,h:roof.d,openness:1});
     const transmission=r=>{

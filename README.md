@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Lock furniture and groups · 0.45.0
+
+In **Raum bearbeiten → Einrichtung**, select an object or group and choose **Sperren** or **Gruppe sperren**, then save. Locked pieces show **Gesperrt** in the list and a blue-gray outline when selected. Dragging, arrow keys and Delete leave them in place. Choose **Entsperren** or **Gruppe entsperren** to edit them again.
+
+Copies start unlocked. Locking does not change device links or live updates. Unlock all connected LED strip segments before changing their shared height or light assignment. This is an editing aid, not an access control.
+
 ## Rotate and duplicate groups · 0.44.0
 
 Select a group member under **Einrichtung**. Rotate the whole arrangement by 15° in either direction or 90° clockwise around the average of its members’ centers. If any piece would leave the room, the group stays in place.

@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 KEY = "harmony_3d.edits"
 AREA = re.compile(r"[a-z0-9_]{1,255}")
 ENTITY = re.compile(r"[a-z0-9_]{1,64}\.[a-z0-9_]{1,255}")
+MOSAIC = re.compile(r"(?:light|switch)\.[a-z0-9_]{1,255}")
 LAMP = re.compile(r"light\.[a-z0-9_]{1,255}")
 APPLIANCES = {
     "dishwasher", "washer", "dryer", "stove", "fridge", "freezer",
@@ -94,6 +95,10 @@ def validate_edits(rooms, items):
             clean["height"] = _number(item.get("height"), 3, 300)
             if clean["d"] != 5 or not 10 <= clean["w"] <= 600:
                 raise ValueError
+        elif clean["type"] == "mosaic":
+            clean["height"] = _number(item.get("height"), 60, 220)
+            if clean["d"] != 5 or not 30 <= clean["w"] <= 180:
+                raise ValueError
         elif "height" in item:
             raise ValueError
         if any(key in item for key in ("contact", "cover", "right")):
@@ -113,7 +118,7 @@ def validate_edits(rooms, items):
                     raise ValueError
                 clean["cover"] = _text(item["cover"], COVER)
         if "entity" in item:
-            clean["entity"] = _text(item["entity"], LAMP)
+            clean["entity"] = _text(item["entity"], MOSAIC if clean["type"] == "mosaic" else LAMP)
         if "status" in item or "remaining" in item:
             if clean["type"] not in APPLIANCES or "entity" in item:
                 raise ValueError

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.30.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.30.0';
+import * as T from './three.js?v=0.31.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.31.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -480,6 +480,7 @@ function dressFurniture(scene,pieces){
       const cover=bedding.reduce((a,b)=>a.box.max.y>b.box.max.y?a:b);
       const {x:w,z:d}=size(cover),centre=cover.box.getCenter(new T.Vector3());
       const alongX=size(pillows[0]).z>size(pillows[0]).x;
+      piece.bedAxis=alongX?'x':'z';
       for(const [offset,width,height,color] of [[0,41,4,0xb77455],[-14,2,4.4,0xf1d6b2],[-9,1,4.4,0xf1d6b2]]){
         const matrix=new T.Matrix4().makeScale(alongX?width:w+1,height,alongX?d+1:width)
           .setPosition(alongX?cover.box.max.x-34+offset:centre.x,cover.box.max.y+height/2-.6,alongX?centre.z:cover.box.max.z-34+offset);
@@ -966,7 +967,8 @@ class House extends HTMLElement {
       const piece=p.bulb.parent,item=piece.userData.item;
       if(!budget||!p.entity||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
       const light=new T.PointLight(0xffd29a,0,p.halo?185:420,p.halo?1.05:1.4);
-      light.position.y=p.halo?item.height:CATALOG[item.type].lamp;
+      light.position.y=item.height??CATALOG[item.type].lamp;
+      if(item.type==='mosaic')light.position.z=15;
       piece.add(light);p.lights.push(light);budget--
     }
     for(const {lights,halo,bulb} of this.placed)if(halo){
@@ -1139,6 +1141,19 @@ class House extends HTMLElement {
     #favorites .viewAction:hover{color:var(--accent)}
     #favorites.modifying :is(#viewSettings,#savedViews),#favorites.sorting :is(form,#viewSettings){display:none}
     #favorites #sortViews{width:100%;color:var(--accent);font-weight:600}
+    #favorites:is(.sorting,.modifying) #viewTransfer{display:none}
+    #viewTransfer{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+    #viewTransfer summary{line-height:36px;color:var(--ink);font-weight:600;justify-content:space-between}
+    #viewTransfer summary::after{content:"";width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+    #viewTransfer[open] summary::after{transform:rotate(225deg)}
+    #viewTransfer p,#transferStatus{font-size:13px;color:var(--soft)}
+    #viewTransfer>div:first-of-type{display:flex;gap:6px}
+    #viewTransfer button{flex:1;padding:0 6px}
+    #viewTransfer button:disabled{opacity:.5;cursor:default}
+    #transferStatus{margin-top:8px}
+    #transferList{max-height:24dvh;overflow:auto;overflow-wrap:anywhere;padding-left:22px}
+    #transferList:empty{display:none}
+    #favorites #applyViews{background:var(--accent);color:white;width:100%}
     #orderActions{display:flex;gap:6px;margin-top:16px}
     #orderActions button{flex:1}
     #favorites #saveOrder{color:white;background:var(--accent)}
@@ -1171,7 +1186,13 @@ class House extends HTMLElement {
     <label id="startLabel">Startansicht<select id="startView"></select></label>
     <button id="sortViews" hidden>Reihenfolge ändern</button></div>
     <div role="alert"></div><div id="savedViews"></div>
-    <div id="orderActions" hidden><button id="cancelOrder">Abbrechen</button><button id="saveOrder">Speichern</button></div></dialog>
+    <div id="orderActions" hidden><button id="cancelOrder">Abbrechen</button><button id="saveOrder">Speichern</button></div>
+    <details id="viewTransfer"><summary>Export und Import</summary>
+    <p>Die JSON-Datei enthält Namen von Räumen und Ansichten sowie Kameradaten. Vorhandene Ansichten bleiben beim Import erhalten.</p>
+    <div><button id="exportViews">Exportieren</button><button id="importViews">Datei wählen</button></div>
+    <input id="viewFile" type="file" accept=".json,application/json" hidden>
+    <div id="transferStatus" role="status"></div><ul id="transferList"></ul>
+    <button id="applyViews" hidden>Ansichten hinzufügen</button></details></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
     <div id="gardenFields"></div><div role="alert"></div>
@@ -1439,6 +1460,22 @@ class House extends HTMLElement {
     this.sunlight(false);
     this.tree()
   }
+  beds(index){
+    const pts=this.parts[index].pts,items=(this.draft||this.edits)?.items||[],beds=[];
+    const add=(item,alongX)=>{
+      const {x,z,w,d,turn=0}=item;
+      if(item.gone||!containsPoint(pts,x,z))return;
+      const a=(turn-(alongX?90:0))*RAD,dx=-Math.sin(a),dz=Math.cos(a),length=alongX?w:d;
+      const point=distance=>[x+dx*distance,z+dz*distance];
+      let offset=length/2+45;
+      while(offset>0&&!containsPoint(pts,...point(offset)))offset-=5;
+      const [u,v]=point(Math.max(0,offset-12)),[tx,tz]=point(-length/2);
+      beds.push({u,v,tx,tz,dx,dz})
+    };
+    for(const piece of this.fixed||[])if(piece.bedAxis)add(piece.current||piece,piece.bedAxis==='x');
+    for(const item of items)if(item.floor===this.plan[this.floor].key&&['bed','single'].includes(item.type))add(item,false);
+    return beds
+  }
   enter(i){
     const views=this.rooms[this.index].views;
     const list=views&&[...views];
@@ -1472,6 +1509,9 @@ class House extends HTMLElement {
         const n=list.length-firstStrip+1;
         list.push([n===1?'Sockel':'Sockel '+n,x+dx*offset,height+Math.min(48,Math.abs(offset)*.35),z+dz*offset,x,height+8,z])
       }
+      this.beds(this.index).forEach(({u,v,tx,tz},n)=>{
+        list.push([n?'Fußende '+(n+1):'Fußende',u,137,v,tx,109,tz,.9])
+      });
     }
     if(!this.model||!list||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
@@ -1707,6 +1747,76 @@ class House extends HTMLElement {
     }
     return true
   }
+  // Only transfer camera data. Never copy arbitrary fields from browser storage or a file.
+  portableView(v){
+    const vector=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<=1e6);
+    if(typeof v?.name!=='string'||!v.name.trim()||v.name.length>40||
+      !vector([v.angle,v.pitch,v.zoom],3)||Math.abs(v.pitch)>Math.PI/2||v.zoom<.1||v.zoom>10||
+      !vector(v.pan,2)||v.pan.some(x=>Math.abs(x)>5))return null;
+    const site=v.floor===null,room=this.plan.find(f=>f.key===v.floor)?.rooms.find(r=>r.key===v.room);
+    if(site?!(this.plan[0].site&&this.api.makeSite):!room)return null;
+    if(v.eye!=null&&(!vector(v.eye,3)||!Number.isInteger(v.camera)||v.camera<(site?1:0)||
+      v.camera>10000||(!site&&!room.views)))return null;
+    if(v.frame!=null&&(site||v.eye||!Array.isArray(v.frame)||v.frame.length!==2||
+      !v.frame.every(a=>vector(a,3))||[0,2].some(i=>v.frame[1][i]<=v.frame[0][i])))return null;
+    return {name:v.name.trim(),floor:v.floor,room:room?.key,start:v.start===true,card:v.card===true,
+      eye:v.eye??undefined,camera:v.eye?v.camera:null,frame:v.frame??null,
+      angle:v.angle,pitch:v.pitch,zoom:v.zoom,pan:v.pan}
+  }
+  viewTransfer(views,commit){
+    const dialog=this.$('#favorites'),section=this.$('#viewTransfer'),file=this.$('#viewFile');
+    const status=this.$('#transferStatus'),preview=this.$('#transferList'),apply=this.$('#applyViews');
+    const download=this.$('#exportViews'),choose=this.$('#importViews');
+    const format='harmony-3d-views-v1',limit=1024*1024;
+    let pending=[];
+    const reset=()=>{
+      file.value='';pending=[];preview.replaceChildren();status.textContent='';apply.hidden=true
+    };
+    section.open=false;reset();download.disabled=!views.length;
+    download.onclick=()=>{
+      reset();
+      const items=views.map(v=>this.portableView(v)).filter(Boolean);
+      const blob=new Blob([JSON.stringify({format,views:items},null,2)],{type:'application/json'});
+      if(!items.length||blob.size>limit){
+        status.textContent=items.length?'Die Datei wäre größer als 1 MB.':'Keine passenden Ansichten gefunden.';return
+      }
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(blob);link.download='HArmony-3D-Ansichten.json';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      status.textContent=items.length+' von '+views.length+' Ansichten exportiert.'
+    };
+    choose.onclick=()=>{reset();file.click()};
+    file.onchange=async()=>{
+      const selected=file.files[0];
+      if(!selected)return;
+      if(selected.size>limit){status.textContent='Die Datei darf höchstens 1 MB groß sein.';return}
+      let data;
+      try{data=JSON.parse(await selected.text())}catch{}
+      if(!dialog.open||file.files[0]!==selected)return;
+      if(data?.format!==format||!Array.isArray(data.views)){
+        status.textContent='Bitte wähle eine HArmony-3D-Datei mit Lieblingsansichten.';return
+      }
+      const names=new Set(views.map(v=>v.name));
+      let hasStart=views.some(v=>v.start),duplicates=0,invalid=0;
+      for(const entry of data.views){
+        const view=this.portableView(entry);
+        if(!view){invalid++;continue}
+        if(names.has(view.name)){duplicates++;continue}
+        names.add(view.name);
+        view.start=view.start&&!hasStart;hasStart||=view.start;
+        pending.push(view);
+        const item=document.createElement('li');
+        item.textContent=view.name+(view.start?' (Startansicht)':'');preview.append(item)
+      }
+      status.textContent=pending.length+' neu · '+duplicates+' schon vorhanden · '+invalid+' ungültig oder unpassend';
+      apply.hidden=!pending.length;
+      (pending.length?apply:status).scrollIntoView({block:'nearest'})
+    };
+    apply.onclick=()=>{
+      if(!pending.length)return;
+      if(commit([...views,...pending]))dialog.close()
+    }
+  }
   savedViews(){
     const key='views.v1.'+(this.h?.user?.id||'local'),snapshot=store(key);
     let views=[];
@@ -1789,6 +1899,10 @@ class House extends HTMLElement {
     const render=()=>{
       dialog.classList.remove('sorting');actions.hidden=true;
       sort.hidden=views.length<2;
+      this.viewTransfer(views,next=>{
+        if(persist(next))return true;
+        message.scrollIntoView({block:'nearest'});return false
+      });
       this.$('#startLabel').hidden=!views.length||!this.h?.user?.id;
       start.replaceChildren(new Option('Standardübersicht',''));
       for(const v of views)start.add(new Option(v.name,v.name));
@@ -1965,8 +2079,8 @@ class House extends HTMLElement {
       const position=coverPosition(h.states[item.cover]);
       if(position!==null&&position<100)found.blind ||= 1
     }
-    const lamps=(this.placed||[]).map(({entity,halo})=>{
-      if(halo&&!entity&&this.draft)return [0xffd29a,.6];
+    const lamps=(this.placed||[]).map(({entity,halo,bulb})=>{
+      if((halo||bulb.parent.userData.item.type==='mosaic')&&!entity&&this.draft)return [0xffd29a,.6];
       const s=entity&&h.states[entity];
       return s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null
     });
@@ -2042,6 +2156,9 @@ class House extends HTMLElement {
         if(wash){wash.color.setHex(hex);wash.opacity=b*.74}
         bulb.material.color.setHex(b?0x191919:0xa9aba9);
         bulb.material.emissive.setHex(hex).multiplyScalar(1.6*b)
+      }else if(bulb.parent.userData.item.type==='mosaic'){
+        bulb.material.color.setHex(b?0x353535:0xd4d8df);
+        bulb.material.emissive.setHex(hex).multiplyScalar(1.35*b)
       }else bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
       for(const light of lights){
         light.color.setHex(hex);light.intensity=b*(halo?Math.min(135,bulb.scale.x/lights.length*1.6):1500)

@@ -59,9 +59,21 @@ Extended model packages can assign additional area or entity IDs to a room under
 ## Editing rooms · 0.13.0
 Administrators find the "Raum bearbeiten" (Edit room) button in the room card. Under "Geräte" (Devices) you can choose the room's Home Assistant area. Individual devices can be hidden or added from other areas. This only changes what the panel displays; the areas in Home Assistant remain untouched.
 
-Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom fixtures, plants and lamps. A tap places the piece of furniture in the room. You can drag it in the model, move it with the arrow keys, rotate it and adjust its width and depth. A ceiling, floor or table lamp can be linked to a light in the room and then glows in its position with that light's color and brightness. Up to eight linked lamps per floor cast light into the room; any others only glow themselves.
+Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, bathroom fixtures, plants and lamps. A tap places the piece of furniture in the room. You can drag it in the model, move it with the arrow keys, rotate it and adjust its width and depth. A ceiling, floor or table lamp can be linked to a light in the room and then glows in its position with that light's color and brightness. Up to eight linked lamps per floor cast light into the room; any others only glow themselves.
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
+
+## Bed views and LED mosaics · 0.31.0
+
+In a room with an interior camera and a recognized bed, select **Fußende** to look toward the pillows. The viewpoint follows rotated and moved beds.
+
+Open **Raum bearbeiten → Einrichtung → Lampen → LED-Mosaik**. In a bedroom the mosaic starts above the head of the bed. Set the width and center height in centimeters and choose a Home Assistant light or switch under **Leuchtet mit**. Lights can supply brightness and RGB color. A switch supplies on/off only. Use **Über dem Kopfende** to realign the mosaic after moving the bed. Save and open the interior view to see it on the wall.
+
+## Transferring favorites · 0.31.0
+
+Open the star menu and expand **Export und Import**. Choose **Exportieren** to download a JSON file with your compatible favorites, their order and the start view preference. Keep the file private. It contains floor, room and favorite names and camera coordinates.
+
+On another device with the same model, choose **Datei wählen** and review the list. Select **Ansichten hinzufügen** to append the new views, or close the dialog to cancel. Existing names, incompatible views and invalid entries are skipped. An existing start view takes priority. Files are processed locally in the browser and are limited to 1 MB.
 
 ## Reordering favorites · 0.30.0
 
@@ -123,7 +135,7 @@ Wood, tile and stone floors reflect light differently. The “Schatten” switch
 
 ## LED strips · 0.21.0
 
-Open "Raum bearbeiten" → "Möbel" → "Lampen" → "LED-Streifen". Drag the strip into place or use "An der nächsten Wand ausrichten" to align it with a wall. Set the length (10–600 cm) and mounting height above the floor (3–300 cm). For indirect lighting, leave a small gap between the strip and the surface.
+Open "Raum bearbeiten" → "Einrichtung" → "Lampen" → "LED-Streifen". Drag the strip into place or use "An der nächsten Wand ausrichten" to align it with a wall. Set the length (10–600 cm) and mounting height above the floor (3–300 cm). For indirect lighting, leave a small gap between the strip and the surface.
 
 Under "Leuchtet mit", search for a Home Assistant light by name or entity ID. An unlinked strip has a warm preview in the editor. A linked strip follows the light’s state, color and brightness. Tap it in the model to open the light’s Home Assistant dialog.
 
@@ -133,7 +145,7 @@ Lamps and strips share eight light sources per floor. The first eight linked fix
 
 ## Windows, doors and roller shutters · 0.20.0
 
-Open "Raum bearbeiten" → "Möbel" → "Fenster, Türen und Rollläden". Place a window, door or roller shutter near a wall and choose "An der nächsten Wand ausrichten" to align it. Use "Anschlag rechts" for hinges on the right.
+Open "Raum bearbeiten" → "Einrichtung" → "Fenster, Türen und Rollläden". Place a window, door or roller shutter near a wall and choose "An der nächsten Wand ausrichten" to align it. Use "Anschlag rechts" for hinges on the right.
 
 Search for a binary sensor under "Fensterkontakt" or "Türkontakt". A window can also have its own cover entity under "Rollladen". For an existing window in the model, you can place a separate roller shutter at the window. Matching exterior windows then show individual positions instead of the room average.
 
@@ -147,7 +159,7 @@ These details are generated locally from the existing geometry. No new import is
 
 ## Linking household appliances · 0.18.0
 
-Open "Raum bearbeiten" (Edit room) → "Möbel" (Furniture) and select a household appliance from the catalog or a catalog appliance that is already placed. Under "Betriebszustand" (Operating state) you can search by name or entity ID. Choose the entity that reports actual operation. A socket that is switched on only shows that the appliance is receiving power.
+Open "Raum bearbeiten" (Edit room) → "Einrichtung" (Furnishings) and select a household appliance from the catalog or a catalog appliance that is already placed. Under "Betriebszustand" (Operating state) you can search by name or entity ID. Choose the entity that reports actual operation. A socket that is switched on only shows that the appliance is receiving power.
 
 Optionally, you can select a second sensor for the remaining time or end time. Minutes, seconds, milliseconds, hours, durations in HH:MM or HH:MM:SS format and timestamps are supported. A timestamp always refers to real time, even if you change the position of the sun.
 
@@ -159,7 +171,7 @@ In the private house model, the upper floor and attic show wooden floorboards, t
 Soft shadows under the furniture follow changes made in the editor. You can turn them off together with the sun shadows via "Sonnenstand" (Sun position) and "Schatten" (Shadows). Shadows already drawn into the model remain visible.
 
 ## Changing the model's furniture, household appliances and bathroom · 0.16.0
-Under "Raum bearbeiten" (Edit room) → "Möbel" (Furniture) you can now also move, rotate, resize and remove the furniture from an extended model package. A tap in the model selects it. "Wie im Modell" (As in the model) undoes changes; removed pieces are listed under "Entfernt" (Removed) and can be restored. The imported model itself remains unchanged. Parts that touch each other count as one piece, so a kitchen run moves as a whole. Anything that hangs on the wall only in the interior view, such as the model's wall cabinets, is not included.
+Under "Raum bearbeiten" (Edit room) → "Einrichtung" (Furnishings) you can now also move, rotate, resize and remove the furniture from an extended model package. A tap in the model selects it. "Wie im Modell" (As in the model) undoes changes; removed pieces are listed under "Entfernt" (Removed) and can be restored. The imported model itself remains unchanged. Parts that touch each other count as one piece, so a kitchen run moves as a whole. Anything that hangs on the wall only in the interior view, such as the model's wall cabinets, is not included.
 
 New in the catalog are dishwasher, stove, refrigerator, chest freezer, sink, base and wall cabinet, range hood, microwave, coffee machine, dryer and robot vacuum.
 

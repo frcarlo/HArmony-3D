@@ -79,6 +79,7 @@ export const CATALOG={
   wallcabinet:{name:'Oberschrank',w:60,d:36,wall:true,make:(w,d)=>[['b',0,145,0,w,70,d-2,WOOD],...Array.from({length:Math.max(1,Math.round(w/50))},(_,i)=>{const n=Math.max(1,Math.round(w/50));return ['b',-w/2+w*(i+.5)/n,147,d/2-.4,w/n-2,66,1.4,WHITE]})]},
   hood:{name:'Dunstabzug',w:60,d:48,wall:true,make:(w,d)=>[['b',0,150,0,w,7,d,METAL],['b',0,157,-d/4,w*.4,80,d*.45,METAL]]},
   robot:{name:'Saugroboter',min:[30,39],w:35,d:42,make:(w,d)=>[['b',0,0,-d/2+5,w*.6,12,10,BLACK],['c',0,1,4,w,8,w,BLACK],['c',0,9,4,w*.3,2,w*.3,METAL]]},
+  mosaic:{name:'LED-Mosaik',w:100,d:5,min:[30,5],wall:true,lamp:145,make:()=>[]},
   strip:{name:'LED-Streifen',w:120,d:5,min:[10,5],lamp:225,make:()=>[],glow:(w,d,y=225)=>['b',0,y-.25,0,w,.5,1]},
   pendant:{name:'Deckenlampe',w:45,d:45,free:true,lamp:192,make:()=>[],glow:(w,d)=>['s',0,180,0,w,24,d],cord:[204,46]},
   floorlamp:{name:'Stehlampe',w:40,d:40,free:true,lamp:148,make:(w,d)=>[['c',0,0,0,w*.7,3,d*.7,DARK],['c',0,3,0,3,135,3,DARK]],glow:(w,d)=>['c',0,132,0,w,30,d]},
@@ -89,11 +90,12 @@ CATALOG.model={name:'Möbelstück'};
 const APPLIANCES=new Set(['dishwasher','washer','dryer','stove','fridge','freezer','hood','microwave','coffee','robot']);
 const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
   ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
-  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Fenster, Türen und Rollläden',['window','door','blind']],['Lampen',['pendant','floorlamp','tablelamp','strip']]];
+  ['Bad',['bathtub','shower','toilet','washbasin','doublebasin','mirror','towelrail']],['Fenster, Türen und Rollläden',['window','door','blind']],['Lampen',['pendant','floorlamp','tablelamp','strip','mosaic']]];
 // Smallest size in cm, below it fixed details such as handles and doors would stick out.
 const smallest=(item,k)=>CATALOG[item.type].min?.[k]??Math.max(4,Math.round((item.type==='model'?item[k?'d':'w']:CATALOG[item.type][k?'d':'w'])*.5));
 // Height range of a catalogue piece above its own base.
 export const heights=item=>{
+  if(item.type==='mosaic')return [item.height-item.w*.325,item.height+item.w*.325];
   const type=CATALOG[item.type],list=[...type.make(item.w,item.d),...(type.glow?[type.glow(item.w,item.d,item.height)]:[])];
   return [Math.min(...list.map(p=>p[2])),Math.max(...list.map(p=>p[2]+p[5]))]
 };
@@ -171,6 +173,21 @@ export function makePiece(T,item,finishes={}){
     });
     mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
   }}
+  if(item.type==='mosaic'){
+    // Flat-topped hexagons in staggered columns, with a slim dark rim.
+    const radius=w/8,tiles=[];
+    for(let i=-2;i<=2;i++)for(let j=0;j<(i%2?2:3);j++){
+      tiles.push([1.5*i*radius,(j-(i%2?.5:1))*Math.sqrt(3)*radius+item.height])
+    }
+    for(const face of [false,true]){
+      const r=radius*(face?.91:.985);
+      const mesh=new T.InstancedMesh(new T.CylinderGeometry(r,r,face?.55:2,6),
+        new T.MeshStandardMaterial({color:face?0xd4d8df:0x454451,roughness:.55}),tiles.length);
+      tiles.forEach(([x,y],i)=>mesh.setMatrixAt(i,matrix.makeRotationX(Math.PI/2).multiply(new T.Matrix4().makeRotationY(Math.PI/6)).setPosition(x,y,face?1.1:0)));
+      mesh.userData.entity=item.entity;group.add(mesh);
+      if(face)group.userData.bulb=mesh
+    }
+  }
   if(type.glow){
     const [shape,x,y,z,a,h,b]=type.glow(w,d,item.height),bulb=new T.Mesh(shapes[shape](),new T.MeshStandardMaterial({color:0xf3e7d2,roughness:.6}));
     bulb.scale.set(a,h,b);bulb.position.set(x,y+h/2,z);group.add(bulb);group.userData.bulb=bulb;
@@ -220,6 +237,7 @@ export function movePiece(group){
 }
 // Small view of a catalogue entry, from the front for pieces on the wall and from the top for all others.
 function thumbnail(type){
+  if(type===CATALOG.mosaic)return '<svg viewBox="0 0 64 48" aria-hidden="true">'+[0,1,2,3,4].map(i=>Array.from({length:i%2?2:3},(_,j)=>'<path transform="translate('+(11+i*10.5)+' '+(12+12*j+(i%2?6:0))+')" fill="'+['#d39bdf','#88bbf0','#7dd7d4','#ffcb88'][(i+j)%4]+'" d="M-6.5 0 -3.25 -5.6H3.25L6.5 0 3.25 5.6H-3.25Z"/>').join('')).join('')+'</svg>';
   if(type===CATALOG.strip)return '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M7 36V13H57" fill="none" stroke="#847861" stroke-width="9" stroke-linejoin="round"/><path d="M7 36V13H57" fill="none" stroke="#ffdb8d" stroke-width="6"/><path d="M7 35V13H57" fill="none" stroke="#fff9dc" stroke-width="3" stroke-dasharray="4 3"/></svg>';
   if(type.wall||type.front){
     const parts=type.make(type.w,type.d).sort((a,b)=>a[3]-b[3]),low=Math.min(...parts.map(p=>p[2])),high=Math.max(...parts.map(p=>p[2]+p[5])),size=Math.max(type.w,high-low)*1.12;
@@ -317,7 +335,7 @@ export class Editor{
   render(){
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
     this.body=el('div');this.foot=el('div',{className:'finish'});
-    const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Möbel']].map(([id,name])=>{
+    const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung']].map(([id,name])=>{
       const b=el('button',{textContent:name,onclick:()=>{this.tab=id;this.selected=null;this.mark();this.render()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
@@ -448,7 +466,7 @@ export class Editor{
       const words=input.value.trim().toLowerCase().split(/\s+/),matches=[];
       for(const id of Object.keys(ha.states)){
         if(key==='entity'){
-          if(!id.startsWith('light.'))continue
+          if(!id.startsWith('light.')&&!(item.type==='mosaic'&&id.startsWith('switch.')))continue
         }else if(key==='contact'){
           if(!id.startsWith('binary_sensor.')||!['door','garage_door','window','opening',undefined,null].includes(ha.states[id].attributes.device_class))continue
         }else if(key==='cover'){
@@ -492,7 +510,20 @@ export class Editor{
         }});
         b.setAttribute('aria-label',label);b.dataset.focus='turn'+by;return b
       };
-      if(item.type==='strip'){
+      if(item.type==='mosaic'){
+        const dimension=(key,label,min,max)=>{
+          const input=el('input',{type:'number',min,max,value:item[key],onchange:()=>{
+            if(!input.value){input.value=item[key];return}
+            item[key]=Math.max(min,Math.min(max,Math.round(+input.value)));
+            this.settle(item);this.refresh()
+          }});
+          input.dataset.focus=key;return el('label',{className:'field'},label,input)
+        };
+        box.append(el('div',{className:'pair'},dimension('w','Breite (cm)',30,180),dimension('height','Mitte (cm)',60,220)));
+        this.entityField(box,item,'entity','Leuchtet mit');
+        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
+        h.beds(this.index).forEach((bed,n)=>box.append(el('button',{className:'plain',textContent:'Über dem Kopfende'+(n?' '+(n+1):''),onclick:()=>this.alignWall(item,bed)})))
+      }else if(item.type==='strip'){
         const dimension=(key,label,min,max)=>{
           const input=el('input',{type:'number',min,max,step:1,value:item[key],onchange:()=>{
             if(!input.value){input.value=item[key];return}
@@ -531,7 +562,7 @@ export class Editor{
         this.entityField(box,item,'status','Betriebszustand');
         if(item.status)this.entityField(box,item,'remaining','Restlaufzeit oder Endzeit (optional)')
       }
-      if(type.lamp&&item.type!=='strip'){
+      if(type.lamp&&item.type!=='strip'&&item.type!=='mosaic'){
         const ids=this.lights();if(item.entity&&!ids.includes(item.entity))ids.push(item.entity);
         const select=el('select',{onchange:()=>{if(select.value)item.entity=select.value;else delete item.entity;this.refresh()}},new Option('Ohne Verknüpfung',''),...ids.map(id=>new Option(this.name(id),id)));
         select.value=item.entity||'';select.dataset.focus='entity';box.append(el('label',{className:'field'},'Leuchtet mit',select))
@@ -547,7 +578,7 @@ export class Editor{
       const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
       b.setAttribute('aria-pressed',i===this.selected);b.dataset.focus=i.type+k;return b
     };
-    if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Möbel in diesem Raum'}),...pieces.map(row));
+    if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Einrichtung in diesem Raum'}),...pieces.map(row));
     if(given.length){
       const box=el('details',{open:!!this.given||item?.type==='model',ontoggle:()=>this.given=box.open},el('summary',{textContent:'Aus dem Modell ('+given.length+')'}),...given.map(row));this.body.append(box)
     }
@@ -566,10 +597,13 @@ export class Editor{
     if(this.draft.items.length>=500){this.message=FULL;this.footer();return}
     this.message='';
     const {w,d,lamp}=CATALOG[id],h=this.house,r=this.room,item={floor:h.plan[h.floor].key,type:id,x:Math.round(r.x),z:Math.round(r.y),turn:0,w,d};
-    if(id==='strip')item.height=lamp;
+    if(id==='strip'||id==='mosaic')item.height=lamp;
     else if(lamp){
       const used=new Set(this.draft.items.map(i=>i.entity)),free=this.lights().find(e=>!used.has(e));
       if(free)item.entity=free
+    }
+    if(id==='mosaic'&&h.beds(this.index).length){
+      this.draft.items.push(item);this.selected=item;this.alignWall(item,h.beds(this.index)[0]);h.$('aside').scrollTop=0;return
     }
     if(CATALOG[id].on){if(!this.onTop(item)){this.settle(item,true);this.message='Keine freie Abstellfläche gefunden. Das Stück steht auf dem Boden und lässt sich auf ein Möbel ziehen.'}}
     else if((CATALOG[id].free||!this.againstWall(item))&&!this.settle(item,true))this.message='Kein freier Platz in diesem Raum. Das Stück überschneidet sich mit anderen Möbeln.';
@@ -641,17 +675,18 @@ export class Editor{
     }
     return false
   }
-  // Project onto the nearest wall segment long enough for the opening.
-  alignWall(item){
+  // For a bed, prefer the wall behind the pillows over a closer side wall.
+  alignWall(item,head){
     const pts=this.part.pts,margin=item.w/2+2,gap=item.d/2+(item.type==='strip'?12:5);
     let best;
     pts.forEach(([a,b],i)=>{
       const [x,z]=pts[(i+1)%pts.length],len=Math.hypot(x-a,z-b);
       if(len<2*margin)return;
-      const u=(x-a)/len,v=(z-b)/len,t=Math.max(margin,Math.min(len-margin,(item.x-a)*u+(item.z-b)*v));
+      const u=(x-a)/len,v=(z-b)/len,t=Math.max(margin,Math.min(len-margin,((head?.tx??item.x)-a)*u+((head?.tz??item.z)-b)*v));
       for(const s of [-1,1]){
         const spot={x:Math.round(a+u*t-v*s*gap),z:Math.round(b+v*t+u*s*gap),turn:(Math.round(Math.atan2(v*s,u*s)/RAD)+360)%360};
-        const distance=Math.hypot(item.x-spot.x,item.z-spot.z);
+        if(head&&(-v*s*head.dx+u*s*head.dz)<.7)continue;
+        const distance=Math.hypot((head?.tx??item.x)-spot.x,(head?.tz??item.z)-spot.z);
         if((!best||distance<best.distance)&&this.fits({...item,...spot},spot.x,spot.z))best={spot,distance}
       }
     });

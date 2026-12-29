@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.31.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.31.0';
+import * as T from './three.js?v=0.32.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.32.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -2158,10 +2158,12 @@ class House extends HTMLElement {
         bulb.material.emissive.setHex(hex).multiplyScalar(1.6*b)
       }else if(bulb.parent.userData.item.type==='mosaic'){
         bulb.material.color.setHex(b?0x353535:0xd4d8df);
-        bulb.material.emissive.setHex(hex).multiplyScalar(1.35*b)
+        const {spill}=bulb.parent.userData;
+        spill.color.setHex(hex);spill.opacity=.32*b;
+        bulb.material.emissive.setHex(hex).addScalar(.45*b).multiplyScalar(3.2*b)
       }else bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
       for(const light of lights){
-        light.color.setHex(hex);light.intensity=b*(halo?Math.min(135,bulb.scale.x/lights.length*1.6):1500)
+        light.color.setHex(hex);light.intensity=b*(halo?Math.min(135,bulb.scale.x/lights.length*1.6):bulb.parent.userData.spill?340:1500)
       }
     });
     this.indoorLight();

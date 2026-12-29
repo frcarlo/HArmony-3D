@@ -80,7 +80,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -91,13 +91,19 @@ def validate_edits(rooms, items):
             "w": _number(item.get("w"), 5, 1000),
             "d": _number(item.get("d"), 5, 1000),
         }
+        if "pattern" in item:
+            pattern = _text(item["pattern"], re.compile(r"(?:[01]{10}|[01]{13}|[01]{15})"))
+            if clean["type"] != "mosaic" or "1" not in pattern:
+                raise ValueError
+            clean["pattern"] = pattern
         if clean["type"] == "strip":
             clean["height"] = _number(item.get("height"), 3, 300)
             if clean["d"] != 5 or not 10 <= clean["w"] <= 600:
                 raise ValueError
         elif clean["type"] == "mosaic":
             clean["height"] = _number(item.get("height"), 60, 220)
-            if clean["d"] != 5 or not 30 <= clean["w"] <= 180:
+            max_width = 90 if len(clean.get("pattern", "")) == 10 else 180
+            if clean["d"] != 5 or not 30 <= clean["w"] <= max_width:
                 raise ValueError
         elif "height" in item:
             raise ValueError

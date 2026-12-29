@@ -95,7 +95,10 @@ const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','
 const smallest=(item,k)=>CATALOG[item.type].min?.[k]??Math.max(4,Math.round((item.type==='model'?item[k?'d':'w']:CATALOG[item.type][k?'d':'w'])*.5));
 // Height range of a catalogue piece above its own base.
 export const heights=item=>{
-  if(item.type==='mosaic')return [item.height-item.w*.325,item.height+item.w*.325];
+  if(item.type==='mosaic'){
+    const half=mosaicLayout(item).height/2;
+    return [item.height-half,item.height+half]
+  }
   const type=CATALOG[item.type],list=[...type.make(item.w,item.d),...(type.glow?[type.glow(item.w,item.d,item.height)]:[])];
   return [Math.min(...list.map(p=>p[2])),Math.max(...list.map(p=>p[2]+p[5]))]
 };
@@ -142,6 +145,25 @@ export function cushion(T){
 
 const LOOKS={wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
 // One piece of furniture as a few instanced meshes, one per shape and surface, so it stays cheap to draw and to move.
+// Local coordinates are shared by the wall model and its front-facing editor.
+function mosaicLayout(item){
+  const mask=item.pattern??'1'.repeat(13),square=mask.length===15;
+  if(mask.length===10){
+    // Trace the continuous S from the upper right to the lower left.
+    const radius=item.w/6.5,step=Math.sqrt(3)*radius;
+    const path=[[1,.5],[0,0],[-1,.5],[-1,1.5],[-1,2.5],[0,3],[0,4],[0,5],[-1,5.5],[-2,5]];
+    const tiles=path.map(([col,row])=>[(col+.5)*1.5*radius,(2.75-row)*step]);
+    return {mask,square,radius,tiles,height:6.5*step}
+  }
+  const radius=item.w/(square?10:8),tiles=[];
+  for(let col=-2;col<=2;col++){
+    const rows=!square&&col%2?2:3;
+    for(let row=0;row<rows;row++){
+      tiles.push([col*radius*(square?2:1.5),((rows-1)/2-row)*radius*(square?2:Math.sqrt(3))])
+    }
+  }
+  return {mask,square,radius,tiles,height:item.w*(square?.6:3*Math.sqrt(3)/8)}
+}
 export function makePiece(T,item,finishes={}){
   const type=CATALOG[item.type];if(!type?.make)return null;
   const group=new T.Group(),{w,d}=item,shapes={p:()=>cushion(T),b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
@@ -174,19 +196,28 @@ export function makePiece(T,item,finishes={}){
     mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
   }}
   if(item.type==='mosaic'){
-    // Flat-topped hexagons in staggered columns, with a slim dark rim.
-    const radius=w/8,tiles=[];
-    for(let i=-2;i<=2;i++)for(let j=0;j<(i%2?2:3);j++){
-      tiles.push([1.5*i*radius,(j-(i%2?.5:1))*Math.sqrt(3)*radius+item.height])
-    }
+    const layout=mosaicLayout(item),{radius,square,mask}=layout;
+    const tiles=layout.tiles.filter((_,i)=>mask[i]==='1');
     for(const face of [false,true]){
-      const r=radius*(face?.91:.985);
-      const mesh=new T.InstancedMesh(new T.CylinderGeometry(r,r,face?.55:2,6),
-        new T.MeshStandardMaterial({color:face?0xd4d8df:0x454451,roughness:.55}),tiles.length);
-      tiles.forEach(([x,y],i)=>mesh.setMatrixAt(i,matrix.makeRotationX(Math.PI/2).multiply(new T.Matrix4().makeRotationY(Math.PI/6)).setPosition(x,y,face?1.1:0)));
+      const r=radius*(face?(mask.length===10?.97:.91):.985),depth=face?.55:2;
+      const shape=square?new T.BoxGeometry(2*r,2*r,depth):new T.CylinderGeometry(r,r,depth,6);
+      const mesh=new T.InstancedMesh(shape,
+        new T.MeshStandardMaterial({color:face?0xd4d8df:mask.length===10?0xb5b3c2:0x454451,roughness:.55}),tiles.length);
+      matrix.identity();
+      if(!square)matrix.makeRotationX(Math.PI/2).multiply(new T.Matrix4().makeRotationY(Math.PI/6));
+      tiles.forEach(([x,y],i)=>mesh.setMatrixAt(i,matrix.setPosition(x,y+item.height,face?1.1:0)));
       mesh.userData.entity=item.entity;group.add(mesh);
       if(face)group.userData.bulb=mesh
     }
+    // A soft pool behind each diffuser follows the active cells, even on a sparse pattern.
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+    const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+    gradient.addColorStop(0,'#fff');gradient.addColorStop(.4,'#ffffff60');gradient.addColorStop(1,'#ffffff00');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+    const spill=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+    const glow=new T.InstancedMesh(new T.PlaneGeometry(radius*6,radius*6),spill,tiles.length);
+    tiles.forEach(([x,y],i)=>glow.setMatrixAt(i,matrix.makeTranslation(x,y+item.height,-1.1)));
+    glow.raycast=()=>{};group.add(glow);group.userData.spill=spill
   }
   if(type.glow){
     const [shape,x,y,z,a,h,b]=type.glow(w,d,item.height),bulb=new T.Mesh(shapes[shape](),new T.MeshStandardMaterial({color:0xf3e7d2,roughness:.6}));
@@ -255,6 +286,11 @@ const el=(tag,props={},...children)=>{const e=Object.assign(document.createEleme
 export const EDITOR_CSS=`
 .editing :is(nav,#info,#cards,#angles),.editing figure button,.editing aside>:not(#editor){display:none!important}
 #editor [type=search]{scroll-margin-top:34px}#editor h3{font-size:14px;margin:18px 0 4px}
+#editor .tileMap{position:relative;width:100%;aspect-ratio:8/5.3;margin:10px 0}
+#editor .tileMap button{position:absolute;min-height:0;padding:0;transform:translate(-50%,-50%);aspect-ratio:1;border-radius:4px;background:var(--line)}
+#editor .tileMap.hex button{clip-path:polygon(0 50%,25% 7%,75% 7%,100% 50%,75% 93%,25% 93%)}
+#editor .tileMap button[aria-pressed=true]{background:linear-gradient(145deg,#ffe6aa,#ed9b40)}
+#editor .tileMap button:focus-visible{box-shadow:inset 0 0 0 6px var(--accent)}
 .tabs{display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--fill);margin-top:12px}
 .tabs button{flex:1;height:36px;border-radius:13px;background:none;font-weight:600}.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
 #editor input:not([type=checkbox]),#editor select{width:100%;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:inherit;font:inherit;margin:0}
@@ -519,7 +555,31 @@ export class Editor{
           }});
           input.dataset.focus=key;return el('label',{className:'field'},label,input)
         };
-        box.append(el('div',{className:'pair'},dimension('w','Breite (cm)',30,180),dimension('height','Mitte (cm)',60,220)));
+        const {mask,square,tiles,radius,height}=mosaicLayout(item),tall=mask.length===10;
+        box.append(el('div',{className:'pair'},dimension('w','Breite (cm)',30,tall?90:180),dimension('height','Mitte (cm)',60,220)));
+        const shape=el('select',{},new Option('Waben','13'),new Option('Quadrate','15'),new Option('S-Form · 10 Waben','10'));
+        shape.value=String(mask.length);shape.dataset.focus='shape';
+        shape.onchange=()=>{
+          item.pattern='1'.repeat(Number(shape.value));
+          if(shape.value==='10')item.w=40;
+          this.settle(item);this.refresh()
+        };
+        const map=el('div',{className:'tileMap'+(square?'':' hex')});
+        Object.assign(map.style,{aspectRatio:String(item.w/height),maxWidth:tall?'150px':'100%',marginInline:'auto'});
+        tiles.forEach(([x,y],i)=>{
+          const on=mask[i]==='1',button=el('button',{type:'button',onclick:()=>{
+            const next=mask.slice(0,i)+(on?'0':'1')+mask.slice(i+1);
+            if(!next.includes('1'))return;
+            item.pattern=next;this.refresh()
+          }});
+          button.dataset.focus='tile'+i;
+          button.setAttribute('aria-label','Lichtfeld '+(i+1));button.setAttribute('aria-pressed',String(on));
+          button.disabled=on&&mask.indexOf('1')===mask.lastIndexOf('1');
+          Object.assign(button.style,{width:192*radius/item.w+'%',left:50+100*x/item.w+'%',top:50-100*y/height+'%'});
+          map.append(button)
+        });
+        box.append(el('label',{className:'field'},'Form',shape),el('h3',{textContent:mask.split('1').length-1+' von '+mask.length+' Feldern · '+Math.round(height)+' cm hoch'}),
+          el('p',{textContent:'Felder antippen, um das Muster zu ändern. Beim Formwechsel werden alle Felder eingeblendet.'}),map);
         this.entityField(box,item,'entity','Leuchtet mit');
         box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
         h.beds(this.index).forEach((bed,n)=>box.append(el('button',{className:'plain',textContent:'Über dem Kopfende'+(n?' '+(n+1):''),onclick:()=>this.alignWall(item,bed)})))

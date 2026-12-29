@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Custom LED mosaic patterns · 0.32.0
+
+Select an LED mosaic under **Einrichtung**. Choose **Waben** for 13 hexagons, **Quadrate** for 15 squares or **S-Form · 10 Waben** for a vertical S. The S starts at 40 cm wide and about 69 cm tall. Adjust its width and center height to match your wall. Tap fields in the front view to hide or restore them. At least one field must remain. Changing shape resets the pattern to a full grid. All visible tiles follow the same linked light or switch. Existing mosaics keep their original 13 hexagons.
+
 ## Bed views and LED mosaics · 0.31.0
 
 In a room with an interior camera and a recognized bed, select **Fußende** to look toward the pillows. The viewpoint follows rotated and moved beds.

@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Linking connected LED strips · 0.38.0
+
+Select a strip under **Einrichtung** and expand **Leuchte für alle … Abschnitte**. Search by name or entity ID and choose a light to link the whole run. If it already has a light, you can replace it directly or unlink all segments. Check the segment count before choosing a result. The preview follows the new light, and **Speichern** saves the draft. No commands are sent to the light.
+
+Use **Leuchte dieses Abschnitts** for a single segment. The group only includes connected segments that currently share a light or are all unlinked. Strips linked to another light are excluded.
+
 ## Setting a shared LED strip height · 0.37.0
 
 Select a connected LED strip under **Einrichtung**. In the floor plan or strip preview, enter a height from 3 to 300 cm under **Höhe für alle … Abschnitte (cm)**. Check the segment count, then choose **Übernehmen** or press Enter. The change applies to the whole connected run in the draft, even if you are previewing only one segment. Choose **Speichern** to keep it or cancel the edit to discard it.

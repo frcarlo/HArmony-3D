@@ -300,6 +300,10 @@ export const EDITOR_CSS=`
 #editor .testColors button[aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:2px}
 #editor input[type=range]{padding:0;border:0;accent-color:var(--accent);background:transparent}
 #editor .testLevel{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
+#editor .runLight{margin-top:12px}
+#editor .runLight summary{font-weight:600;color:var(--ink);justify-content:space-between;gap:8px}
+#editor .runLight summary::after{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:5px}
+#editor .runLight[open] summary::after{transform:rotate(225deg)}
 #editor .runHeight{margin-top:4px}
 #editor .runHeight button{flex:0 0 auto;background:var(--accent);color:white}
 #editor .runHeight button:disabled{opacity:.5;cursor:default}
@@ -364,8 +368,13 @@ export class Editor{
     }
     return run
   }
-  stripHeightControls(box,item){
-    const run=this.stripRun(item);
+  sameRun(item,run){
+    const current=this.stripRun(item);
+    if(current.length===run.length&&current.every(segment=>run.includes(segment)))return true;
+    this.message='Die verbundenen Abschnitte haben sich geändert. Bitte prüfe die Auswahl.';
+    this.render();return false
+  }
+  stripHeightControls(box,item,run){
     if(run.length<2)return;
     const label='Höhe für alle '+run.length+' Abschnitte (cm)';
     const input=el('input',{type:'number',min:3,max:300,step:1,required:true,value:item.height});
@@ -376,11 +385,7 @@ export class Editor{
     apply.onclick=()=>{
       if(!input.reportValidity())return;
       // Resolve the complete run before changing heights, as that changes connectivity.
-      const current=this.stripRun(item);
-      if(current.length!==run.length||current.some(segment=>!run.includes(segment))){
-        this.message='Die verbundenen Abschnitte haben sich geändert. Bitte prüfe die Auswahl.';
-        this.render();return
-      }
+      if(!this.sameRun(item,run))return;
       for(const segment of run)segment.height=input.valueAsNumber;
       this.message='';this.refresh()
     };
@@ -390,6 +395,23 @@ export class Editor{
     const title=el('label',{className:'field',textContent:label,htmlFor:'stripRunHeight'});
     input.id='stripRunHeight';
     box.append(title,el('div',{className:'pair runHeight'},input,apply))
+  }
+  stripLightControls(box,item,run){
+    if(run.length<2)return;
+    const group=el('details',{className:'runLight'},
+      el('summary',{textContent:'Leuchte für alle '+run.length+' Abschnitte'}));
+    const setLight=id=>{
+      if(!this.sameRun(item,run))return;
+      for(const segment of run){
+        if(id)segment.entity=id;else delete segment.entity
+      }
+      this.message='';
+      if(this.preview)this.preview.mode=id?'live':'color';
+      this.refresh()
+    };
+    this.entityField(group,item,'entity',item.entity?'Andere Leuchte suchen':'Gemeinsame Leuchte suchen',setLight);
+    if(item.entity)group.append(el('button',{className:'plain',textContent:'Alle '+run.length+' Verknüpfungen lösen',onclick:()=>setLight('')}));
+    box.append(group)
   }
   previewTargets(){
     const p=this.preview;
@@ -641,26 +663,28 @@ export class Editor{
     return h.entitiesOf(this.room).filter(s=>s.entity_id.startsWith('light.')&&!fixed.has(s.entity_id)).map(s=>s.entity_id)
   }
   // Search across areas, including sensors that aren't normally in the room card.
-  entityField(box,item,key,title){
+  entityField(box,item,key,title,applyToRun){
     const ha=this.house.h,current=item[key],timer=key==='remaining';
     const set=id=>{
+      if(applyToRun){applyToRun(id);return}
       if(id)item[key]=id;else delete item[key];
       if(key==='status')delete item.remaining;
       this.refresh()
     };
-    if(current){
+    if(current&&!applyToRun){
       const unlink=el('button',{className:'small',textContent:'Lösen',onclick:()=>set('')});
       unlink.setAttribute('aria-label',title+' lösen');
       box.append(el('h3',{textContent:title}),el('div',{className:'item'},el('span',{},this.name(current),el('small',{textContent:current})),unlink));
       return
     }
     const input=el('input',{type:'search',placeholder:'Name oder Entitäts-ID'}),results=el('div');
-    input.dataset.focus=key;
+    input.dataset.focus=applyToRun?'runLight':key;
     box.append(el('label',{className:'field'},title,input),results);
     const device=ha.entities?.[item.status]?.device_id;
     const search=()=>{
       const words=input.value.trim().toLowerCase().split(/\s+/),matches=[];
       for(const id of Object.keys(ha.states)){
+        if(applyToRun&&id===current)continue;
         if(key==='entity'){
           if(!id.startsWith('light.')&&!(item.type==='mosaic'&&id.startsWith('switch.')))continue
         }else if(key==='contact'){
@@ -763,8 +787,10 @@ export class Editor{
           input.dataset.focus=key;return el('label',{className:'field'},label,input)
         };
         box.append(el('div',{className:'pair'},dimension('w','Länge (cm)',10,600),dimension('height','Höhe (cm)',3,300)));
-        this.stripHeightControls(box,item);
-        this.entityField(box,item,'entity','Leuchtet mit');
+        const run=this.stripRun(item);
+        this.stripHeightControls(box,item,run);
+        this.entityField(box,item,'entity',run.length>1?'Leuchte dieses Abschnitts':'Leuchtet mit');
+        this.stripLightControls(box,item,run);
         box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
         if(!this.preview)box.append(
           el('h3',{textContent:'Am markierten Ende weiterführen'}),

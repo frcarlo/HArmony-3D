@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.24.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.24.0';
+import * as T from './three.js?v=0.25.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.25.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -580,6 +580,93 @@ async function loadModules(sources){
     return api;
   }finally{Object.values(urls).forEach(url=>URL.revokeObjectURL(url))}
 }
+const GARDEN_LIGHTS={entrance:'Eingang',terrace:'Terrasse',path:'Gartenweg',beds:'Beete'};
+
+// Both garden views use local centimetres, but the site scales the entire house.
+function gardenDetails(root,plants,site){
+  const stone=[],foliage=[],wood=[],metal=[],zones={},obj=new T.Object3D();
+  let seed=217;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  function put(list,x,y,z,w,h,d,color,angle=0,tilt=0){
+    obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(0,angle,tilt,'YXZ');obj.updateMatrix();
+    list.push({matrix:obj.matrix.clone(),color:new T.Color(color)})
+  }
+  // An evergreen border with individual blade clusters, lavender and white flowers.
+  function bed(x,z,length,angle){
+    put(stone,x,3,z,length,13,72,0x806950,angle);
+    put(stone,x,10,z,length-5,2,67,0x504033,angle);
+    for(let i=0;i<length/13;i++){
+      const u=(rand()-.5)*(length-26),v=(rand()-.5)*47;
+      const a=x+Math.cos(angle)*u+Math.sin(angle)*v,b=z-Math.sin(angle)*u+Math.cos(angle)*v;
+      const h=13+rand()*22;
+      for(let j=0;j<7;j++){
+        const yaw=j*2.4,r=7+rand()*5;
+        put(foliage,a+r*Math.cos(yaw),13+h*.32,b-r*Math.sin(yaw),4,h*.58,4,[0x63833c,0x849b4e,0x43643c,0x91aa67][j%4],yaw,-.25-rand()*.7)
+      }
+      const tint=i%3?0x9c83d6:0xfff3d9;
+      for(let j=0;j<4;j++)put(foliage,a+rand()*12-6,13+h*.8+rand()*7,b+rand()*12-6,2.4,i%3?6:3,2.4,tint,j*2,.24)
+    }
+  }
+  bed(453,-384,266,0);bed(1160,-384,282,0);
+  bed(762,925,136,0);bed(1458,588,360,Math.PI/2);
+  // Multi-stemmed ornamental trees, set back from the terrace and paths.
+  function tree(x,z,scale){
+    const y=scale*100;
+    put(wood,x,y*.48,z,4*scale,y+12,4*scale,0x69513f);
+    for(let j=0;j<6;j++){
+      const a=j*2.4,r=scale*(24+rand()*32);
+      put(wood,x+r*.45*Math.cos(a),y*.94,z-r*.45*Math.sin(a),2.3*scale,y*.85,2.3*scale,0x725743,a,-.55);
+      for(let k=0;k<6;k++){
+        const u=r*Math.cos(a)+(rand()-.5)*40*scale,v=-r*Math.sin(a)+(rand()-.5)*40*scale;
+        put(foliage,x+u,y*(1.55+rand()*.45)-r*.48,z+v,36*scale,32*scale,35*scale,[0x658442,0x85a854,0x54783b,0x789949][k%4],a)
+      }
+    }
+  }
+  tree(265,-662,1.14);tree(1210,-751,.89);
+  if(site){tree(322,-1620,1.28);bed(1080,-1260,420,Math.PI/2)}
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+  const ctx=canvas.getContext('2d'),fade=ctx.createRadialGradient(48,48,0,48,48,48);
+  for(const [t,a] of [[0,1],[.32,.56],[.7,.12],[1,0]])fade.addColorStop(t,'rgba(255,255,255,'+a+')');
+  ctx.fillStyle=fade;ctx.fillRect(0,0,96,96);
+  const texture=new T.CanvasTexture(canvas);
+  root.updateWorldMatrix(true,false);
+  const scale=root.getWorldScale(new T.Vector3()).x;
+  function zone(key,spots){
+    const bulbs=[],pools=[];
+    for(const [x,z,height] of spots){
+      const wall=height>100;
+      if(!wall)put(metal,x,height/2-3,z,7,height+4,7,0x333e40);
+      put(metal,x,height+6,z,11,3,11,0x303a3c);
+      put(metal,x,height-6,z,11,3,11,0x303a3c);
+      put(bulbs,x,height,z,9,10,9,0xffffff);
+      const size=wall?330:190;
+      put(pools,x,4.2,z,size,1,size,0xffffff)
+    }
+    const lens=detailBatch(root,bulbs,new T.BoxGeometry(),new T.MeshStandardMaterial({color:0xb8b5a8}));
+    const glow=detailBatch(root,pools,new T.PlaneGeometry().rotateX(-Math.PI/2),new T.MeshBasicMaterial({
+      map:texture,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending
+    }));
+    glow.raycast=()=>{};glow.renderOrder=1;
+    let light=null;
+    const [x,z,height]=spots[0];
+    if(height>100){
+      light=new T.PointLight(0xffda99,0,390*scale,1.5);
+      light.position.set(x,height-22,z+(z>0?32:-32));root.add(light)
+    }
+    zones[key]={lens,glow,light}
+  }
+  zone('entrance',[[851,872,185]]);
+  zone('terrace',[[846,-24,205]]);
+  zone('path',[[1426,130,54],[1426,352,54],[1426,823,54]]);
+  zone('beds',[[321,-334,42],[589,-334,42],[1006,-334,42],[1308,-334,42]]);
+  for(const [parent,list,geometry] of [[plants,stone,new T.BoxGeometry()],[plants,wood,new T.CylinderGeometry(.8,1,1,7)],
+    [plants,foliage,new T.IcosahedronGeometry(1,0)],[root,metal,new T.BoxGeometry()]]){
+    const mesh=detailBatch(parent,list,geometry,new T.MeshStandardMaterial({roughness:.88}));
+    mesh.castShadow=mesh.receiveShadow=true
+  }
+  return {zones,scale}
+}
+
 // Garden around the ground-floor cutaway, in floor-plan centimetres. It reuses the approved
 // site model but leaves out the closed house, and ends a few metres behind the terrace.
 function gardenAround(api,outline,house){
@@ -643,6 +730,7 @@ function gardenAround(api,outline,house){
     }
     return changed
   };
+  garden.userData.outdoor=gardenDetails(garden,plants,false);
   // Release the unused closed house.
   site.scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
   return garden
@@ -966,8 +1054,14 @@ class House extends HTMLElement {
     #cards button{display:flex;align-items:center;gap:11px;text-align:left;padding:11px 14px;border-radius:16px;box-shadow:var(--shade);min-width:0}
     #cards span{min-width:0}#cards strong,#cards small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cards strong{font-size:14px}
     #cards svg{color:var(--on)}#cards img{width:36px;height:36px;border-radius:8px;object-fit:cover;margin:-2px 0 -2px -4px}
-    #presence{width:min(390px,calc(100% - 28px));max-height:80dvh;padding:20px;border:0;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 12px 48px #0003}
-    #presence::backdrop{background:#15242b59}
+    #gardenLights,#presence{width:min(390px,calc(100% - 28px));max-height:80dvh;padding:20px;border:0;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 12px 48px #0003}
+    #gardenLights::backdrop,#presence::backdrop{background:#15242b59}
+    #gardenLights label{display:block;color:var(--soft);font-size:13px;margin:14px 0}
+    #gardenLights select{display:block;color:var(--ink);width:100%;margin-top:5px;height:44px;background:var(--fill);padding:0 10px;border-radius:12px}
+    #gardenLights option{color:#1b2b2f;background:white}
+    #gardenLights .pair button{min-height:44px;border-radius:12px;background:var(--fill)}
+    #gardenLights .pair button:last-child{background:var(--accent);color:white}
+    #gardenLights [role=alert]{color:var(--on);margin-bottom:10px}
     #presence h2{line-height:36px}#presence h3{margin:18px 0 5px;color:var(--soft);font-size:13px;font-weight:600}
     #presenceClose{float:right;width:36px;height:36px;border-radius:50%;background:var(--fill);font-size:22px}
     #presenceList button{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px 0;min-height:48px;border-top:1px solid var(--line);background:none}
@@ -1037,7 +1131,11 @@ class House extends HTMLElement {
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
     <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
     <nav aria-label="Etagen"></nav>
-    <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog></main>`;
+    <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog>
+    <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
+    <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
+    <div id="gardenFields"></div><div role="alert"></div>
+    <div class="pair"><button>Abbrechen</button><button>Speichern</button></div></dialog></main>`;
     this.$=$;const fig=$('figure');
     // Phones have no room for five full floor names.
     const tab=(b,name)=>{
@@ -1072,7 +1170,7 @@ class House extends HTMLElement {
     $('select').onchange=e=>this.select(+e.target.value);
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
-    $('#edit').onclick=()=>this.editor.open();
+    $('#edit').onclick=()=>this.site?this.editGarden():this.editor.open();
     $('#presenceClose').onclick=()=>$('#presence').close();
     $('#presence').onkeydown=e=>e.stopPropagation();
     $('#info').onclick=()=>this.setCard(!this.card);
@@ -1144,6 +1242,10 @@ class House extends HTMLElement {
     this.garden3d=null;$('main').classList.remove('planted');
     this.roofs=[];this.cutWalls=null;
     this.site=this.api.makeSite(T,this.plan[0].site);this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];this.openings=[];
+    const gardenRoot=this.site.shrubs.parent;
+    this.outdoor=gardenDetails(gardenRoot,this.site.shrubs,true);
+    const world=(x,y,z)=>gardenRoot.localToWorld(new T.Vector3(x,y,z)).toArray();
+    this.site.cameras.push(['Beete',...world(700,100,-585),...world(445,40,-365)]);
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
     this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
@@ -1156,13 +1258,13 @@ class House extends HTMLElement {
     $('#inside').hidden=true;$('#top').hidden=false;$('#north').hidden=false;
     $('select').hidden=true;$('#level').textContent='Lageplan';$('h2').textContent=$('h1').textContent='Grundstück';this.setCard(false);
     $('p').textContent=this.plan[0].siteNote;
-    $('#devices').textContent='';$('#tree').hidden=false;$('#tree').textContent='Bäume ausblenden';
-    $('#tree').onclick=()=>{const l=this.site.leaves;l.visible=!l.visible;this.site.shrubs.visible=l.visible;$('#tree').textContent=l.visible?'Bäume ausblenden':'Bäume einblenden';this.draw()};
+    $('#devices').textContent='';$('#tree').hidden=false;$('#tree').textContent='Bepflanzung ausblenden';
+    $('#tree').onclick=()=>{const l=this.site.leaves;l.visible=!l.visible;this.site.shrubs.visible=l.visible;$('#tree').textContent=l.visible?'Bepflanzung ausblenden':'Bepflanzung einblenden';this.draw()};
     $('#status').textContent=' · Skizze ohne Vermessung';
     const go=document.createElement('button');go.className='plain';go.textContent=this.plan[0].name+' nach Norden ausrichten';
     go.onclick=()=>{this.build(0);$('#north').click()};$('#live').append(go);this.last=null;this.devices();
     this.panes=windowSurfaces(this.scene,true,this.plan);this.updateWindows();
-    this.garden(0)
+    this.updateGarden();this.garden(0)
   }
   garden(i){
     const $=this.$;
@@ -1232,6 +1334,7 @@ class House extends HTMLElement {
     });
     this.home=this.bounds;
     this.garden3d=i===0&&this.model?gardenAround(this.api,level.site,this.bounds.clone()):null;
+    this.outdoor=this.garden3d?.userData.outdoor;
     if(this.garden3d){
       scene.add(this.garden3d);
       // Close the open stairwell, otherwise the lawn shows through.
@@ -1339,7 +1442,7 @@ class House extends HTMLElement {
   }
   // A click without dragging opens the room under the pointer.
   pick(e){
-    if(this.site||!this.parts||!this.renderer||e.target.closest('button'))return;
+    if(!this.parts||!this.renderer||e.target.closest('button'))return;
     const f=this.$('figure').getBoundingClientRect(),ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2((e.clientX-f.left)/f.width*2-1,1-(e.clientY-f.top)/f.height*2),this.eye?this.lens:this.camera);
     const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
@@ -1350,7 +1453,7 @@ class House extends HTMLElement {
       const item=owner?.userData.item;
       const id=owner?.userData.entity||item?.status||item?.contact||item?.cover;
       if(id&&this.h?.states[id]){this.moreInfo(id);return}
-      if(this.eye)return;
+      if(this.eye||this.site)return;
       const j=this.parts.findIndex(p=>p.pts&&containsPoint(p.pts,point.x,point.z));
       if(j>=0){this.open(j);return}
     }
@@ -1536,9 +1639,68 @@ class House extends HTMLElement {
     }
     return true
   }
+  editGarden(){
+    if(!this.h?.user?.is_admin||!this.edits||!this.site)return;
+    const dialog=this.$('#gardenLights'),fields=this.$('#gardenFields'),message=dialog.querySelector('[role=alert]');
+    const [cancel,save]=dialog.querySelectorAll('button'),{revision,items,rooms}=this.edits;
+    const current=rooms['@garden']?.lights||{},states=this.h.states;
+    const nearby=new Set(this.entitiesOf({extra:this.plan[0].outside}).map(s=>s.entity_id));
+    const name=id=>states[id]?.attributes.friendly_name||id;
+    const lights=Object.keys(states).filter(id=>id.startsWith('light.')&&!this.h.entities?.[id]?.hidden)
+      .sort((a,b)=>Number(nearby.has(b))-Number(nearby.has(a))||name(a).localeCompare(name(b),'de'));
+    fields.replaceChildren();message.textContent='';
+    for(const [key,title] of Object.entries(GARDEN_LIGHTS)){
+      const label=document.createElement('label'),select=document.createElement('select');
+      label.textContent=title;select.name=key;select.add(new Option('Ohne Verknüpfung',''));
+      for(const id of lights)select.add(new Option(name(id)+' · '+id,id));
+      if(current[key]&&!lights.includes(current[key]))select.add(new Option(current[key],current[key]));
+      select.value=current[key]||'';label.append(select);fields.append(label)
+    }
+    cancel.onclick=()=>dialog.close();
+    dialog.onkeydown=e=>e.stopPropagation();
+    dialog.oncancel=e=>{if(save.disabled)e.preventDefault()};
+    save.onclick=async()=>{
+      const links={};
+      for(const field of fields.children)if(field.lastChild.value)links[field.lastChild.name]=field.lastChild.value;
+      const next={...rooms};
+      if(Object.keys(links).length)next['@garden']={lights:links};else delete next['@garden'];
+      cancel.disabled=save.disabled=true;
+      try{
+        this.edits=await this.h.callWS({type:'harmony_3d/edits/save',revision,items,rooms:next});
+        dialog.close();this.applyEdits()
+      }catch(error){
+        if(error?.code==='conflict'){
+          message.textContent='Die Zuordnungen wurden inzwischen geändert. Schließe das Fenster und öffne es erneut.';
+          await this.loadEdits()
+        }else message.textContent='Speichern fehlgeschlagen. Die Zuordnungen wurden nicht übernommen.'
+      }finally{cancel.disabled=save.disabled=false}
+    };
+    dialog.showModal()
+  }
+  updateGarden(){
+    if(!this.outdoor)return false;
+    const {zones,scale}=this.outdoor,links=this.edits?.rooms?.['@garden']?.lights||{};
+    const states=this.h?.states||{};
+    const key=JSON.stringify(Object.keys(zones).map(k=>{
+      const s=states[links[k]];
+      return [links[k],s?.state,s?.attributes.rgb_color,s?.attributes.brightness]
+    }));
+    if(this.outdoor.key===key)return false;
+    this.outdoor.key=key;
+    for(const [k,{lens,glow,light}] of Object.entries(zones)){
+      const id=links[k],s=states[id],on=s?.state==='on';
+      const power=on?(s.attributes.brightness??255)/255:0;
+      const tint=on?lightColor(s.attributes):new T.Color(0);
+      lens.userData.entity=id;
+      lens.material.emissive.copy(tint).multiplyScalar(power*2);
+      glow.visible=power>0;glow.material.color.copy(tint);glow.material.opacity=power*.64;
+      if(light){light.color.copy(tint);light.intensity=power*2800*scale**1.5}
+    }
+    return true
+  }
   // Mark floors and rooms with active devices and switch the room lamps. Returns true after redrawing.
   activity(force){
-    const changed=this.updateWindows();
+    const windowsChanged=this.updateWindows(),changed=this.updateGarden()||windowsChanged;
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
     const lit=new Set((this.placed||[]).filter(p=>p.lights.length||p.wash).map(p=>p.entity));
@@ -1784,9 +1946,11 @@ class House extends HTMLElement {
   }
   devices(){
     this.usage();
-    if(this.site&&!(this.h&&this.plan[0].outside)){this.$('#edit').hidden=true;return}
-    this.$('#edit').hidden=!!this.site||!this.renderer||!this.edits||!this.h?.user?.is_admin;
-    const h=this.h,$=this.$,out=$('#devices'),r=this.site?{area:'',extra:this.plan[0].outside,title:'Außenbereich'}:this.rooms[this.index];
+    const h=this.h,$=this.$,out=$('#devices');
+    $('#edit').textContent=this.site?'Außenbeleuchtung zuordnen':'Raum bearbeiten';
+    $('#edit').hidden=!this.renderer||!this.edits||!h?.user?.is_admin;
+    if(this.site&&!h)return;
+    const r=this.site?{area:'',extra:[...this.plan[0].outside||[],...Object.values(this.edits?.rooms?.['@garden']?.lights||{})],title:'Außenbereich'}:this.rooms[this.index];
     if(!this.site)$('#status').textContent=h?'':' · Lokale Vorschau';
     if(this.sync&&!this.site){
       const live=$('#live');

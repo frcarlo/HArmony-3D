@@ -57,6 +57,14 @@ def validate_edits(rooms, items):
     result = {"rooms": {}, "items": []}
     origins = set()
     for key, room in rooms.items():
+        if key == "@garden":
+            if not isinstance(room, dict) or set(room) != {"lights"}:
+                raise ValueError
+            lights = room["lights"]
+            if not isinstance(lights, dict) or set(lights) - {"entrance", "terrace", "path", "beds"}:
+                raise ValueError
+            result["rooms"][key] = {"lights": {zone: _text(entity, LAMP) for zone, entity in lights.items()}}
+            continue
         if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight"}:
             raise ValueError
         clean = {}

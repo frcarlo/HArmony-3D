@@ -63,6 +63,12 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Garden and outdoor lighting · 0.25.0
+
+The extended private model adds flower beds, small trees and outdoor fixtures to the ground floor and property views. Choose **Grundstück → Beete** for a close-up. Use **Bepflanzung ausblenden** in the property panel to hide the planting. No model reimport is needed.
+
+As an administrator, open **Grundstück → Räume und Geräte → Außenbeleuchtung zuordnen**. Choose a Home Assistant `light` entity for the entrance, terrace, garden path or beds and click **Speichern**. The fixtures follow the linked lights’ state, brightness and color when available. Unlinked or unavailable lights stay dark. Choose **Ohne Verknüpfung** to remove a link. Saving these settings does not switch any lights.
+
 ## People and room activity · 0.24.0
 
 Tap the presence card to see who is home and which rooms report activity. The card counts visible Home Assistant `person` entities whose state is `home`. Unknown and unavailable states appear as “Unbekannt”. The overview does not display names, location coordinates or other zone names. Tap a person in the list to open their Home Assistant dialog.

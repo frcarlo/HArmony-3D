@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.26.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.26.0';
+import * as T from './three.js?v=0.27.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.27.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1002,7 +1002,7 @@ class House extends HTMLElement {
     if(!this.renderer||!this.$('figure').clientWidth)return;
     this.inset();const now=this.layout();
     // Turning the phone needs another viewing direction, not only another size.
-    if(this.seen&&this.seen!==now){this.zoom=1;this.pan=[0,0];if(!this.eye&&!this.site){this.angle=this.facing();if(!this.frame)this.pitch=.98}}
+    if(this.seen&&this.seen!==now){cancelAnimationFrame(this.flight);this.zoom=1;this.pan=[0,0];if(!this.eye&&!this.site){this.angle=this.facing();if(!this.frame)this.pitch=.98}}
     this.seen=now;this.redraw()
   }
   connectedCallback(){this.start()}
@@ -1125,6 +1125,8 @@ class House extends HTMLElement {
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     #bookmark{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:-5px 0;border-radius:50%;color:var(--accent)}
     .editing #bookmark{display:none}
+    #favorites label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+    #smooth{width:18px;height:18px;accent-color:var(--accent)}
     #favorites form,#savedViews>div{display:flex;gap:6px;margin-top:10px}
     #favorites button,#viewName{border:0;border-radius:12px;padding:0 12px;min-height:44px;background:var(--fill);font:inherit;color:inherit}
     #viewName,#savedViews button:first-child{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}
@@ -1145,7 +1147,7 @@ class House extends HTMLElement {
     <dialog id="favorites" aria-labelledby="viewsTitle"><button id="viewsClose" aria-label="Schließen">×</button>
     <h2 id="viewsTitle">Lieblingsansichten</h2><p>Speichere den aktuellen Blickwinkel in diesem Browser.</p>
     <form><input id="viewName" aria-label="Name der Ansicht" maxlength="40" required><button>Speichern</button></form>
-    <div role="alert"></div><div id="savedViews"></div></dialog>
+    <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label><div role="alert"></div><div id="savedViews"></div></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
     <div id="gardenFields"></div><div role="alert"></div>
@@ -1163,12 +1165,15 @@ class House extends HTMLElement {
     }
     const compass=document.createElement('button');compass.id='north';compass.title='Nach Norden ausrichten';
     compass.innerHTML='N<span style="position:absolute"><i>▲</i></span>';
-    compass.onclick=()=>{this.angle=this.site?0:-(this.api.siteYaw||0);this.pitch=1.5707;this.draw()};$('#top').after(compass);
+    compass.onclick=()=>{this.moveCamera({...this.cameraPose(),angle:this.site?0:-(this.api.siteYaw||0),pitch:1.5707})};$('#top').after(compass);
     try{this.renderer=new T.WebGLRenderer({alpha:true,antialias:true})}catch{fig.textContent='Für die 3D-Ansicht bitte WebGL 2 aktivieren.'}
     if(this.renderer){
       const r=this.renderer;fig.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
       r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
     }
+    this.smooth=store('smooth')!=='off';
+    $('#smooth').checked=this.smooth;
+    $('#smooth').onchange=e=>{this.smooth=e.target.checked;store('smooth',this.smooth?'on':'off')};
     this.shadows=store('shadows')!=='off';this.clock=null;
     const range=$('#sky input');
     range.oninput=()=>{this.clock=+range.value;this.sunlight()};
@@ -1186,7 +1191,7 @@ class House extends HTMLElement {
     $('#bookmark').onclick=()=>this.favorites();
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
-    $('#edit').onclick=()=>this.site?this.editGarden():this.editor.open();
+    $('#edit').onclick=()=>{cancelAnimationFrame(this.flight);this.site?this.editGarden():this.editor.open()};
     $('#presenceClose').onclick=()=>$('#presence').close();
     $('#presence').onkeydown=e=>e.stopPropagation();
     $('#info').onclick=()=>this.setCard(!this.card);
@@ -1197,10 +1202,11 @@ class House extends HTMLElement {
     fig.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001))},{passive:false});
     root.addEventListener('keydown',e=>{if(this.draft&&(e.key!=='Escape'||$('#sky').hidden)){this.editor.key(e);return}if(e.key!=='Escape')return;if(!$('#sky').hidden){sky(false);$('#sun').focus()}else if(this.card)$('#close').click()});
     $('#inside').onclick=()=>this.enter(0);
-    $('#reset').onclick=()=>this.draft?this.editor.view():this.eye?(this.site?this.garden(this.viewIndex):this.enter(this.viewIndex)):this.reset();
-    $('#top').onclick=()=>{this.angle=0;this.pitch=1.5707;this.draw()};
+    $('#reset').onclick=()=>this.draft?this.editor.view():this.eye?(this.site?this.garden(this.viewIndex):this.enter(this.viewIndex)):this.moveCamera({frame:null,angle:this.site?0:this.facing(),pitch:this.site?1.5707:.98,zoom:1,pan:[0,0]});
+    $('#top').onclick=()=>{this.moveCamera({...this.cameraPose(),angle:0,pitch:1.5707})};
     // Zoom around a point of the figure; without one around the middle of the view.
     const zoom=(f,at,to=at)=>{
+      cancelAnimationFrame(this.flight);
       const old=this.zoom;this.zoom=Math.max(.65,Math.min(3,old*f));f=this.zoom/old;
       const pan=this.pan,mid=this.middle||[0,0],limit=[this.width/2,this.height/2];
       this.pan=pan.map((v,i)=>{const n=at?to[i]-mid[i]-(at[i]-mid[i]-v)*f:v*f,m=limit[i]*this.zoom;return Math.max(-m,Math.min(m,n))});this.redraw()
@@ -1226,7 +1232,7 @@ class House extends HTMLElement {
       fingers.delete(e.pointerId);if(this.pinch)e.stopImmediatePropagation()
     });
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
-    fig.onpointerdown=e=>{if(e.target.closest('button'))return;fig.setPointerCapture(e.pointerId);if(this.draft&&e.button===0&&this.editor.down(e))return;this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
+    fig.onpointerdown=e=>{if(e.target.closest('button'))return;cancelAnimationFrame(this.flight);fig.setPointerCapture(e.pointerId);if(this.draft&&e.button===0&&this.editor.down(e))return;this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
     fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.redraw()};
     fig.onpointerup=e=>{if(this.draft)return;const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6)this.pick(e)};
     fig.onlostpointercapture=()=>{this.drag=null;if(this.draft)this.editor.up()};
@@ -1283,6 +1289,7 @@ class House extends HTMLElement {
     this.updateGarden();this.garden(0)
   }
   garden(i){
+    cancelAnimationFrame(this.flight);
     const $=this.$;
     this.viewIndex=i;$('main').classList.toggle('inside',!!i);
     $('#angles').querySelectorAll('button').forEach((b,j)=>b.classList.toggle('active',i===j));
@@ -1483,18 +1490,38 @@ class House extends HTMLElement {
     if(!interior&&same){this.fly(this.whole(),()=>this.frame=null);return}
     this.fly(target,()=>{if(interior){this.frame=null;this.enter(0)}})
   }
-  fly(target,done){
+  cameraPose(){
+    return {angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:this.pan,frame:this.frame}
+  }
+  moveCamera(to,duration=360,done,from=this.cameraPose()){
     cancelAnimationFrame(this.flight);
-    const from=(this.frame||this.whole()).clone(),start=performance.now(),zoom=this.zoom,pan=this.pan;
-    const pitch=this.pitch,steep=Math.max(pitch,1.12);
-    const time=matchMedia('(prefers-reduced-motion: reduce)').matches?0:520;
-    const step=now=>{
-      const t=time?Math.min(1,(now-start)/time):1,k=t<.5?4*t*t*t:1-(-2*t+2)**3/2;
-      this.frame=new T.Box3(from.min.clone().lerp(target.min,k),from.max.clone().lerp(target.max,k));
-      this.pitch=pitch+(steep-pitch)*k;this.zoom=zoom+(1-zoom)*k;this.pan=pan.map(v=>v*(1-k));this.redraw();
-      if(t<1)this.flight=requestAnimationFrame(step);else done?.()
+    const finish=()=>{
+      this.flight=null;
+      Object.assign(this,to);this.redraw();done?.()
     };
-    this.flight=requestAnimationFrame(step)
+    if(this.draft||!this.smooth||matchMedia('(prefers-reduced-motion: reduce)').matches){
+      finish();return
+    }
+    // A turn across north should take the short way, even after several full rotations.
+    const delta=to.angle-from.angle,turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+    const box=from.frame!==to.frame&&!this.site&&!this.eye;
+    const startBox=box&&(from.frame||this.whole()),endBox=box&&(to.frame||this.whole());
+    const start=performance.now();
+    const step=now=>{
+      const t=Math.max(0,(now-start)/duration);
+      if(t>=1){finish();return}
+      const k=t*t*(3-2*t);
+      this.angle=from.angle+turn*k;
+      this.pitch=T.MathUtils.lerp(from.pitch,to.pitch,k);
+      this.zoom=from.zoom*Math.pow(to.zoom/from.zoom,k);
+      this.pan=from.pan.map((x,i)=>T.MathUtils.lerp(x,to.pan[i],k));
+      if(box)this.frame=new T.Box3(startBox.min.clone().lerp(endBox.min,k),startBox.max.clone().lerp(endBox.max,k));
+      this.redraw();this.flight=requestAnimationFrame(step)
+    };
+    step(start)
+  }
+  fly(target,done){
+    this.moveCamera({angle:this.angle,pitch:Math.max(this.pitch,1.12),zoom:1,pan:[0,0],frame:target},520,done)
   }
   leave(){this.eye=null;this.setCard(false);this.mode(false);this.reset()}
   tintPresence(part){
@@ -1657,6 +1684,7 @@ class House extends HTMLElement {
   }
   favorites(){
     if(!this.renderer||this.draft)return;
+    cancelAnimationFrame(this.flight);
     const dialog=this.$('#favorites'),list=this.$('#savedViews'),input=this.$('#viewName');
     const message=dialog.querySelector('[role=alert]'),key='views.v1.'+(this.h?.user?.id||'local');
     let views=[],snapshot=store(key);
@@ -1715,27 +1743,35 @@ class House extends HTMLElement {
     if(!vector([v.angle,v.pitch,v.zoom],3)||v.zoom<=0||!vector(v.pan,2)||
       (v.eye&&(!vector(v.eye,3)||!Number.isInteger(v.camera)||v.camera<0))||
       (v.frame&&(!Array.isArray(v.frame)||v.frame.length!==2||!v.frame.every(a=>vector(a,3)))))return false;
+    // Never fly between rooms, through walls or across projection types.
+    const sameFloor=v.floor===(this.site?null:this.plan[this.floor].key);
+    const sameEye=v.eye?this.eye?.equals(new T.Vector3().fromArray(v.eye)):!this.eye;
+    const from=sameFloor&&sameEye?this.cameraPose():null;
     if(v.floor===null){
       if(!this.plan[0].site||!this.api.makeSite)return false;
       if(!this.site)this.showSite();
-      this.garden(v.eye&&this.site.cameras[v.camera-1]?v.camera:v.eye?1:0)
+      if(!from||this.viewIndex!==(v.camera??0))this.garden(v.eye&&this.site.cameras[v.camera-1]?v.camera:v.eye?1:0)
     }else{
       const floor=this.plan.findIndex(f=>f.key===v.floor),room=this.plan[floor]?.rooms.findIndex(r=>r.key===v.room);
       if(floor<0||room<0||v.eye&&!this.plan[floor].rooms[room].views)return false;
       if(this.floor!==floor)this.build(floor);
-      this.reset();this.eye=null;this.select(room,false);
-      if(v.eye){
+      const reuse=from&&room===this.index&&(!v.eye||this.viewIndex===v.camera);
+      if(!reuse){this.eye=null;this.select(room,v.card===true)}
+      if(!reuse&&v.eye){
         this.enter(v.camera);
         if(!this.eye)return false;
         if(!this.$('#angles button.active'))this.enter(0)
       }
     }
-    this.setCard(v.card===true);
+    if(this.card!==(v.card===true))this.setCard(v.card===true);
     if(v.eye)this.eye.fromArray(v.eye);
-    this.frame=v.frame?new T.Box3(...v.frame.map(a=>new T.Vector3().fromArray(a))):null;
+    const frame=v.frame?new T.Box3(...v.frame.map(a=>new T.Vector3().fromArray(a))):null;
     const f=this.$('figure');
-    this.pan=[v.pan[0]*f.clientWidth,v.pan[1]*f.clientHeight];
-    this.angle=v.angle;this.pitch=v.pitch;this.zoom=v.zoom;this.draw();return true
+    const pan=[v.pan[0]*f.clientWidth,v.pan[1]*f.clientHeight];
+    const to={angle:v.angle,pitch:v.pitch,zoom:v.zoom,pan,frame};
+    if(from)this.moveCamera(to,460,null,from);
+    else {Object.assign(this,to);this.draw()}
+    return true
   }
   editGarden(){
     if(!this.h?.user?.is_admin||!this.edits||!this.site)return;

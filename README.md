@@ -63,6 +63,12 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Camera transitions · 0.27.0
+
+The camera smoothly turns, pans and zooms between saved views on the same floor or at the same viewpoint. Switching floors or moving to a different interior or garden camera takes you straight there. Drag or zoom to interrupt a transition.
+
+Open the star menu and uncheck **Sanfte Kamerafahrten** to disable camera movement in this browser. The panel also respects your system’s reduced motion preference.
+
 ## Favorite views · 0.26.0
 
 Set up a floor, room or garden view, then choose the star in the header (**Lieblingsansichten**). Enter a name and click **Speichern**. Select a saved name to return to the same camera position, direction and zoom. To remove an entry, choose **Löschen** and then **Bestätigen**.

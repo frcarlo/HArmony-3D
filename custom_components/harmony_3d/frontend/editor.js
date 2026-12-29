@@ -345,12 +345,18 @@ export class Editor{
     const h=this.house;
     if(!this.room.views||!h.model)return;
     const distance=b=>Math.hypot(b.tx-item.x,b.tz-item.z);
-    const bed=h.beds(this.index).sort((a,b)=>distance(a)-distance(b))[0];
-    if(!bed)return;
-    const toggle=el('button',{className:'plain',textContent:this.preview?'Zurück zum Grundriss':'Vorschau vom Fußende',onclick:()=>{
+    const strip=item.type==='strip';
+    const bed=!strip&&h.beds(this.index).sort((a,b)=>distance(a)-distance(b))[0];
+    if(!strip&&!bed)return;
+    const title=strip?'Streifen ansehen':'Vorschau vom Fußende';
+    const toggle=el('button',{className:'plain',textContent:this.preview?'Zurück zum Grundriss':title,onclick:()=>{
       if(this.preview)this.endPreview();
       else{
-        this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:'#ce5aff',brightness:100,mode:item.entity?'live':'color'};
+        if(strip&&!h.stripView(item,this.index)){
+          this.message='Kein freier Blick auf den Streifen. Verschiebe ihn ein Stück in den Raum.';this.footer();return
+        }
+        this.message='';
+        this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:strip?'#ffca87':'#ce5aff',brightness:100,mode:item.entity?'live':'color'};
         h.clock=this.clock;this.mark();this.previewCamera();h.sunlight();h.activity(true)
       }
       this.render()
@@ -391,11 +397,13 @@ export class Editor{
   }
   previewCamera(){
     const h=this.house,{bed,item}=this.preview;
-    const dx=item.x-bed.u,dz=item.z-bed.v;
+    const view=bed?[bed.u,137,bed.v,item.x,item.height,item.z]:h.stripView(item,this.index);
+    if(!view)return;
+    const [x,y,z,tx,ty,tz]=view,dx=tx-x,dz=tz-z;
     if(!h.eye)h.enter(0);
-    h.eye.set(bed.u,137,bed.v);
-    h.angle=Math.atan2(dx,-dz);h.pitch=Math.atan2(item.height-137,Math.hypot(dx,dz));
-    h.zoom=1.65;h.draw()
+    h.eye.set(x,y,z);
+    h.angle=Math.atan2(dx,-dz);h.pitch=Math.atan2(ty-y,Math.hypot(dx,dz));
+    h.zoom=bed?1.65:1;h.draw()
   }
   endPreview(){
     if(!this.preview)return;
@@ -654,6 +662,7 @@ export class Editor{
         box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
         h.beds(this.index).forEach((bed,n)=>box.append(el('button',{className:'plain',textContent:'Über dem Kopfende'+(n?' '+(n+1):''),onclick:()=>this.alignWall(item,bed)})))
       }else if(item.type==='strip'){
+        this.previewControls(box,item);
         const dimension=(key,label,min,max)=>{
           const input=el('input',{type:'number',min,max,step:1,value:item[key],onchange:()=>{
             if(!input.value){input.value=item[key];return}
@@ -673,6 +682,8 @@ export class Editor{
         box.append(el('div',{className:'pair'},dimension('w','Länge (cm)',10,600),dimension('height','Höhe (cm)',3,300)));
         this.entityField(box,item,'entity','Leuchtet mit');
         box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}),
+        );
+        if(!this.preview)box.append(
           el('h3',{textContent:'Am markierten Ende weiterführen'}),
           el('div',{className:'pair'},...[-90,90].map(by=>el('button',{className:'small',textContent:by<0?'↰ Links':'↱ Rechts',onclick:()=>this.extendStrip(item,by)}))),
           el('button',{className:'plain',textContent:'Anderes Ende wählen',onclick:()=>{item.turn=(item.turn+180)%360;this.refresh()}}))
@@ -759,7 +770,18 @@ export class Editor{
     if(item.type==='model'){item.gone=true;this.commit()}else this.draft.items.splice(this.draft.items.indexOf(item),1);
     this.selected=null;this.refresh();this.house.$('figure').focus({preventScroll:true})}
   choose(item){this.message='';this.commit();this.selected=item;this.tab='furniture';this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
-  refresh(){this.commit();this.house.furnish();this.mark();this.render();this.house.activity(true)}
+  refresh(){
+    this.commit();this.house.furnish();
+    if(this.preview?.item.type==='strip'){
+      const item=this.preview.item;
+      if(this.house.stripView(item,this.index))this.previewCamera();
+      else{
+        this.endPreview();
+        this.message='Kein freier Blick auf den Streifen. Die Änderung bleibt im Entwurf.'
+      }
+    }
+    this.mark();this.render();this.house.activity(true)
+  }
   // Accent-coloured border on the floor around the selected piece.
   mark(){
     const h=this.house,T=this.T;

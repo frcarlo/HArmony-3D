@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.34.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.34.0';
+import * as T from './three.js?v=0.35.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.35.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -965,7 +965,7 @@ class House extends HTMLElement {
     let budget=LAMPS;
     for(let pass=0;pass<4&&budget;pass++)for(const p of this.placed){
       const piece=p.bulb.parent,item=piece.userData.item;
-      if(!budget||(!p.entity&&!(this.draft&&item.type==='mosaic'))||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
+      if(!budget||(!p.entity&&!(this.draft&&(item.type==='mosaic'||p.halo)))||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
       const light=new T.PointLight(0xffd29a,0,p.halo?185:420,p.halo?1.05:1.4);
       light.position.y=item.height??CATALOG[item.type].lamp;
       if(item.type==='mosaic')light.position.z=15;
@@ -1476,6 +1476,21 @@ class House extends HTMLElement {
     for(const item of items)if(item.floor===this.plan[this.floor].key&&['bed','single'].includes(item.type))add(item,false);
     return beds
   }
+  stripView({x,z,turn,height,w},index){
+    const pts=this.parts[index].pts,dx=-Math.sin(turn*RAD),dz=Math.cos(turn*RAD);
+    const low=height<=45,eye=low?height:Math.min(155,height+25);
+    let offset=0;
+    for(const sign of [1,-1]){
+      for(let d=5;d<=Math.min(190,Math.max(90,w*.85));d+=5){
+        const u=x+sign*dx*d,v=z+sign*dz*d;
+        if(!containsPoint(pts,u,v)||this.support(u,v)>(low?30:eye-10))break;
+        if(d>Math.abs(offset))offset=d*sign
+      }
+    }
+    if(Math.abs(offset)<30)return null;
+    const y=low?height+Math.min(48,Math.abs(offset)*.35):eye;
+    return [x+dx*offset,y,z+dz*offset,x,height+(low?8:0),z]
+  }
   enter(i){
     const views=this.rooms[this.index].views;
     const list=views&&[...views];
@@ -1492,22 +1507,11 @@ class House extends HTMLElement {
       const firstStrip=list.length;
       for(const {room,halo,bulb} of this.placed){
         if(!halo||room!==this.rooms[this.index])continue;
-        const {x,z,turn,height,w}=bulb.parent.userData.item;
-        if(height>45)continue;
-        const dx=-Math.sin(turn*RAD),dz=Math.cos(turn*RAD);
-        const candidates=[1,-1].map(sign=>{
-          let distance=0;
-          for(let d=5;d<=Math.min(190,Math.max(90,w*.85));d+=5){
-            const u=x+sign*dx*d,v=z+sign*dz*d;
-            if(!containsPoint(part.pts,u,v)||this.support(u,v)>30)break;
-            distance=d
-          }
-          return distance*sign
-        });
-        const offset=candidates.sort((a,b)=>Math.abs(b)-Math.abs(a))[0];
-        if(Math.abs(offset)<30)continue;
+        if(bulb.parent.userData.item.height>45)continue;
+        const view=this.stripView(bulb.parent.userData.item,this.index);
+        if(!view)continue;
         const n=list.length-firstStrip+1;
-        list.push([n===1?'Sockel':'Sockel '+n,x+dx*offset,height+Math.min(48,Math.abs(offset)*.35),z+dz*offset,x,height+8,z])
+        list.push([n===1?'Sockel':'Sockel '+n,...view])
       }
       this.beds(this.index).forEach(({u,v,tx,tz},n)=>{
         list.push([n?'Fußende '+(n+1):'Fußende',u,137,v,tx,109,tz,.9])

@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## LED strip preview · 0.35.0
+
+In a room with an interior view, select an LED strip under **Einrichtung** and choose **Streifen ansehen**. The camera looks from the side with more free space. For low strips, it moves down to show the light on the floor. Change the length, mounting height, test color and brightness before saving. Choose **Home Assistant** to compare with the linked light. Preview settings never change the actual light.
+
+Return to the floor plan to drag the strip or extend it around a corner. If there is no clear viewpoint, the editor keeps your draft and shows a message.
+
 ## Dimming the mosaic preview · 0.34.0
 
 In **Vorschau vom Fußende**, choose **Testfarbe**. Select warm white, neutral white, violet or turquoise, or pick a custom color. Drag **Helligkeit** from 0 to 100% to preview the tiles and their glow on the wall. At 0% the mosaic is dark. You can compare the preview with the linked Home Assistant state and switch back without losing your settings. Closing the preview clears the test values and leaves the device unchanged.

@@ -310,6 +310,8 @@ export const EDITOR_CSS=`
 #editor .runLight summary{font-weight:600;color:var(--ink);justify-content:space-between;gap:8px}
 #editor .runLight summary::after{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:5px}
 #editor .runLight[open] summary::after{transform:rotate(225deg)}
+#editor .position{scroll-margin-bottom:76px}#editor .position .pair button{flex:1;min-height:42px;font-size:20px;padding:0}
+#editor .position p{margin:4px 0;font-size:13px}#editor .position label.field{margin-top:0}
 #editor .runHeight{margin-top:4px}
 #editor .runHeight button{flex:0 0 auto;background:var(--accent);color:white}
 #editor .runHeight button:disabled{opacity:.5;cursor:default}
@@ -609,7 +611,7 @@ export class Editor{
     if(active)this.root.querySelector('[data-focus="'+CSS.escape(active)+'"]')?.focus({preventScroll:true})
   }
   footer(){
-    this.commit();this.checkpoint();
+    this.commit();this.syncPosition();this.checkpoint();
     const dirty=this.dirty;if(!dirty)this.armed=false;
     this.foot.replaceChildren(...(this.message?[el('p',{textContent:this.message,role:'alert'})]:[]),el('div',{className:'pair'},
       el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
@@ -787,6 +789,58 @@ export class Editor{
     if(!mounted&&!this.settle(item,true,true))return fail('Kein freier Platz für die Kopie. Verschiebe zuerst ein Möbelstück.');
     this.message='';this.draft.items.push(item);this.selected=item;this.refresh();h.$('aside').scrollTop=0
   }
+  positionControls(item){
+    // Use fixed plan coordinates even when the camera rotates.
+    const origin=this.originOfRoom(),round=n=>Math.round(n*10)/10;
+    const field=(axis,label)=>{
+      const input=el('input',{type:'number',step:1,value:round(item[axis]-origin[axis]),onchange:()=>{
+        const value=input.valueAsNumber;
+        if(!Number.isFinite(value)){input.value=round(item[axis]-origin[axis]);return}
+        const next={...item,[axis]:round(origin[axis]+value)};
+        this.message='';
+        if(this.placementCheck(item)(next.x,next.z))this.moveTo(item,next.x,next.z);
+        else this.message='Diese Position liegt außerhalb des Raums.';
+        this.footer()
+      },onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}}});
+      input.dataset.focus='position-'+axis;
+      return el('label',{className:'field'},label,input)
+    };
+    const arrows=el('div',{className:'pair'});
+    for(const [icon,label,x,z] of [['←','links',-1,0],['↑','oben',0,-1],['↓','unten',0,1],['→','rechts',1,0]]){
+      const button=el('button',{type:'button',className:'small',textContent:icon,onclick:()=>this.nudge(item,x,z,1)});
+      button.setAttribute('aria-label','1 cm nach '+label);arrows.append(button)
+    }
+    const box=el('details',{className:'runLight position',open:!!this.positionOpen},
+      el('summary',{textContent:'Position (cm)'}),
+      el('p',{textContent:'Objektmitte im Grundriss'}),
+      el('div',{className:'pair'},field('x','Von links'),field('z','Von oben')),
+      el('p',{textContent:'Schrittweite 1 cm'}),arrows);
+    box.ontoggle=()=>{
+      if(!box.isConnected)return;
+      if(box.open&&!this.positionOpen)box.scrollIntoView({block:'nearest'});
+      this.positionOpen=box.open
+    };
+    return box
+  }
+  originOfRoom(){
+    const pts=this.part.pts;
+    return {x:Math.min(...pts.map(p=>p[0])),z:Math.min(...pts.map(p=>p[1]))}
+  }
+  syncPosition(){
+    const box=this.root?.querySelector('.position');
+    if(!box||!this.selected)return;
+    const origin=this.originOfRoom();
+    for(const axis of ['x','z'])box.querySelector('[data-focus=position-'+axis+']').value=Math.round((this.selected[axis]-origin[axis])*10)/10
+  }
+  nudge(item,x,z,n){
+    // Follow the screen, using the nearest quarter turn of the camera.
+    const k=Math.round(this.house.angle/(Math.PI/2))*Math.PI/2,c=Math.round(Math.cos(k)),s=Math.round(Math.sin(k));
+    const u=item.x+(x*c+z*s)*n,v=item.z+(z*c-x*s)*n;
+    this.message='';
+    if(n===1&&!this.placementCheck(item)(u,v))this.message='In dieser Richtung ist kein ganzer Zentimeter mehr frei.';
+    else this.moveTo(item,u,v);
+    this.footer()
+  }
   furniture(){
     const h=this.house,item=this.selected,all=this.pieces,pieces=all.filter(i=>i.type!=='model'),given=all.filter(i=>i.type==='model').sort((a,b)=>b.w*b.d-a.w*a.d);
     if(this.clipboard&&!this.preview){
@@ -799,7 +853,7 @@ export class Editor{
         const duplicate=el('button',{className:'small',textContent:'Duplizieren',onclick:()=>this.paste(item)});
         const copy=el('button',{className:'small',textContent:'Kopieren',onclick:()=>this.copy()});
         duplicate.dataset.focus='duplicate';copy.dataset.focus='copy';
-        box.append(el('div',{className:'pair copy-actions'},duplicate,copy))
+        box.append(el('div',{className:'pair copy-actions'},duplicate,copy),this.positionControls(item))
       }
       const base=item.type==='model'?h.original(h.fixedOf(item)):item;
       const size=(key,label)=>{
@@ -1074,9 +1128,13 @@ export class Editor{
     }
     return false
   }
+  placementCheck(item){
+    // Oversized imported furniture can still be moved by its centre.
+    return this.fits(item,item.x,item.z)?(u,v)=>this.fits(item,u,v):(u,v)=>this.containsPoint(this.part.pts,u,v)
+  }
   // Move towards a point and slide along walls instead of stopping in front of them.
   moveTo(item,x,z){
-    const ok=this.fits(item,item.x,item.z)?(u,v)=>this.fits(item,u,v):(u,v)=>this.containsPoint(this.part.pts,u,v);
+    const ok=this.placementCheck(item);
     for(const [dx,dz] of [[x-item.x,0],[0,z-item.z]]){
       let low=0,high=1;
       if(ok(item.x+dx,item.z+dz))low=1;
@@ -1106,7 +1164,7 @@ export class Editor{
     const find=x=>{const m=model(x);if(m)return m;let o=x.object;while(!o.userData.item)o=o.parent;return o.userData.item};
     const item=(hits.find(x=>find(x)===this.selected)||hits[0]),target=find(item),y=item.point.y,p=this.floorPoint(e,y);
     if(target!==this.selected||this.tab!=='furniture')this.choose(target);
-    this.grab={item:target,y,dx:target.x-p.x,dz:target.z-p.z};h.$('figure').focus({preventScroll:true});return true
+    this.message='';this.grab={item:target,y,dx:target.x-p.x,dz:target.z-p.z};h.$('figure').focus({preventScroll:true});return true
   }
   move(e){const g=this.grab;if(!g)return false;const p=this.floorPoint(e,g.y);if(p)this.moveTo(g.item,p.x+g.dx,p.z+g.dz);return true}
   up(){if(!this.grab)return false;this.grab=null;this.footer();return true}
@@ -1137,9 +1195,7 @@ export class Editor{
     const item=this.selected;if(!item||e.composedPath()[0].matches?.('input,select'))return;
     const step={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
     if(step){
-      // Arrow keys follow the screen, not the plan.
-      const k=Math.round(this.house.angle/(Math.PI/2))*Math.PI/2,c=Math.round(Math.cos(k)),s=Math.round(Math.sin(k)),n=e.shiftKey?1:5;
-      this.moveTo(item,item.x+(step[0]*c+step[1]*s)*n,item.z+(step[1]*c-step[0]*s)*n);this.footer()
+      this.nudge(item,...step,e.shiftKey?1:5)
     }else if(e.key==='Delete'||e.key==='Backspace')this.remove(item);
     else return;
     e.preventDefault();e.stopPropagation()

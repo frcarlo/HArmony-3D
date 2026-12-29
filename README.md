@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Precise positioning · 0.41.0
+
+Select a piece in **Raum bearbeiten → Einrichtung** and expand **Position (cm)**. Enter the distance from the left (**Von links**) or top (**Von oben**) of the room’s bounding rectangle to the center of the piece. These measurements follow the floor plan even when you rotate the view. Press Enter or leave the field to apply the value.
+
+The four buttons move the piece by 1 cm relative to the nearest quarter turn of the view. Keyboard arrows move by 5 cm, or 1 cm with Shift. Each move can be undone. Choose **Speichern** to keep your changes.
+
 ## Duplicate and copy furniture · 0.40.0
 
 In **Raum bearbeiten → Einrichtung**, select a piece and choose **Duplizieren** (Ctrl/Cmd+D) to place a copy nearby. **Kopieren** (Ctrl/Cmd+C) keeps a snapshot in the panel. Open another room or floor and choose **… einfügen** (Ctrl/Cmd+V). You can paste repeatedly until you reload the panel. Each placement can be undone separately.

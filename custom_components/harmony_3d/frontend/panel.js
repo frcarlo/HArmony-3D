@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.27.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.27.0';
+import * as T from './three.js?v=0.28.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.28.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -754,6 +754,7 @@ class House extends HTMLElement {
   }
   set hass(h){
     const first=!this.h;this.h=h;if(!this.ready)return;
+    this.openStartView();
     if(first){this.update();this.sunlight();this.loadEdits();return}
     // Large installations report changes many times a second.
     this.pending??=setTimeout(()=>this.update(),150)
@@ -1003,7 +1004,7 @@ class House extends HTMLElement {
     this.inset();const now=this.layout();
     // Turning the phone needs another viewing direction, not only another size.
     if(this.seen&&this.seen!==now){cancelAnimationFrame(this.flight);this.zoom=1;this.pan=[0,0];if(!this.eye&&!this.site){this.angle=this.facing();if(!this.frame)this.pitch=.98}}
-    this.seen=now;this.redraw()
+    this.seen=now;this.openStartView();this.redraw()
   }
   connectedCallback(){this.start()}
   disconnectedCallback(){
@@ -1013,7 +1014,7 @@ class House extends HTMLElement {
   clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
-    const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;
+    const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;this.startOpened=false;
     root.innerHTML=`<style>
     :host{--ink:#1b2b2f;--soft:#5a6d6e;--card:#fffffff2;--line:#1b2b2f1a;--fill:#1b2b2f0d;--accent:#12695a;--on:#a86a00;--shade:0 1px 2px #1b2b2f14,0 6px 20px #1b2b2f1a;
       --pad-top:0px;--pad-right:0px;--pad-bottom:0px;--pad-left:0px;display:block;position:relative;container-type:size;height:calc(100vh - var(--pad-top));height:calc(100dvh - var(--pad-top));margin:0 calc(-1*var(--pad-right)) calc(-1*var(--pad-bottom)) calc(-1*var(--pad-left));overflow:hidden;overflow:clip;color:var(--ink);background:#f4f4ef;font:15px/1.4 var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
@@ -1126,6 +1127,9 @@ class House extends HTMLElement {
     #bookmark{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:-5px 0;border-radius:50%;color:var(--accent)}
     .editing #bookmark{display:none}
     #favorites label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+    #favorites #startLabel{display:block;color:var(--soft);font-size:13px;margin:6px 0 14px}
+    #startView{display:block;width:100%;margin-top:5px;height:44px;background:var(--fill);color:var(--ink);font-size:15px;padding:0 10px;border-radius:12px}
+    #startView option{color:#1b2b2f;background:white}
     #smooth{width:18px;height:18px;accent-color:var(--accent)}
     #favorites form,#savedViews>div{display:flex;gap:6px;margin-top:10px}
     #favorites button,#viewName{border:0;border-radius:12px;padding:0 12px;min-height:44px;background:var(--fill);font:inherit;color:inherit}
@@ -1147,7 +1151,9 @@ class House extends HTMLElement {
     <dialog id="favorites" aria-labelledby="viewsTitle"><button id="viewsClose" aria-label="Schließen">×</button>
     <h2 id="viewsTitle">Lieblingsansichten</h2><p>Speichere den aktuellen Blickwinkel in diesem Browser.</p>
     <form><input id="viewName" aria-label="Name der Ansicht" maxlength="40" required><button>Speichern</button></form>
-    <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label><div role="alert"></div><div id="savedViews"></div></dialog>
+    <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
+    <label id="startLabel">Startansicht<select id="startView"></select></label>
+    <div role="alert"></div><div id="savedViews"></div></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
     <div id="gardenFields"></div><div role="alert"></div>
@@ -1240,6 +1246,7 @@ class House extends HTMLElement {
     this.observer=new ResizeObserver(()=>this.resized());this.observer.observe(fig);
     this.assignRooms();if(this.floor===-1)this.showSite();else this.build(this.floor);
     // Home Assistant may hand over its state before the model has finished loading.
+    this.openStartView();
     if(this.h){this.update();this.sunlight();this.loadEdits()}
   }
   reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:this.facing();this.pitch=this.site?1.5707:.98;this.zoom=1;this.pan=[0,0];this.draw()}
@@ -1682,16 +1689,30 @@ class House extends HTMLElement {
     }
     return true
   }
-  favorites(){
-    if(!this.renderer||this.draft)return;
-    cancelAnimationFrame(this.flight);
-    const dialog=this.$('#favorites'),list=this.$('#savedViews'),input=this.$('#viewName');
-    const message=dialog.querySelector('[role=alert]'),key='views.v1.'+(this.h?.user?.id||'local');
-    let views=[],snapshot=store(key);
+  savedViews(){
+    const key='views.v1.'+(this.h?.user?.id||'local'),snapshot=store(key);
+    let views=[];
     try{
       const data=JSON.parse(snapshot);
       if(Array.isArray(data))views=data.filter(v=>typeof v?.name==='string')
     }catch{}
+    return {key,snapshot,views}
+  }
+  openStartView(){
+    // The panel, HA user and first non-zero layout may arrive in any order.
+    if(this.startOpened||!this.ready||!this.renderer||!this.h?.user?.id)return;
+    const figure=this.$('figure');
+    if(!figure.clientWidth||!figure.clientHeight)return;
+    this.startOpened=true;
+    const view=this.savedViews().views.find(v=>v.start===true);
+    if(view&&!this.draft)this.restoreView(view,true)
+  }
+  favorites(){
+    if(!this.renderer||this.draft)return;
+    cancelAnimationFrame(this.flight);
+    const dialog=this.$('#favorites'),list=this.$('#savedViews'),input=this.$('#viewName');
+    const message=dialog.querySelector('[role=alert]'),start=this.$('#startView');
+    let {key,snapshot,views}=this.savedViews();
     const persist=next=>{
       if(store(key)!==snapshot){
         message.textContent='Die Liste wurde geändert. Öffne die Lieblingsansichten erneut.';return false
@@ -1703,6 +1724,10 @@ class House extends HTMLElement {
       snapshot=data;views=next;message.textContent='';return true
     };
     const render=()=>{
+      this.$('#startLabel').hidden=!views.length||!this.h?.user?.id;
+      start.replaceChildren(new Option('Standardübersicht',''));
+      for(const v of views)start.add(new Option(v.name,v.name));
+      start.value=views.find(v=>v.start===true)?.name||'';
       list.replaceChildren();
       for(const v of views){
         const row=document.createElement('div'),go=document.createElement('button'),remove=document.createElement('button');
@@ -1718,6 +1743,10 @@ class House extends HTMLElement {
         };
         row.append(go,remove);list.append(row)
       }
+    };
+    start.onchange=()=>{
+      persist(views.map(v=>({...v,start:start.value===v.name})));
+      render()
     };
     message.textContent='';render();
     input.value=(this.site?this.$('h2').textContent:this.eye||this.frame?this.rooms[this.index].label:this.plan[this.floor].name).slice(0,40);
@@ -1738,7 +1767,7 @@ class House extends HTMLElement {
     };
     dialog.showModal();input.select()
   }
-  restoreView(v){
+  restoreView(v,initial=false){
     const vector=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
     if(!vector([v.angle,v.pitch,v.zoom],3)||v.zoom<=0||!vector(v.pan,2)||
       (v.eye&&(!vector(v.eye,3)||!Number.isInteger(v.camera)||v.camera<0))||
@@ -1769,7 +1798,7 @@ class House extends HTMLElement {
     const f=this.$('figure');
     const pan=[v.pan[0]*f.clientWidth,v.pan[1]*f.clientHeight];
     const to={angle:v.angle,pitch:v.pitch,zoom:v.zoom,pan,frame};
-    if(from)this.moveCamera(to,460,null,from);
+    if(from&&!initial)this.moveCamera(to,460,null,from);
     else {Object.assign(this,to);this.draw()}
     return true
   }

@@ -63,6 +63,10 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Reordering favorites · 0.30.0
+
+With two or more favorites, open the star menu and choose **Reihenfolge ändern**. Use the up and down arrows to move a view. Choose **Speichern** to apply the order or **Abbrechen** to discard your changes. The start view selector uses the same order. Reordering keeps your camera positions and selected start view intact.
+
 ## Editing favorites · 0.29.0
 
 Open the star menu and select the pencil next to a favorite. Change its name and choose **Speichern** to keep its original camera position. To replace the view, first navigate to the new position, then edit the favorite and check **Aktuellen Blickwinkel übernehmen** before saving. Both actions preserve the favorite’s position in the list and its start view setting.

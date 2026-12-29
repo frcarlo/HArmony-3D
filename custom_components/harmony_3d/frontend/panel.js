@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.29.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.29.0';
+import * as T from './three.js?v=0.30.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.30.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1137,7 +1137,14 @@ class House extends HTMLElement {
     #favorites form button{background:var(--accent);color:white}
     #favorites .viewAction{display:grid;place-items:center;min-width:44px;color:var(--soft)}
     #favorites .viewAction:hover{color:var(--accent)}
-    #favorites.modifying :is(#viewSettings,#savedViews){display:none}
+    #favorites.modifying :is(#viewSettings,#savedViews),#favorites.sorting :is(form,#viewSettings){display:none}
+    #favorites #sortViews{width:100%;color:var(--accent);font-weight:600}
+    #orderActions{display:flex;gap:6px;margin-top:16px}
+    #orderActions button{flex:1}
+    #favorites #saveOrder{color:white;background:var(--accent)}
+    #savedViews .orderName{min-width:0;flex:1;align-self:center;overflow-wrap:anywhere}
+    #favorites .viewAction:disabled{opacity:.35;cursor:default}
+    #favorites.sorting .viewAction:not(:disabled){color:var(--accent)}
     #favorites.modifying form{display:grid;grid-template-columns:1fr 1fr}
     #favorites.modifying :is(#viewName,label){grid-column:1/-1}
     #favorites form #cancelView{background:var(--fill);color:var(--ink)}
@@ -1161,8 +1168,10 @@ class House extends HTMLElement {
     <button id="cancelView" type="button" hidden>Abbrechen</button><button>Speichern</button></form>
     <div id="viewSettings">
     <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
-    <label id="startLabel">Startansicht<select id="startView"></select></label></div>
-    <div role="alert"></div><div id="savedViews"></div></dialog>
+    <label id="startLabel">Startansicht<select id="startView"></select></label>
+    <button id="sortViews" hidden>Reihenfolge ändern</button></div>
+    <div role="alert"></div><div id="savedViews"></div>
+    <div id="orderActions" hidden><button id="cancelOrder">Abbrechen</button><button id="saveOrder">Speichern</button></div></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
     <div id="gardenFields"></div><div role="alert"></div>
@@ -1745,7 +1754,41 @@ class House extends HTMLElement {
       }
       snapshot=data;views=next;message.textContent='';return true
     };
+    const sort=this.$('#sortViews'),actions=this.$('#orderActions');
+    let order=null;
+    const renderOrder=()=>{
+      list.replaceChildren();
+      order.forEach((v,i)=>{
+        const row=document.createElement('div'),name=document.createElement('span');
+        name.className='orderName';name.textContent=(i+1)+'. '+v.name;row.append(name);
+        for(const step of [-1,1]){
+          const button=document.createElement('button'),target=i+step;
+          button.className='viewAction';button.disabled=target<0||target>=order.length;
+          button.title=step<0?'Nach oben':'Nach unten';
+          button.setAttribute('aria-label',v.name+' '+button.title.toLowerCase()+' verschieben, Platz '+(i+1)+' von '+order.length);
+          button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 20V8l-5 5-1.5-1.5L12 4l7.5 7.5L18 13l-5-5v12z"/></svg>';
+          if(step>0)button.firstChild.style.transform='rotate(180deg)';
+          button.onclick=()=>{
+            [order[i],order[target]]=[order[target],order[i]];
+            renderOrder();
+            const moved=list.children[target],same=moved.querySelectorAll('button')[step<0?0:1];
+            (same.disabled?moved.querySelector('button:enabled'):same).focus()
+          };
+          row.append(button)
+        }
+        list.append(row)
+      })
+    };
+    sort.onclick=()=>{
+      order=[...views];message.textContent='';
+      dialog.classList.add('sorting');actions.hidden=false;
+      this.$('#viewsTitle').textContent='Reihenfolge';
+      dialog.querySelector('p').textContent='Verschiebe deine Ansichten mit den Pfeilen.';
+      renderOrder();dialog.scrollTop=0;list.querySelector('button:enabled').focus()
+    };
     const render=()=>{
+      dialog.classList.remove('sorting');actions.hidden=true;
+      sort.hidden=views.length<2;
       this.$('#startLabel').hidden=!views.length||!this.h?.user?.id;
       start.replaceChildren(new Option('Standardübersicht',''));
       for(const v of views)start.add(new Option(v.name,v.name));
@@ -1771,6 +1814,14 @@ class House extends HTMLElement {
         };
         row.append(go,edit,remove);list.append(row)
       }
+    };
+    const endOrder=()=>{
+      order=null;mode(null);render();sort.focus()
+    };
+    this.$('#cancelOrder').onclick=endOrder;
+    this.$('#saveOrder').onclick=()=>{
+      if(persist(order))endOrder();
+      else message.scrollIntoView({block:'nearest'})
     };
     start.onchange=()=>{
       persist(views.map(v=>({...v,start:start.value===v.name})));

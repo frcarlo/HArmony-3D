@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.28.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.28.0';
+import * as T from './three.js?v=0.29.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.29.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1130,11 +1130,17 @@ class House extends HTMLElement {
     #favorites #startLabel{display:block;color:var(--soft);font-size:13px;margin:6px 0 14px}
     #startView{display:block;width:100%;margin-top:5px;height:44px;background:var(--fill);color:var(--ink);font-size:15px;padding:0 10px;border-radius:12px}
     #startView option{color:#1b2b2f;background:white}
-    #smooth{width:18px;height:18px;accent-color:var(--accent)}
+    #smooth,#replacePose{flex:none;width:18px;height:18px;accent-color:var(--accent)}
     #favorites form,#savedViews>div{display:flex;gap:6px;margin-top:10px}
     #favorites button,#viewName{border:0;border-radius:12px;padding:0 12px;min-height:44px;background:var(--fill);font:inherit;color:inherit}
     #viewName,#savedViews button:first-child{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}
     #favorites form button{background:var(--accent);color:white}
+    #favorites .viewAction{display:grid;place-items:center;min-width:44px;color:var(--soft)}
+    #favorites .viewAction:hover{color:var(--accent)}
+    #favorites.modifying :is(#viewSettings,#savedViews){display:none}
+    #favorites.modifying form{display:grid;grid-template-columns:1fr 1fr}
+    #favorites.modifying :is(#viewName,label){grid-column:1/-1}
+    #favorites form #cancelView{background:var(--fill);color:var(--ink)}
     #favorites #viewsClose{float:right;margin-left:6px;font-size:22px}
     #viewsTitle{font-size:clamp(16px,5.3vw,21px);line-height:44px}
     #favorites p{margin:8px 0 16px}
@@ -1150,9 +1156,12 @@ class House extends HTMLElement {
     <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog>
     <dialog id="favorites" aria-labelledby="viewsTitle"><button id="viewsClose" aria-label="Schließen">×</button>
     <h2 id="viewsTitle">Lieblingsansichten</h2><p>Speichere den aktuellen Blickwinkel in diesem Browser.</p>
-    <form><input id="viewName" aria-label="Name der Ansicht" maxlength="40" required><button>Speichern</button></form>
+    <form><input id="viewName" aria-label="Name der Ansicht" maxlength="40" required>
+    <label id="poseLabel" hidden><input id="replacePose" type="checkbox">Aktuellen Blickwinkel übernehmen</label>
+    <button id="cancelView" type="button" hidden>Abbrechen</button><button>Speichern</button></form>
+    <div id="viewSettings">
     <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
-    <label id="startLabel">Startansicht<select id="startView"></select></label>
+    <label id="startLabel">Startansicht<select id="startView"></select></label></div>
     <div role="alert"></div><div id="savedViews"></div></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
@@ -1713,6 +1722,19 @@ class House extends HTMLElement {
     const dialog=this.$('#favorites'),list=this.$('#savedViews'),input=this.$('#viewName');
     const message=dialog.querySelector('[role=alert]'),start=this.$('#startView');
     let {key,snapshot,views}=this.savedViews();
+    const replace=this.$('#replacePose'),cancel=this.$('#cancelView');
+    const suggested=(this.site?this.$('h2').textContent:this.eye||this.frame?this.rooms[this.index].label:this.plan[this.floor].name).slice(0,40);
+    let editing=null;
+    const mode=view=>{
+      editing=view;replace.checked=false;
+      dialog.classList.toggle('modifying',!!view);
+      this.$('#viewsTitle').textContent=view?'Ansicht bearbeiten':'Lieblingsansichten';
+      dialog.querySelector('p').textContent=view?'Zum Umbenennen genügt ein neuer Name.':'Speichere den aktuellen Blickwinkel in diesem Browser.';
+      cancel.hidden=this.$('#poseLabel').hidden=!view;
+      input.value=view?.name??suggested;message.textContent='';
+      if(dialog.open){dialog.scrollTop=0;input.select()}
+    };
+    cancel.onclick=()=>mode(null);
     const persist=next=>{
       if(store(key)!==snapshot){
         message.textContent='Die Liste wurde geändert. Öffne die Lieblingsansichten erneut.';return false
@@ -1736,34 +1758,39 @@ class House extends HTMLElement {
           if(this.restoreView(v))dialog.close();
           else message.textContent='Diese Ansicht passt nicht mehr zum Modell.'
         };
-        remove.textContent='Löschen';remove.setAttribute('aria-label',v.name+' löschen');
+        const edit=document.createElement('button');
+        edit.className=remove.className='viewAction';
+        edit.title='Bearbeiten';edit.setAttribute('aria-label',v.name+' bearbeiten');
+        edit.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.12a1 1 0 0 0 0-1.42l-2.42-2.42a1 1 0 0 0-1.42 0L15 5.16l3.75 3.75z"/></svg>';
+        edit.onclick=()=>mode(v);
+        remove.title='Löschen';remove.setAttribute('aria-label',v.name+' löschen');
+        remove.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zm13-15h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>';
         remove.onclick=()=>{
-          if(remove.textContent==='Löschen'){remove.textContent='Bestätigen';return}
+          if(remove.firstElementChild){remove.textContent='Bestätigen';remove.setAttribute('aria-label',v.name+' endgültig löschen');return}
           if(persist(views.filter(other=>other!==v)))render()
         };
-        row.append(go,remove);list.append(row)
+        row.append(go,edit,remove);list.append(row)
       }
     };
     start.onchange=()=>{
       persist(views.map(v=>({...v,start:start.value===v.name})));
       render()
     };
-    message.textContent='';render();
-    input.value=(this.site?this.$('h2').textContent:this.eye||this.frame?this.rooms[this.index].label:this.plan[this.floor].name).slice(0,40);
+    mode(null);render();
     dialog.onkeydown=e=>e.stopPropagation();
     this.$('#viewsClose').onclick=()=>dialog.close();
     dialog.querySelector('form').onsubmit=e=>{
       e.preventDefault();
       const name=input.value.trim();
-      if(!name||views.some(v=>v.name===name)){
+      if(!name||views.some(v=>v!==editing&&v.name===name)){
         message.textContent='Bitte gib einen neuen Namen ein.';input.select();return
       }
       const f=this.$('figure'),frame=this.frame;
-      const view={name,card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
+      const view=editing&&!replace.checked?{...editing,name}:{name,start:editing?.start,card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
         camera:this.eye?this.viewIndex:null,eye:this.eye?.toArray(),
         frame:frame?[frame.min.toArray(),frame.max.toArray()]:null,
         angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:[this.pan[0]/f.clientWidth,this.pan[1]/f.clientHeight]};
-      if(persist([view,...views]))dialog.close()
+      if(persist(editing?views.map(v=>v===editing?view:v):[view,...views]))dialog.close()
     };
     dialog.showModal();input.select()
   }

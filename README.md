@@ -63,6 +63,10 @@ Under "Möbel" (Furniture) you will find beds, sofas, tables, cabinets, bathroom
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Editing favorites · 0.29.0
+
+Open the star menu and select the pencil next to a favorite. Change its name and choose **Speichern** to keep its original camera position. To replace the view, first navigate to the new position, then edit the favorite and check **Aktuellen Blickwinkel übernehmen** before saving. Both actions preserve the favorite’s position in the list and its start view setting.
+
 ## Start view · 0.28.0
 
 Save a favorite, then open the star menu and select it under **Startansicht**. The next time you open the panel, it goes directly to that view. Select **Standardübersicht** to use the default overview again. Deleting the selected favorite also clears the preference.
@@ -77,7 +81,7 @@ Open the star menu and uncheck **Sanfte Kamerafahrten** to disable camera moveme
 
 ## Favorite views · 0.26.0
 
-Set up a floor, room or garden view, then choose the star in the header (**Lieblingsansichten**). Enter a name and click **Speichern**. Select a saved name to return to the same camera position, direction and zoom. To remove an entry, choose **Löschen** and then **Bestätigen**.
+Set up a floor, room or garden view, then choose the star in the header (**Lieblingsansichten**). Enter a name and click **Speichern**. Select a saved name to return to the same camera position, direction and zoom. To remove an entry, select the trash icon and then **Bestätigen**.
 
 Favorites are stored in this browser for the current Home Assistant user. They do not sync across devices and are removed when you clear site data. Restoring a view keeps live device states and the current lighting settings.
 

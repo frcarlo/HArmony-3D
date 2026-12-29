@@ -1,7 +1,7 @@
 {
   "domain": "harmony_3d",
   "name": "HArmony 3D",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "config_flow": true,
   "dependencies": [
     "frontend",

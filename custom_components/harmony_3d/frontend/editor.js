@@ -335,8 +335,53 @@ export class Editor{
     this.clock=h.clock;if(h.night>.3){h.clock=720;h.sunlight()}
     this.render();this.view();this.root.querySelector('.tabs button').focus()
   }
-  view(){this.house.zoom=1;this.house.fly(this.part.area.clone().expandByScalar(45))}
+  previewControls(box,item){
+    const h=this.house;
+    if(!this.room.views||!h.model)return;
+    const distance=b=>Math.hypot(b.tx-item.x,b.tz-item.z);
+    const bed=h.beds(this.index).sort((a,b)=>distance(a)-distance(b))[0];
+    if(!bed)return;
+    const toggle=el('button',{className:'plain',textContent:this.preview?'Zurück zum Grundriss':'Vorschau vom Fußende',onclick:()=>{
+      if(this.preview)this.endPreview();
+      else{
+        this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:'#ce5aff',mode:item.entity?'live':'color'};
+        h.clock=this.clock;this.mark();this.previewCamera();h.sunlight();h.activity(true)
+      }
+      this.render()
+    }});
+    toggle.dataset.focus='preview';box.append(toggle);
+    if(!this.preview)return;
+    const preview=this.preview;
+    const mode=el('select',{},new Option('Testfarbe','color'),new Option('Aus','off'));
+    if(item.entity)mode.add(new Option('Home Assistant','live'));
+    if(!item.entity&&preview.mode==='live')preview.mode='color';
+    mode.value=preview.mode;mode.dataset.focus='previewMode';
+    mode.onchange=()=>{preview.mode=mode.value;this.render();h.activity(true)};
+    box.append(el('label',{className:'field'},'Lichtvorschau',mode));
+    if(preview.mode==='color'){
+      const color=el('input',{type:'color',value:preview.color});
+      color.oninput=()=>{preview.color=color.value;h.activity(true)};
+      box.append(el('label',{className:'field'},'Testfarbe',color))
+    }
+    box.append(el('p',{textContent:'Die Vorschau schaltet keine Geräte. Die Testfarbe wird nicht gespeichert.'}))
+  }
+  previewCamera(){
+    const h=this.house,{bed,item}=this.preview;
+    const dx=item.x-bed.u,dz=item.z-bed.v;
+    if(!h.eye)h.enter(0);
+    h.eye.set(bed.u,137,bed.v);
+    h.angle=Math.atan2(dx,-dz);h.pitch=Math.atan2(item.height-137,Math.hypot(dx,dz));
+    h.zoom=1.65;h.draw()
+  }
+  endPreview(){
+    if(!this.preview)return;
+    const h=this.house,{pose,clock}=this.preview;
+    this.preview=null;h.eye=null;h.clock=clock;Object.assign(h,pose);
+    h.mode(false);this.mark();h.activity(true);h.draw()
+  }
+  view(){if(this.preview){this.previewCamera();return}this.house.zoom=1;this.house.fly(this.part.area.clone().expandByScalar(45))}
   close(){
+    this.endPreview();
     const h=this.house;
     h.draft=null;this.mark();this.root?.remove();this.root=null;this.grab=null;this.selected=null;
     h.$('main').classList.remove('editing');h.applyEdits();
@@ -372,7 +417,7 @@ export class Editor{
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
     this.body=el('div');this.foot=el('div',{className:'finish'});
     const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung']].map(([id,name])=>{
-      const b=el('button',{textContent:name,onclick:()=>{this.tab=id;this.selected=null;this.mark();this.render()}});
+      const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.tab=id;this.selected=null;this.mark();this.render()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
     this.root.replaceChildren(el('small',{textContent:'Raum bearbeiten'}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
@@ -547,6 +592,7 @@ export class Editor{
         b.setAttribute('aria-label',label);b.dataset.focus='turn'+by;return b
       };
       if(item.type==='mosaic'){
+        this.previewControls(box,item);
         const dimension=(key,label,min,max)=>{
           const input=el('input',{type:'number',min,max,value:item[key],onchange:()=>{
             if(!input.value){input.value=item[key];return}
@@ -633,6 +679,7 @@ export class Editor{
       if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:'Wie im Modell',onclick:()=>{Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
       this.body.append(box)
     }
+    if(this.preview)return;
     this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
     const row=(i,k)=>{
       const b=el('button',{className:'item',onclick:()=>this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
@@ -684,6 +731,7 @@ export class Editor{
     this.message='Hier ist kein Platz für die Ecke. Wähle die andere Richtung oder das andere Ende.';this.footer()
   }
   remove(item){
+    this.endPreview();
     if(item.type==='model'){item.gone=true;this.commit()}else this.draft.items.splice(this.draft.items.indexOf(item),1);
     this.selected=null;this.refresh();this.house.$('figure').focus({preventScroll:true})}
   choose(item){this.message='';this.commit();this.selected=item;this.tab='furniture';this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
@@ -693,6 +741,7 @@ export class Editor{
     const h=this.house,T=this.T;
     if(this.marker){this.marker.removeFromParent();this.marker.dispose();this.marker.geometry.dispose();this.marker.material.dispose();this.marker=null}
     if(this.stand){this.stand.removeFromParent();this.stand=null}
+    if(this.preview)return;
     let group=this.selected&&h.furniture?.children.find(g=>g.userData.item===this.selected);
     if(this.selected?.type==='model'){group=this.stand=new T.Group();group.userData.item=this.selected;h.scene.add(group);this.movePiece(group)}
     if(group){
@@ -799,6 +848,7 @@ export class Editor{
   floorPoint(e,y=0){return this.ray(e).ray.intersectPlane(new this.T.Plane(new this.T.Vector3(0,1,0),-y),new this.T.Vector3())}
   // Returns true when the pointer took hold of a piece, otherwise the panel rotates the view.
   down(e){
+    if(this.preview)return false;
     const h=this.house,own=new Set(this.pieces),groups=(h.furniture?.children||[]).filter(g=>own.has(g.userData.item));
     // Pieces of the model share their meshes, the instance tells them apart.
     const given=new Map([...own].filter(i=>i.type==='model').map(i=>[h.fixedOf(i),i])),meshes=new Set([...given.keys()].flatMap(f=>f.parts.map(p=>p.mesh)));
@@ -816,6 +866,10 @@ export class Editor{
     if(e.composedPath()[0].matches?.('[role=tab]')&&/^Arrow(Left|Right)$/.test(e.key)){
       this.root.querySelector('[role=tab][aria-selected=false]').click();this.root.querySelector('[role=tab][aria-selected=true]').focus();
       e.preventDefault();e.stopPropagation();return
+    }
+    if(this.preview){
+      if(e.key==='Escape'){this.endPreview();this.render();e.preventDefault()}
+      return
     }
     if(e.key==='Escape'){if(this.selected)this.choose(null);return}
     const item=this.selected;if(!item||e.composedPath()[0].matches?.('input,select'))return;

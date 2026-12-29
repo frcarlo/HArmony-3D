@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.32.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.32.0';
+import * as T from './three.js?v=0.33.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.33.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -965,7 +965,7 @@ class House extends HTMLElement {
     let budget=LAMPS;
     for(let pass=0;pass<4&&budget;pass++)for(const p of this.placed){
       const piece=p.bulb.parent,item=piece.userData.item;
-      if(!budget||!p.entity||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
+      if(!budget||(!p.entity&&!(this.draft&&item.type==='mosaic'))||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
       const light=new T.PointLight(0xffd29a,0,p.halo?185:420,p.halo?1.05:1.4);
       light.position.y=item.height??CATALOG[item.type].lamp;
       if(item.type==='mosaic')light.position.z=15;
@@ -2080,6 +2080,10 @@ class House extends HTMLElement {
       if(position!==null&&position<100)found.blind ||= 1
     }
     const lamps=(this.placed||[]).map(({entity,halo,bulb})=>{
+      const preview=this.editor?.preview;
+      if(preview&&preview.item===bulb.parent.userData.item&&preview.mode!=='live'){
+        return preview.mode==='off'?null:[parseInt(preview.color.slice(1),16),1]
+      }
       if((halo||bulb.parent.userData.item.type==='mosaic')&&!entity&&this.draft)return [0xffd29a,.6];
       const s=entity&&h.states[entity];
       return s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null

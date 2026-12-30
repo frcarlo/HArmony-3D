@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.65.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.65.0';
+import * as T from './three.js?v=0.66.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.66.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1156,17 +1156,42 @@ class House extends HTMLElement {
       const room=this.rooms[this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z))];
       this.placed.push({entity:item.entity,bulb,cord,halo,wash,room,lights:[]})
     }
-    // Give each lamp one source first, then spread spare sources along long strips.
+    // Direct light takes priority. Use remaining slots for reflected colour
+    // from the floor under low strips and the wall behind active mosaic tiles.
     let budget=LAMPS;
-    for(let pass=0;pass<4&&budget;pass++)for(const p of this.placed){
-      const piece=p.bulb.parent,item=piece.userData.item;
-      if(!budget||(!p.entity&&!(this.draft&&(item.type==='mosaic'||p.halo)))||p.wash||pass>=(p.halo?Math.ceil(item.w/85):1))continue;
-      const light=new T.PointLight(0xffd29a,0,p.halo?185:420,p.halo?1.05:1.4);
-      light.position.y=item.height??CATALOG[item.type].lamp;
-      if(item.type==='mosaic')light.position.z=15;
-      piece.add(light);p.lights.push(light);budget--
+    const eligible=this.placed.filter(p=>p.entity||this.draft&&(p.halo||p.bulb.parent.userData.spill));
+    const add=(p,reach,decay,y,z=0)=>{
+      const light=new T.PointLight(0xffd29a,0,reach,decay);
+      light.position.set(0,y,z);p.bulb.parent.add(light);p.lights.push(light);budget--;
+      return light
+    };
+    for(const p of eligible){
+      if(!budget)break;
+      if(p.wash)continue;
+      const item=p.bulb.parent.userData.item;
+      add(p,p.halo?185:420,p.halo?1.05:1.4,item.height??CATALOG[item.type].lamp,item.type==='mosaic'?15:0)
     }
-    for(const {lights,halo,bulb} of this.placed)if(halo){
+    for(let pass=0;pass<4&&budget;pass++)for(const p of eligible){
+      if(!budget)break;
+      const item=p.bulb.parent.userData.item;
+      if(p.halo&&p.lights.length<Math.min(4,Math.ceil(item.w/85))){
+        if(p.wash){
+          // Place the diffuse source over the lit floor, away from the plinth.
+          const angle=p.bulb.parent.rotation.y;
+          const side=p.room&&(p.room.x-item.x)*Math.sin(angle)+(p.room.y-item.z)*Math.cos(angle);
+          add(p,130,1.1,-.6,side<0?-36:36)
+        }else add(p,185,1.05,item.height)
+      }else if(!pass&&p.bulb.parent.userData.spill&&p.bulb.count){
+        const center=new T.Vector3(),matrix=new T.Matrix4(),point=new T.Vector3();
+        for(let i=0;i<p.bulb.count;i++){
+          p.bulb.getMatrixAt(i,matrix);center.add(point.setFromMatrixPosition(matrix))
+        }
+        center.divideScalar(p.bulb.count);
+        const reflected=add(p,285,1.15,center.y,42);
+        reflected.position.x=center.x
+      }
+    }
+    for(const {lights,halo,bulb} of eligible)if(halo){
       lights.forEach((light,i)=>light.position.x=bulb.scale.x*((i+.5)/lights.length-.5))
     }
     const contacts=(this.fixed||[]).filter(f=>!f.flat&&f.box.min.y<12&&!f.parts.some(p=>p.shade&&p.rug));
@@ -2641,7 +2666,11 @@ class House extends HTMLElement {
         bulb.material.emissive.setHex(hex).addScalar(.45*b).multiplyScalar(3.2*b)
       }else bulb.material.emissive.setHex(hex).multiplyScalar(b?.5+b*.6:0);
       for(const light of lights){
-        light.color.setHex(hex);light.intensity=b*(halo?Math.min(135,bulb.scale.x/lights.length*1.6):bulb.parent.userData.spill?340:1500)
+        let power=1500;
+        if(wash)power=Math.min(24,bulb.scale.x/lights.length*.34);
+        else if(halo)power=Math.min(135,bulb.scale.x/lights.length*1.6);
+        else if(bulb.parent.userData.spill)power=light===lights[0]?(lights.length>1?260:340):95;
+        light.color.setHex(hex);light.intensity=b*power
       }
     });
     this.indoorLight();

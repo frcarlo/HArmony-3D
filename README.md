@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Indirect LED lighting · 0.66.0
+
+Low LED strips now cast soft colour onto nearby cabinet fronts and walls. Wall mosaics spread light around the centre of their active tiles. Both effects follow the light colour and brightness, including in the editor preview.
+
+The panel approximates reflected light using spare slots within the existing limit of eight placed light sources per floor. Direct lighting takes priority. The floor glow and mosaic tiles remain visible even when all slots are in use.
+
 ## Glass and mirrors · 0.65.0
 
 In room view, the nearest visible front-facing bathroom mirror from the catalog reflects the room as you move. The floor overview keeps the static finish. To limit rendering work, only one mirror updates at a time. Choose the original surface finish to restore a mirror after applying another material.

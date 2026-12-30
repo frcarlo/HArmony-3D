@@ -541,7 +541,7 @@ export class Editor{
   }
   previewCamera(){
     const h=this.house,{bed,camera:item}=this.preview;
-    if(this.preview.roomView!=null){h.enter(this.preview.roomView);return}
+    if(this.preview.roomView!=null){h.enter(this.preview.roomView,this.preview.views);return}
     const view=bed?[bed.u,137,bed.v,item.x,item.height,item.z]:h.stripView(item,this.index);
     if(!view)return;
     const [x,y,z,tx,ty,tz]=view,dx=tx-x,dz=tz-z;
@@ -650,9 +650,19 @@ export class Editor{
       el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
       el('button',{className:'save',textContent:this.busy?'Speichert …':'Speichern',onclick:()=>this.save(),disabled:!dirty||!!this.busy})))
   }
+  selectWall(key){
+    this.wall=key;
+    const p=this.preview;
+    if(p?.wallKeys?.[p.roomView]){
+      const next=p.wallKeys.indexOf(key);
+      if(next>=0){p.roomView=next;this.previewCamera()}
+      else if(key)this.endPreview()
+    }
+    this.render()
+  }
   wallSelector(walls){
     const {pts}=this.part;
-    const select=el('select',{onchange:()=>{this.wall=select.value;this.render()}},new Option('Alle Wände · Grundfarbe',''));
+    const select=el('select',{onchange:()=>this.selectWall(select.value)},new Option('Alle Wände · Grundfarbe',''));
     select.dataset.focus='wall';
     const svg=(tag,attrs)=>{
       const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -680,7 +690,7 @@ export class Editor{
         group.append(svg('circle',{cx,cy,r:10,fill:selected?'#107566':'#465960'}),number)
       }
       group.append(line('transparent',22));
-      group.onclick=()=>{this.wall=selected?'':key;this.render()};
+      group.onclick=()=>this.selectWall(selected?'':key);
       map.append(group)
     });
     select.value=this.wall;
@@ -688,8 +698,10 @@ export class Editor{
   }
   roomPreview(){
     const h=this.house;
-    if(!h.model||!h.renderer||!this.room.views?.length)return;
-    const views=h.roomViews();
+    if(!h.model||!h.renderer)return;
+    const original=h.roomViews()||[],angles=h.wallViews(this.index);
+    const views=[...original,...angles.map(a=>a.view)];
+    if(!views.length)return;
     const camera=el('select',{},new Option('Grundriss',''));
     views.forEach(([name],i)=>camera.add(new Option(name,String(i))));
     camera.dataset.focus='room-camera';
@@ -699,6 +711,10 @@ export class Editor{
       else{
         if(!this.preview)this.preview={pose:h.cameraPose(),clock:h.clock,targets:new Set()};
         this.preview.roomView=Number(camera.value);
+        this.preview.views=views;
+        this.preview.wallKeys=[...original.map(()=>null),...angles.map(a=>a.key)];
+        const wall=angles[this.preview.roomView-original.length];
+        if(wall)this.wall=wall.key;
         this.previewCamera()
       }
       this.render()

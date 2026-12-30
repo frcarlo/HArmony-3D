@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.51.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.51.0';
+import * as T from './three.js?v=0.52.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.52.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -317,7 +317,7 @@ function roomPaint(model,scene,parts){
     for(const group of model?[model.cut,model.inside]:[scene]){
       const faces=[];
       function face(edge,from,to,offset,y,height){
-        edge.spans.push({from,to,offset,y,height});
+        edge.spans.push({from,to,offset,y,height,interior:group===model?.inside});
         if(!edge.color)return;
         const {x,z,u,v,nx,nz,color}=edge,t=(from+to)/2;
         const matrix=new T.Matrix4().makeRotationY(Math.atan2(nx,nz))
@@ -1658,6 +1658,59 @@ class House extends HTMLElement {
     const y=low?height+Math.min(48,Math.abs(offset)*.35):eye;
     return [x+dx*offset,y,z+dz*offset,x,height+(low?8:0),z]
   }
+  // Look perpendicular to a solid stretch of wall from inside the room.
+  // Stop before crossing a recess or putting the camera in tall furniture.
+  wallViews(index){
+    const {pts,walls}=this.parts[index];
+    if(!this.model||!walls?.length||this.rooms[index].hideBase)return [];
+    const eye=145,blocks=[];
+    for(const f of this.fixed||[]){
+      if(f.current?.gone)continue;
+      if(f.current){
+        for(const [x,a,z,b,y,top] of this.boxes(f,f.current))
+          if(y<eye+8&&top>eye-8)blocks.push([x,a,z,b])
+      }else for(const {box:{min,max}} of f.parts)
+        if(min.y<eye+8&&max.y>eye-8)blocks.push([min.x,max.x,min.z,max.z])
+    }
+    for(const child of this.furniture.children){
+      const item=child.userData.item;
+      if(!item||CATALOG[item.type]?.wall)continue;
+      const {min,max}=new T.Box3().setFromObject(child);
+      if(min.y<eye+8&&max.y>eye-8)blocks.push([min.x,max.x,min.z,max.z])
+    }
+    const mosaics=this.placed.filter(p=>p.bulb.parent.userData.item.type==='mosaic');
+    const views=[];
+    walls.forEach((e,i)=>{
+      const targets=[];
+      for(const {bulb} of mosaics){
+        const {x,z}=bulb.parent.position;
+        const gap=(x-e.x)*e.nx+(z-e.z)*e.nz;
+        if(gap>0&&gap<18)targets.push((x-e.x)*e.u+(z-e.z)*e.v)
+      }
+      let best=0,view;
+      for(const span of e.spans){
+        if(!span.interior||Math.abs(span.y-eye)>span.height/2||span.to-span.from<25)continue;
+        const samples=[.5,.3,.7,.15,.85].map(f=>span.from+(span.to-span.from)*f);
+        for(const t of [...targets,...samples]){
+          if(t<span.from+3||t>span.to-3)continue;
+          const tx=e.x+e.u*t,tz=e.z+e.v*t;
+          let distance=0;
+          for(let d=20;d<=Math.min(450,Math.max(150,e.len));d+=10){
+            const x=tx+e.nx*d,z=tz+e.nz*d;
+            if(!containsPoint(pts,x,z)||blocks.some(([l,r,a,b])=>x>=l-6&&x<=r+6&&z>=a-6&&z<=b+6))break;
+            distance=d
+          }
+          distance-=20;
+          const score=distance+(targets.includes(t)&&distance>=120?450:0)-Math.abs(t-e.len/2)*.35;
+          if(distance<65||score<=best)continue;
+          best=score;
+          view=['Wand '+(i+1),tx+e.nx*distance,eye,tz+e.nz*distance,tx,115,tz,.9]
+        }
+      }
+      if(view)views.push({key:e.key,view})
+    });
+    return views
+  }
   roomViews(){
     const views=this.rooms[this.index].views;
     const list=views&&[...views];
@@ -1686,8 +1739,7 @@ class House extends HTMLElement {
     }
     return list
   }
-  enter(i){
-    const list=this.roomViews();
+  enter(i,list=this.roomViews()){
     if(!this.model||!list?.length||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
     this.viewIndex=i;

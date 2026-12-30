@@ -22,6 +22,7 @@ REMAINING = re.compile(r"sensor\.[a-z0-9_]{1,255}")
 CONTACT = re.compile(r"binary_sensor\.[a-z0-9_]{1,255}")
 COVER = re.compile(r"cover\.[a-z0-9_]{1,255}")
 COLOR = re.compile(r"#[0-9a-f]{6}")
+EDGE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?(?:,-?[0-9]+(?:\.[0-9]+)?){3}")
 FINISHES = ("original", "plain", "smooth", "wood", "fabric", "metal")
 TYPE = re.compile(r"[a-z]{1,24}")
 
@@ -70,11 +71,18 @@ def validate_edits(rooms, items):
                 raise ValueError
             result["rooms"][key] = {"lights": {zone: _text(entity, LAMP) for zone, entity in lights.items()}}
             continue
-        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring"}:
+        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring", "accents"}:
             raise ValueError
         clean = {}
         if "wallColor" in room:
             clean["wallColor"] = _text(room["wallColor"], COLOR)
+        if "accents" in room:
+            accents = room["accents"]
+            if not isinstance(accents, dict) or not 1 <= len(accents) <= 128:
+                raise ValueError
+            clean["accents"] = {
+                _text(edge, EDGE, 100): _text(color, COLOR) for edge, color in accents.items()
+            }
         if "flooring" in room:
             if room["flooring"] not in ("oak", "ash", "tile", "stone"):
                 raise ValueError

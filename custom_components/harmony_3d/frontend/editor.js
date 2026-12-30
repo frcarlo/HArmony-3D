@@ -340,6 +340,7 @@ export const EDITOR_CSS=`
 #editor .runHeight button{flex:0 0 auto;background:var(--accent);color:white}
 #editor .runHeight button:disabled{opacity:.5;cursor:default}
 #editor option{color:#1b2b2f;background:#fff}
+#editor .wallPlan{display:block;width:100%;height:130px;margin:6px auto;touch-action:manipulation}
 #editor label.field{display:block;font-size:13px;color:var(--soft);margin-top:10px}#editor label.field>*{margin-top:3px}
 .pair{display:flex;gap:8px}.pair>*{flex:1;min-width:0}
 .item{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
@@ -372,7 +373,7 @@ export class Editor{
     if(h.eye)h.leave();
     if(this.clipboard?.user!==h.h?.user?.id)this.clipboard=null;
     this.furnitureQuery='';this.furnitureScope='all';
-    this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
+    this.wall='';this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
     const {rooms,items}=h.edits;h.draft=structuredClone({rooms,items});this.before=JSON.stringify(h.draft);
     this.history=[];this.cursor=-1;
     // The pieces in the scene have to belong to the draft, otherwise they cannot be picked up.
@@ -601,7 +602,7 @@ export class Editor{
       this.armed=false
     }
     const current=this.history[this.cursor];
-    current.tab=this.tab;
+    current.tab=this.tab;current.wall=this.wall;
     current.index=this.draft.items.indexOf(this.selected);
     current.origin=this.selected?.type==='model'?this.selected.from:null;
     this.undo.disabled=!!this.busy||this.cursor<=0;
@@ -614,7 +615,7 @@ export class Editor{
     this.endPreview();
     this.cursor+=step;this.armed=false;this.message='';this.query='';
     this.picking=null;h.draft=JSON.parse(target.data);this.originals.clear();
-    this.tab=target.tab;this.selected=h.draft.items[target.index]??null;
+    this.tab=target.tab;this.wall=target.wall;this.selected=h.draft.items[target.index]??null;
     if(!this.selected&&target.origin){
       this.selected=this.untouched().find(i=>i.from[0]===target.origin[0]&&i.from[1]===target.origin[1])??null
     }
@@ -648,20 +649,66 @@ export class Editor{
       el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
       el('button',{className:'save',textContent:this.busy?'Speichert …':'Speichern',onclick:()=>this.save(),disabled:!dirty||!!this.busy})))
   }
+  wallSelector(walls){
+    const {pts}=this.part;
+    const select=el('select',{onchange:()=>{this.wall=select.value;this.render()}},new Option('Alle Wände · Grundfarbe',''));
+    select.dataset.focus='wall';
+    const svg=(tag,attrs)=>{
+      const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+      return node
+    };
+    const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]),x0=Math.min(...xs),z0=Math.min(...zs);
+    const w=Math.max(...xs)-x0,d=Math.max(...zs)-z0,scale=Math.min(196/w,106/d);
+    const X=x=>110+(x-x0-w/2)*scale,Z=z=>65+(z-z0-d/2)*scale;
+    const map=svg('svg',{class:'wallPlan',viewBox:'0 0 220 130','aria-hidden':true,width:'100%',height:130});
+    map.append(svg('polygon',{points:pts.map(([x,z])=>X(x)+','+Z(z)).join(' '),fill:'currentColor','fill-opacity':.06}));
+    walls.forEach(({x,z,a,b,key,nx,nz,len},i)=>{
+      const side=nx===0?nz>0?'Oben':'Unten':nz===0?nx>0?'Links':'Rechts':'Schräg';
+      const accent=this.room.accents?.[key];
+      const label=(i+1)+' · '+side+' · '+Math.round(len)+' cm'+(accent?' · Akzent':'');
+      select.add(new Option(label,key));
+      const group=svg('g',{cursor:'pointer'}),coords={x1:X(x),y1:Z(z),x2:X(a),y2:Z(b)};
+      const line=(stroke,width)=>svg('line',{...coords,stroke,'stroke-width':width,'stroke-linecap':'round'});
+      const selected=this.wall===key;
+      group.append(line(selected?'#138b7b':'currentColor',selected?10:6),line(accent||this.room.wallColor||'#efece3',4));
+      const cx=X((x+a)/2)+nx*15,cy=Z((z+b)/2)+nz*15;
+      if(len*scale>23){
+        const number=svg('text',{x:cx,y:cy+4,'text-anchor':'middle',fill:'white','font-size':11});
+        number.textContent=i+1;
+        group.append(svg('circle',{cx,cy,r:10,fill:selected?'#107566':'#465960'}),number)
+      }
+      group.append(line('transparent',22));
+      group.onclick=()=>{this.wall=selected?'':key;this.render()};
+      map.append(group)
+    });
+    select.value=this.wall;
+    this.body.append(el('label',{className:'field'},'Wand im Grundriss',select),map)
+  }
   roomStyle(){
-    const r=this.room;
-    const picker=el('input',{type:'color',value:r.wallColor||'#efece3',onchange:()=>this.assign('wallColor',picker.value)});
+    const r=this.room,walls=this.part.walls||[];
+    if(!walls.some(e=>e.key===this.wall))this.wall='';
+    if(walls.length)this.wallSelector(walls);
+    const own=this.wall?r.accents?.[this.wall]:r.wallColor;
+    const current=own||r.wallColor;
+    const change=color=>{
+      if(!this.wall)return this.assign('wallColor',color);
+      const accents={...r.accents};
+      if(color)accents[this.wall]=color;else delete accents[this.wall];
+      this.assign('accents',Object.keys(accents).length?accents:undefined)
+    };
+    const picker=el('input',{type:'color',value:current||'#efece3',onchange:()=>change(picker.value)});
     picker.dataset.focus='wall-color';
     const swatches=el('div',{className:'testColors',role:'group'});
     swatches.setAttribute('aria-label','Wandfarben');
     for(const [title,value] of [['Creme','#efece3'],['Sand','#c6ab8e'],['Salbei','#92a595'],['Blaugrau','#7c94a7'],['Terrakotta','#bf785f'],['Anthrazit','#494e55']]){
-      const b=el('button',{type:'button',title,value,onclick:()=>this.assign('wallColor',value)});
+      const b=el('button',{type:'button',title,value,onclick:()=>change(value)});
       b.style.setProperty('--swatch',value);b.setAttribute('aria-label',title);
-      b.setAttribute('aria-pressed',String(r.wallColor===value));swatches.append(b)
+      b.setAttribute('aria-pressed',String(current===value));swatches.append(b)
     }
-    this.body.append(el('h3',{textContent:'Wandfarbe'}),swatches,
+    if(walls.length)this.body.append(el('h3',{textContent:this.wall?'Akzentfarbe':'Wandfarbe'}),swatches,
       el('label',{className:'field'},'Eigene Farbe',picker),
-      el('button',{className:'plain',disabled:!r.wallColor,textContent:'Wandfarbe zurücksetzen',onclick:()=>this.assign('wallColor',undefined)}));
+      el('button',{className:'plain',disabled:!own,textContent:this.wall?'Akzent entfernen':'Wandfarbe zurücksetzen',onclick:()=>change(undefined)}));
     if(r.hideBase)return;
     const floor=el('select',{onchange:()=>this.assign('flooring',floor.value||undefined)},
       ...[['','Wie im Modell'],['oak','Eiche'],['ash','Esche'],['tile','Fliesen'],['stone','Stein']].map(([value,label])=>new Option(label,value)));

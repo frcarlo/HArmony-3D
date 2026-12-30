@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.49.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.49.0';
+import * as T from './three.js?v=0.50.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.50.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -293,9 +293,19 @@ function skylights(model,parts,rooms){
 // Paint only the inward face along an actual room edge. Reuse the wall fragments
 // after cutting windows and doors, so paint never bridges an opening.
 function roomPaint(model,scene,parts){
+  // Key each segment by its endpoints so reversing the polygon keeps its accents.
+  const edges=parts.flatMap(({pts},j)=>pts.map(([x,z],k)=>{
+    const [a,b]=pts[(k+1)%pts.length],len=Math.hypot(a-x,b-z);
+    if(!len)return null;
+    const u=(a-x)/len,v=(b-z)/len;
+    const sign=containsPoint(pts,(x+a)/2-v,(z+b)/2+u)?1:-1;
+    const key=(x<a||x===a&&z<b?[x,z,a,b]:[a,b,x,z]).join(',');
+    return {x,z,a,b,len,u,v,nx:-v*sign,nz:u*sign,key,j}
+  }).filter(Boolean));
   const layers=[];
   let previous;
-  return (colors,force=false)=>{
+  return (rooms,force=false)=>{
+    const colors=edges.map(e=>rooms[e.j].accents?.[e.key]||rooms[e.j].wallColor);
     const key=JSON.stringify(colors);
     if(!force&&key===previous)return;
     previous=key;
@@ -303,21 +313,12 @@ function roomPaint(model,scene,parts){
       layer.removeFromParent();layer.geometry.dispose();layer.material.dispose();layer.dispose()
     }
     layers.length=0;
-    if(!colors.some(Boolean))return;
-    const edges=[];
-    parts.forEach(({pts},j)=>{
-      if(!colors[j])return;
-      pts.forEach(([x,z],k)=>{
-        const [a,b]=pts[(k+1)%pts.length],len=Math.hypot(a-x,b-z);
-        if(!len)return;
-        const u=(a-x)/len,v=(b-z)/len;
-        const sign=containsPoint(pts,(x+a)/2-v,(z+b)/2+u)?1:-1;
-        edges.push({x,z,len,u,v,nx:-v*sign,nz:u*sign,color:new T.Color(colors[j])})
-      })
-    });
+    edges.forEach((e,i)=>{e.color=colors[i]?new T.Color(colors[i]):null;e.spans=[]});
     for(const group of model?[model.cut,model.inside]:[scene]){
       const faces=[];
       function face(edge,from,to,offset,y,height){
+        edge.spans.push({from,to,offset,y,height});
+        if(!edge.color)return;
         const {x,z,u,v,nx,nz,color}=edge,t=(from+to)/2;
         const matrix=new T.Matrix4().makeRotationY(Math.atan2(nx,nz))
           .scale(new T.Vector3(to-from,height,1))
@@ -350,7 +351,27 @@ function roomPaint(model,scene,parts){
       const paint=detailBatch(group,faces,new T.PlaneGeometry(),new T.MeshStandardMaterial({roughness:.92}));
       paint.raycast=()=>{};paint.receiveShadow=true;layers.push(paint)
     }
+    parts.forEach((part,j)=>{part.walls=edges.filter(e=>e.j===j&&e.spans.length)})
   }
+}
+
+// Older mosaics can sit on the wall centerline. Move only the rendered group
+// outward to the matching wall face, leaving saved coordinates untouched.
+function mountMosaic(piece,parts){
+  const {x,z,height}=piece.userData.item,angle=piece.rotation.y;
+  let shift=0,wall;
+  for(const part of parts)for(const e of part.walls||[]){
+    if(e.nx*Math.sin(angle)+e.nz*Math.cos(angle)<.999)continue;
+    const distance=(x-e.x)*e.nx+(z-e.z)*e.nz;
+    if(distance<-.1||distance>16)continue;
+    const t=(x-e.x)*e.u+(z-e.z)*e.v;
+    for(const span of e.spans){
+      if(t<span.from||t>span.to||Math.abs(height-span.y)>span.height/2)continue;
+      const delta=span.offset+1.2-distance;
+      if(delta>shift){shift=delta;wall=e}
+    }
+  }
+  if(wall){piece.position.x=x+wall.nx*shift;piece.position.z=z+wall.nz*shift}
 }
 
 // Subtract rectangles from solid, axis-aligned wall panels. Keep the originals
@@ -373,10 +394,10 @@ function wallOpenings(model,paint){
     }
   }
   let batches=[],key;
-  return (openings,colors)=>{
+  return (openings,rooms)=>{
     const cuts=openings.map(o=>o.item).filter(i=>i.type==='door'||i.type==='window');
     const next=JSON.stringify(cuts.map(i=>[i.type,i.x,i.z,i.w,i.turn]));
-    if(next===key){paint(colors);return}
+    if(next===key){paint(rooms);return}
     key=next;
     for(const batch of batches){batch.removeFromParent();batch.geometry.dispose();batch.material.dispose();batch.dispose()}
     batches=[];
@@ -413,7 +434,7 @@ function wallOpenings(model,paint){
       const mesh=detailBatch(group,list,new T.BoxGeometry(),new T.MeshStandardMaterial());
       mesh.castShadow=mesh.receiveShadow=true;batches.push(mesh)
     }
-    paint(colors,true)
+    paint(rooms,true)
   }
 }
 
@@ -943,7 +964,7 @@ class House extends HTMLElement {
     const {rooms}=this.draft||this.edits||{rooms:{}};
     for(const f of this.plan)for(const r of f.rooms){
       const e=rooms[r.key]||{};
-      r.wallColor=e.wallColor;r.flooring=e.flooring;
+      r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
       r.skylight=e.skylight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
     }
@@ -1117,6 +1138,13 @@ class House extends HTMLElement {
     if(contacts.length)group.add(this.contacts=contactShadows(contacts));
     this.model?.inside?.userData.syncDoors?.(this.openings);
     this.cutWalls?.(this.openings);
+    for(const p of this.placed){
+      const piece=p.bulb.parent;
+      if(piece.userData.item.type!=='mosaic')continue;
+      mountMosaic(piece,this.parts);
+      const {x,z}=piece.position;
+      p.room=this.rooms[this.parts.findIndex(part=>containsPoint(part.pts,x,z))]
+    }
     this.lift();this.scene.add(group)
   }
   roomLamp(r,pts){
@@ -1568,8 +1596,8 @@ class House extends HTMLElement {
     }
     this.roofs=this.model&&i>0?skylights(this.model,this.parts,this.rooms):[];
     const paint=roomPaint(this.model,scene,this.parts);
-    const cut=this.model?wallOpenings(this.model,paint):(_,colors)=>paint(colors);
-    this.cutWalls=openings=>cut(openings,this.rooms.map(r=>r.wallColor));
+    const cut=this.model?wallOpenings(this.model,paint):(_,rooms)=>paint(rooms);
+    this.cutWalls=openings=>cut(openings,this.rooms);
     this.applyFlooring();
     this.furnish();this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0,false);this.overview()

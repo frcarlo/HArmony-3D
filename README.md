@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Accent walls · 0.50.0
+
+Open **Raum bearbeiten → Raum** and tap a numbered wall in the small floor plan or select it by number and length. Pick an accent color and save. **Alle Wände · Grundfarbe** changes the base color while keeping accents. **Akzent entfernen** returns the selected wall to the room color.
+
+Accents follow the endpoints of straight wall segments. Reversing the order of the room outline keeps them. Moving or splitting a wall on import may require selecting its color again. Older LED mosaics embedded in a wall are displayed on its surface without changing their saved coordinates.
+
 ## Room finishes · 0.49.0
 
 Open **Raum bearbeiten → Raum**. Pick a wall color from the palette or use the color picker. Choose oak, ash, tile or stone under **Bodenbelag**. The preview changes immediately. Undo and redo work separately for each change. Save to keep the finishes across devices.

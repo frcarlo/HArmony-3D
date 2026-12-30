@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.48.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.48.0';
+import * as T from './three.js?v=0.49.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.49.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -290,9 +290,72 @@ function skylights(model,parts,rooms){
   return roofs
 }
 
+// Paint only the inward face along an actual room edge. Reuse the wall fragments
+// after cutting windows and doors, so paint never bridges an opening.
+function roomPaint(model,scene,parts){
+  const layers=[];
+  let previous;
+  return (colors,force=false)=>{
+    const key=JSON.stringify(colors);
+    if(!force&&key===previous)return;
+    previous=key;
+    for(const layer of layers){
+      layer.removeFromParent();layer.geometry.dispose();layer.material.dispose();layer.dispose()
+    }
+    layers.length=0;
+    if(!colors.some(Boolean))return;
+    const edges=[];
+    parts.forEach(({pts},j)=>{
+      if(!colors[j])return;
+      pts.forEach(([x,z],k)=>{
+        const [a,b]=pts[(k+1)%pts.length],len=Math.hypot(a-x,b-z);
+        if(!len)return;
+        const u=(a-x)/len,v=(b-z)/len;
+        const sign=containsPoint(pts,(x+a)/2-v,(z+b)/2+u)?1:-1;
+        edges.push({x,z,len,u,v,nx:-v*sign,nz:u*sign,color:new T.Color(colors[j])})
+      })
+    });
+    for(const group of model?[model.cut,model.inside]:[scene]){
+      const faces=[];
+      function face(edge,from,to,offset,y,height){
+        const {x,z,u,v,nx,nz,color}=edge,t=(from+to)/2;
+        const matrix=new T.Matrix4().makeRotationY(Math.atan2(nx,nz))
+          .scale(new T.Vector3(to-from,height,1))
+          .setPosition(x+u*t+nx*offset,y,z+v*t+nz*offset);
+        faces.push({matrix,color})
+      }
+      if(!model)for(const e of edges)face(e,0,e.len,3.55,26,52);
+      else for(const mesh of group.children){
+        if(!mesh.isInstancedMesh||mesh.geometry.type!=='BoxGeometry')continue;
+        const matrix=new T.Matrix4();
+        for(let i=0;i<mesh.count;i++){
+          mesh.getMatrixAt(i,matrix);
+          const m=matrix.elements,w=m[0],h=m[5],d=m[10],x=m[12],y=m[13],z=m[14];
+          const side=w<d,width=Math.max(w,d),depth=Math.min(w,d);
+          if(!depth||width<1||depth>16||h<12||[1,2,4,6,8,9].some(k=>Math.abs(m[k])>.001))continue;
+          // Thin, full-height accent panels can cover the structural wall.
+          if(depth<8&&(h<180||width<30))continue;
+          if(group===model.inside&&h<180&&y-h/2>1&&y+h/2<195)continue;
+          for(const e of edges){
+            if(side?e.u!==0:e.v!==0)continue;
+            const distance=(x-e.x)*e.nx+(z-e.z)*e.nz;
+            if(Math.abs(distance)>(depth<8?10:2)||distance+depth/2<=0)continue;
+            const t=(x-e.x)*e.u+(z-e.z)*e.v;
+            const from=Math.max(0,t-width/2),to=Math.min(e.len,t+width/2);
+            if(to>from)face(e,from,to,distance+depth/2+.06,y,h)
+          }
+        }
+      }
+      if(!faces.length)continue;
+      const paint=detailBatch(group,faces,new T.PlaneGeometry(),new T.MeshStandardMaterial({roughness:.92}));
+      paint.raycast=()=>{};paint.receiveShadow=true;layers.push(paint)
+    }
+  }
+}
+
 // Subtract rectangles from solid, axis-aligned wall panels. Keep the originals
 // for undo and recompute from those same bounds on every committed placement.
-function wallOpenings(model){
+function wallOpenings(model,paint){
   const walls=[],hidden=new T.Matrix4().makeScale(0,0,0);
   for(const group of [model.inside,model.cut])for(const mesh of group.children){
     if(!mesh.isInstancedMesh||!mesh.instanceColor||mesh.geometry.type!=='BoxGeometry')continue;
@@ -310,10 +373,10 @@ function wallOpenings(model){
     }
   }
   let batches=[],key;
-  return openings=>{
+  return (openings,colors)=>{
     const cuts=openings.map(o=>o.item).filter(i=>i.type==='door'||i.type==='window');
     const next=JSON.stringify(cuts.map(i=>[i.type,i.x,i.z,i.w,i.turn]));
-    if(next===key)return;
+    if(next===key){paint(colors);return}
     key=next;
     for(const batch of batches){batch.removeFromParent();batch.geometry.dispose();batch.material.dispose();batch.dispose()}
     batches=[];
@@ -350,6 +413,7 @@ function wallOpenings(model){
       const mesh=detailBatch(group,list,new T.BoxGeometry(),new T.MeshStandardMaterial());
       mesh.castShadow=mesh.receiveShadow=true;batches.push(mesh)
     }
+    paint(colors,true)
   }
 }
 
@@ -879,6 +943,7 @@ class House extends HTMLElement {
     const {rooms}=this.draft||this.edits||{rooms:{}};
     for(const f of this.plan)for(const r of f.rooms){
       const e=rooms[r.key]||{};
+      r.wallColor=e.wallColor;r.flooring=e.flooring;
       r.skylight=e.skylight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
     }
@@ -887,7 +952,23 @@ class House extends HTMLElement {
     this.assignRooms();
     this.last=this.signature=this.overviewKey=this.usageKey=null;
     if(!this.site)this.parts?.forEach((part,j)=>part.lamp??=this.roomLamp(this.rooms[j],part.pts));
-    this.furnish();this.update()
+    this.applyFlooring();this.furnish();this.update()
+  }
+  applyFlooring(){
+    if(this.site||!this.parts)return;
+    this.parts.forEach((part,j)=>{
+      const {base,originalFloor}=part,kind=this.rooms[j].flooring;
+      if(!base.visible||part.flooring===kind)return;
+      part.flooring=kind;
+      if(kind&&!this.floorMaps.has(kind))this.floorMaps.set(kind,floorFinish(kind));
+      const mat=base.material;
+      mat.map=kind?this.floorMaps.get(kind):originalFloor.map;
+      mat.bumpMap=mat.map;mat.bumpScale=kind?(kind==='tile'?.24:.12):originalFloor.bumpScale;
+      mat.roughness=kind?{tile:.42,stone:.88,ash:.68,oak:.62}[kind]:originalFloor.roughness;
+      base.position.y=kind?-21:originalFloor.y;
+      mat.needsUpdate=true
+    });
+    this.tintFloors()
   }
   // The piece of the imported model an entry refers to, and the entry it would have without any change.
   fixedOf(item){
@@ -1067,7 +1148,7 @@ class House extends HTMLElement {
     cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
-  clearScene(){cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
+  clearScene(){this.floorMaps?.forEach(map=>map.dispose());this.floorMaps=null;cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
     const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;this.startOpened=false;
@@ -1428,7 +1509,7 @@ class House extends HTMLElement {
       const aside=new Set([this.model.cut,this.model.inside,this.model.festive]);
       this.fixed=modelPieces(scene.children.filter(o=>!aside.has(o)),this.rooms.map(r=>r.points.split(' ').map(p=>p.split(',').map(Number))))
     }
-    const finishes=new Map();
+    const finishes=this.floorMaps=new Map();
     this.parts=this.rooms.map((r,j)=>{
       $('select').add(new Option(r.label,j));
       let label=document.createElement('button');label.textContent=r.label;label.onclick=()=>this.open(j);if(this.renderer)$('figure').append(label);
@@ -1453,7 +1534,8 @@ class House extends HTMLElement {
       // One idle lamp per mapped room keeps the light count stable, so shaders never recompile on state changes.
       const lamp=this.roomLamp(r,pts);
       const area=new T.Box3();pts.forEach(([x,z])=>area.expandByPoint(new T.Vector3(x,0,z)));
-      return {base,label,lamp,pts,area,pos:new T.Vector3(r.x,72,r.y)}
+      const originalFloor={map:base.material.map,y:base.position.y,roughness:base.material.roughness,bumpScale:base.material.bumpScale};
+      return {base,originalFloor,label,lamp,pts,area,pos:new T.Vector3(r.x,72,r.y)}
     });
     this.home=this.bounds;
     this.garden3d=i===0&&this.model?gardenAround(this.api,level.site,this.bounds.clone()):null;
@@ -1485,7 +1567,10 @@ class House extends HTMLElement {
       if(i<3)dressFurniture(scene,this.fixed)
     }
     this.roofs=this.model&&i>0?skylights(this.model,this.parts,this.rooms):[];
-    this.cutWalls=this.model?wallOpenings(this.model):null;
+    const paint=roomPaint(this.model,scene,this.parts);
+    const cut=this.model?wallOpenings(this.model,paint):(_,colors)=>paint(colors);
+    this.cutWalls=openings=>cut(openings,this.rooms.map(r=>r.wallColor));
+    this.applyFlooring();
     this.furnish();this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0,false);this.overview()
   }
@@ -1655,7 +1740,7 @@ class House extends HTMLElement {
   tintFloors(){
     this.parts.forEach(({base},k)=>{
       this.tintPresence(this.parts[k]);
-      const selected=this.card&&k===this.index&&!this.inRoom;
+      const selected=this.card&&k===this.index&&!this.inRoom&&!this.draft;
       base.material.color.setHex(selected?0x83cdbc:base.material.map?0xffffff:0xd8c6aa)
     })
   }

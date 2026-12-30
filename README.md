@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Room finishes · 0.49.0
+
+Open **Raum bearbeiten → Raum**. Pick a wall color from the palette or use the color picker. Choose oak, ash, tile or stone under **Bodenbelag**. The preview changes immediately. Undo and redo work separately for each change. Save to keep the finishes across devices.
+
+**Wandfarbe zurücksetzen** restores the original walls. Choose **Wie im Modell** for the original floor. Device assignments are independent of these settings. Open stairwells have no floor selector. In imported models, paint follows the inward faces of supported straight walls and preserves openings and trim.
+
 ## Furniture colors and materials · 0.48.0
 
 Select an unlocked, ungrouped piece under **Einrichtung → Farbe & Material**. Choose a swatch, then pick a color and finish. Parts with the same original color on that piece change together. Choose **Original**, **Matt**, **Glänzend**, **Holz**, **Stoff** or **Metall**. **Fläche zurücksetzen** restores the selected surface. Save to keep your changes.

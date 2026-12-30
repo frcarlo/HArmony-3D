@@ -318,7 +318,7 @@ export const EDITOR_CSS=`
 #editor .history button{width:42px;height:42px;border-radius:12px;background:var(--fill);font-size:23px;color:var(--accent)}
 #editor .history button:disabled{opacity:.35;color:var(--soft);cursor:default}
 .tabs{clear:both;display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--fill);margin-top:12px}
-.tabs button{flex:1;height:36px;border-radius:13px;background:none;font-weight:600}.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
+.tabs button{flex:1 0 auto;padding:0 4px;font-size:14px;height:36px;border-radius:13px;background:none;font-weight:600}.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
 #editor input:not([type=checkbox]),#editor select{width:100%;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:inherit;font:inherit;margin:0}
 #editor .testColors{display:flex;gap:4px;margin-top:4px}
 #editor .surfaces .testColors{display:grid;grid-template-columns:repeat(auto-fit,minmax(36px,1fr))}
@@ -625,7 +625,7 @@ export class Editor{
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
     this.filterFurniture=null;
     this.body=el('div');this.foot=el('div',{className:'finish'});
-    const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung']].map(([id,name])=>{
+    const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung'],['room','Raum']].map(([id,name])=>{
       const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.picking=null;this.tab=id;this.selected=null;this.mark();this.render()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
@@ -635,7 +635,9 @@ export class Editor{
     };
     this.undo=action('Rückgängig','↶',-1);this.redo=action('Wiederholen','↷',1);
     this.root.replaceChildren(el('div',{className:'history'},this.undo,this.redo),el('small',{textContent:'Raum bearbeiten'}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
-    this.tab==='devices'?this.devices():this.furniture();
+    if(this.tab==='devices')this.devices();
+    else if(this.tab==='room')this.roomStyle();
+    else this.furniture();
     this.footer();this.house.$('aside').scrollTop=top;
     if(active)this.root.querySelector('[data-focus="'+CSS.escape(active)+'"]')?.focus({preventScroll:true})
   }
@@ -645,6 +647,26 @@ export class Editor{
     this.foot.replaceChildren(...(this.message?[el('p',{textContent:this.message,role:'alert'})]:[]),el('div',{className:'pair'},
       el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
       el('button',{className:'save',textContent:this.busy?'Speichert …':'Speichern',onclick:()=>this.save(),disabled:!dirty||!!this.busy})))
+  }
+  roomStyle(){
+    const r=this.room;
+    const picker=el('input',{type:'color',value:r.wallColor||'#efece3',onchange:()=>this.assign('wallColor',picker.value)});
+    picker.dataset.focus='wall-color';
+    const swatches=el('div',{className:'testColors',role:'group'});
+    swatches.setAttribute('aria-label','Wandfarben');
+    for(const [title,value] of [['Creme','#efece3'],['Sand','#c6ab8e'],['Salbei','#92a595'],['Blaugrau','#7c94a7'],['Terrakotta','#bf785f'],['Anthrazit','#494e55']]){
+      const b=el('button',{type:'button',title,value,onclick:()=>this.assign('wallColor',value)});
+      b.style.setProperty('--swatch',value);b.setAttribute('aria-label',title);
+      b.setAttribute('aria-pressed',String(r.wallColor===value));swatches.append(b)
+    }
+    this.body.append(el('h3',{textContent:'Wandfarbe'}),swatches,
+      el('label',{className:'field'},'Eigene Farbe',picker),
+      el('button',{className:'plain',disabled:!r.wallColor,textContent:'Wandfarbe zurücksetzen',onclick:()=>this.assign('wallColor',undefined)}));
+    if(r.hideBase)return;
+    const floor=el('select',{onchange:()=>this.assign('flooring',floor.value||undefined)},
+      ...[['','Wie im Modell'],['oak','Eiche'],['ash','Esche'],['tile','Fliesen'],['stone','Stein']].map(([value,label])=>new Option(label,value)));
+    floor.value=r.flooring||'';floor.dataset.focus='flooring';
+    this.body.append(el('label',{className:'field'},'Bodenbelag',floor))
   }
   // ---- Devices
   name(id){return this.house.h.states[id]?.attributes.friendly_name||id}
@@ -689,7 +711,12 @@ export class Editor{
     const results=el('div'),search=el('input',{type:'search',placeholder:'Name oder Entitäts-ID',value:this.query,oninput:()=>{this.query=search.value;this.results(results)}});
     search.dataset.focus='search';search.onfocus=()=>search.scrollIntoView({block:'start'});
     this.body.append(el('h3',{textContent:'Gerät aus einem anderen Bereich'}),search,results);search.setAttribute('aria-label','Gerät suchen');this.results(results);
-    if(this.draft.rooms[r.key])this.body.append(el('button',{className:'plain',textContent:'Vorgabe des Modells wiederherstellen',onclick:()=>{delete this.draft.rooms[r.key];h.applyEdits();this.render()}}))
+    const settings=this.draft.rooms[r.key],keys=['area','extra','hide','skylight'];
+    if(settings&&keys.some(key=>key in settings))this.body.append(el('button',{className:'plain',textContent:'Gerätezuordnung zurücksetzen',onclick:()=>{
+      for(const key of keys)delete settings[key];
+      if(!Object.keys(settings).length)delete this.draft.rooms[r.key];
+      h.applyEdits();this.render()
+    }}))
   }
   results(out){
     const h=this.house.h,r=this.room,q=this.query.trim().toLowerCase();out.replaceChildren();if(q.length<2)return;
@@ -1480,7 +1507,7 @@ export class Editor{
   floorPoint(e,y=0){return this.ray(e).ray.intersectPlane(new this.T.Plane(new this.T.Vector3(0,1,0),-y),new this.T.Vector3())}
   // Returns true when the pointer took hold of a piece, otherwise the panel rotates the view.
   down(e){
-    if(this.preview)return false;
+    if(this.preview||this.tab==='room')return false;
     const h=this.house,own=new Set(this.pieces),groups=(h.furniture?.children||[]).filter(g=>own.has(g.userData.item));
     // Pieces of the model share their meshes, the instance tells them apart.
     const given=new Map([...own].filter(i=>i.type==='model').map(i=>[h.fixedOf(i),i])),meshes=new Set([...given.keys()].flatMap(f=>f.parts.map(p=>p.mesh)));
@@ -1587,7 +1614,9 @@ export class Editor{
       this.travel(e.shiftKey||e.key.toLowerCase()==='y'?1:-1);return
     }
     if(e.composedPath()[0].matches?.('[role=tab]')&&/^Arrow(Left|Right)$/.test(e.key)){
-      this.root.querySelector('[role=tab][aria-selected=false]').click();this.root.querySelector('[role=tab][aria-selected=true]').focus();
+      const tabs=[...this.root.querySelectorAll('[role=tab]')],current=tabs.indexOf(e.composedPath()[0]);
+      tabs[(current+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length].click();
+      this.root.querySelector('[role=tab][aria-selected=true]').focus();
       e.preventDefault();e.stopPropagation();return
     }
     if(this.preview){

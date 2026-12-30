@@ -70,9 +70,15 @@ def validate_edits(rooms, items):
                 raise ValueError
             result["rooms"][key] = {"lights": {zone: _text(entity, LAMP) for zone, entity in lights.items()}}
             continue
-        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight"}:
+        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring"}:
             raise ValueError
         clean = {}
+        if "wallColor" in room:
+            clean["wallColor"] = _text(room["wallColor"], COLOR)
+        if "flooring" in room:
+            if room["flooring"] not in ("oak", "ash", "tile", "stone"):
+                raise ValueError
+            clean["flooring"] = room["flooring"]
         if "skylight" in room:
             clean["skylight"] = "" if room["skylight"] == "" else _text(room["skylight"], CONTACT)
         if "area" in room:

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.61.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.61.0';
+import * as T from './three.js?v=0.62.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.62.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -570,15 +570,17 @@ function dressFurniture(scene,pieces){
       return p.box.min.y>=30&&p.box.max.y<=65&&Math.max(x,z)>=150&&Math.min(x,z)>65&&y>=12&&y<=17
     });
     if(!back&&!bedding.length)continue;
+    let duvet;
     // A folded blanket at the foot of the bed follows the same transform as the bedding.
     if(pillows.length&&bedding.length){
       const cover=bedding.reduce((a,b)=>a.box.max.y>b.box.max.y?a:b);
+      duvet=cover;
       const {x:w,z:d}=size(cover),centre=cover.box.getCenter(new T.Vector3());
       const alongX=size(pillows[0]).z>size(pillows[0]).x;
       piece.bedAxis=alongX?'x':'z';
       for(const [offset,width,height,color] of [[0,41,4,0xb77455],[-14,2,4.4,0xf1d6b2],[-9,1,4.4,0xf1d6b2]]){
         const matrix=new T.Matrix4().makeScale(alongX?width:w+1,height,alongX?d+1:width)
-          .setPosition(alongX?cover.box.max.x-34+offset:centre.x,cover.box.max.y+height/2-.6,alongX?centre.z:cover.box.max.z-34+offset);
+          .setPosition(alongX?cover.box.max.x-34+offset:centre.x,cover.box.max.y+height/2-1.6,alongX?centre.z:cover.box.max.z-34+offset);
         const box=new T.Box3(new T.Vector3(-.5,-.5,-.5),new T.Vector3(.5,.5,.5)).applyMatrix4(matrix);
         const part={matrix,box};piece.parts.push(part);
         parts.push({matrix,color:new T.Color(color),part,piece})
@@ -588,12 +590,23 @@ function dressFurniture(scene,pieces){
       const color=new T.Color();
       part.mesh.getColorAt(part.i,color);
       part.mesh.setMatrixAt(part.i,zero);
-      parts.push({matrix:part.matrix,color,part,piece})
+      const kind=part===duvet?'duvet':pillows.includes(part)?'pillow':null;
+      parts.push({matrix:part.matrix,color,part,piece,kind})
     }
   }
-  if(!parts.length)return;
-  const mesh=detailBatch(scene,parts,cushion(T),finish(T,'fabric'));
-  mesh.userData.pieces=parts.map(({part,piece},i)=>{part.mesh=mesh;part.i=i;return piece})
+  const batches=new Map();
+  for(const entry of parts){
+    const key=entry.kind?entry.kind+entry.piece.bedAxis:'cushion';
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push(entry)
+  }
+  for(const group of batches.values()){
+    const {kind,piece}=group[0];
+    const geo=kind?bedLinen(T,kind,piece.bedAxis==='x'):cushion(T);
+    const material=finish(T,'fabric');material.vertexColors=!!kind;
+    const mesh=detailBatch(scene,group,geo,material);
+    mesh.userData.pieces=group.map(({part,piece},i)=>{part.mesh=mesh;part.i=i;return piece})
+  }
 }
 
 // ExtrudeGeometry supplies top UVs in centimetres. Keep the pattern aligned across rooms.
@@ -1031,6 +1044,7 @@ class House extends HTMLElement {
     for(const {mesh,look,entries} of batches.values()){
       const material=look==='original'?mesh.material.clone():surfaceMaterial(T,look);
       material.color.setHex(0xffffff);
+      material.vertexColors=!!mesh.geometry.attributes.color;
       const batch=new T.InstancedMesh(mesh.geometry,material,entries.length);
       batch.castShadow=mesh.castShadow;batch.receiveShadow=mesh.receiveShadow;
       batch.userData.ownMap=look!=='original';batch.userData.pieces=entries.map(()=>piece);

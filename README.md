@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Softer pillows and duvets · 0.62.0
+
+Single and double beds now have shaped pillows with tapered seams and duvets with raised folds and stitched edges. The panel generates the fabric geometry locally for catalog beds and recognized beds in the imported model. No new assets or model import are required.
+
+Existing colors, placement and foot-of-bed cameras are preserved. New copies of recognized imported beds retain the pillow and duvet shapes. Older copies saved as plain boxes keep their existing geometry.
+
 ## Visibility around the center · 0.61.0
 
 Room preview checks nine directions up to 50 cm away. An obstruction straight ahead still triggers a warning immediately. With a clear center, two adjacent outer samples must be blocked before a warning appears. The message indicates the affected side and the approximate distance to the nearer obstruction.

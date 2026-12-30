@@ -181,7 +181,7 @@ def validate_edits(rooms, items):
                 if not isinstance(part, list) or len(part) != 8:
                     raise ValueError
                 shape, x, y, z, width, height, depth, color = part
-                if shape not in ("b", "c", "s") or type(color) is not int:
+                if shape not in ("b", "c", "s", "pillow", "duvet", "pillowX", "duvetX") or type(color) is not int:
                     raise ValueError
                 clean["parts"].append([
                     shape, _number(x, -1000, 1000), _number(y, -1000, 1000),

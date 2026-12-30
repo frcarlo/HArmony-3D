@@ -84,13 +84,15 @@ def validate_edits(rooms, items):
             clean["entryView"] = entry
         if "entryFrame" in room:
             frame = room["entryFrame"]
-            if "entryView" not in clean or not isinstance(frame, dict) or set(frame) != {"angle", "pitch", "zoom"}:
+            if "entryView" not in clean or not isinstance(frame, dict) or set(frame) - {"height"} != {"angle", "pitch", "zoom"}:
                 raise ValueError
             clean["entryFrame"] = {
                 "angle": _number(frame["angle"], -math.pi, math.pi, 6),
                 "pitch": _number(frame["pitch"], -math.pi / 2, math.pi / 2, 6),
                 "zoom": _number(frame["zoom"], 0.1, 10, 4),
             }
+            if "height" in frame:
+                clean["entryFrame"]["height"] = _number(frame["height"], 5, 200)
         if "wallColor" in room:
             clean["wallColor"] = _text(room["wallColor"], COLOR)
         if "wallNames" in room:

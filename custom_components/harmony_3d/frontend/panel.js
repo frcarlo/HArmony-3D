@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.56.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.56.0';
+import * as T from './three.js?v=0.57.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.57.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1771,6 +1771,7 @@ class House extends HTMLElement {
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
     this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=zoom;
     if(framing){
+      this.eye.y=framing.height??y;
       this.angle=framing.angle;this.pitch=framing.pitch;this.zoom=framing.zoom
     }
     this.lens=new T.PerspectiveCamera(70,1,1,4100);

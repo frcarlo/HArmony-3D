@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Camera height · 0.57.0
+
+Choose an interior camera under **Raum bearbeiten → Raum → Raumvorschau**. Set **Kamerahöhe** from 5 to 200 cm in 1 cm steps or try **Sitzen** (120 cm) and **Stehen** (165 cm). **Original** restores the camera’s own height without changing your viewing direction or zoom. Furniture or a sloping ceiling may obstruct some heights.
+
+To keep the height for everyone entering this room, choose **Ausschnitt beim Betreten zeigen**, then **Speichern**. A height adjustment alone only changes the preview. Existing saved views keep their original height.
+
 ## Custom framing on room entry · 0.56.0
 
 Open **Raum bearbeiten → Raum → Raumvorschau** and choose a camera. Drag to look around and pinch or use **+** and **−** to zoom. Choose **Ausschnitt beim Betreten zeigen**, then **Speichern**. This sets the selected camera, viewing direction, tilt and zoom for everyone entering that room. The viewpoint follows the selected camera. The visible area can vary with screen size. The simulated time of day stays in the preview.

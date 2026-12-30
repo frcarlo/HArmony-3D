@@ -544,7 +544,8 @@ export class Editor{
     if(this.preview.roomView!=null){
       const {roomView,views}=this.preview;
       const preferred=h.entryKey(views[roomView])===this.room.entryView;
-      h.enter(roomView,views,preferred?this.room.entryFrame:null);return
+      h.enter(roomView,views,preferred?this.room.entryFrame:null);
+      this.preview.syncHeight?.();return
     }
     const view=bed?[bed.u,137,bed.v,item.x,item.height,item.z]:h.stripView(item,this.index);
     if(!view)return;
@@ -724,6 +725,29 @@ export class Editor{
     });
     this.body.append(el('label',{className:'field'},'Wandname',input))
   }
+  cameraHeight(){
+    const h=this.house,p=this.preview;
+    const value=el('span',{className:'testLevel'});
+    const slider=el('input',{type:'range',min:5,max:200,step:1});
+    slider.dataset.focus='camera-height';
+    slider.setAttribute('aria-label','Kamerahöhe');
+    const choices=el('div',{className:'pair'});
+    const change=y=>{h.eye.y=y;p.syncHeight();h.draw()};
+    slider.oninput=()=>change(Number(slider.value));
+    for(const [label,height] of [['Sitzen',120],['Stehen',165],['Original',null]]){
+      const button=el('button',{className:'small',type:'button',textContent:label,
+        onclick:()=>change(height??p.views[p.roomView][2])});
+      choices.append(button)
+    }
+    p.syncHeight=()=>{
+      const y=h.eye.y;
+      slider.value=String(y);
+      value.textContent=Math.round(y)+' cm';
+      slider.setAttribute('aria-valuetext',value.textContent)
+    };
+    p.syncHeight();
+    this.body.append(el('label',{className:'field'},'Kamerahöhe',value,slider),choices)
+  }
   roomPreview(){
     const h=this.house;
     if(!h.model||!h.renderer)return;
@@ -772,14 +796,18 @@ export class Editor{
       this.body.append(reset)
     }
     if(!this.preview)return;
+    this.cameraHeight();
     const use=el('button',{className:'plain',textContent:'Ausschnitt beim Betreten zeigen',onclick:()=>{
       const key=h.entryKey(views[this.preview.roomView]);
       const angle=Math.atan2(Math.sin(h.angle),Math.cos(h.angle));
       this.setRoomValue('entryView',key);
-      this.assign('entryFrame',{angle,pitch:h.pitch,zoom:h.zoom})
+      const frame={angle,pitch:h.pitch,zoom:h.zoom};
+      // Keep following the camera's native height until explicitly adjusted.
+      if(h.eye.y!==views[this.preview.roomView][2])frame.height=h.eye.y;
+      this.assign('entryFrame',frame)
     }});
     use.dataset.focus='entry-frame';
-    this.body.append(use,el('p',{textContent:'Blickrichtung und Zoom aus der Vorschau für alle übernehmen. Die Uhrzeit bleibt unverändert.'}));
+    this.body.append(use,el('p',{textContent:'Kamerahöhe, Blickrichtung und Zoom für alle übernehmen. Die Uhrzeit bleibt unverändert.'}));
     const light=el('select',{},new Option('Aktuelle Uhrzeit',''),new Option('Morgens · 08:00','480'),
       new Option('Mittags · 12:00','720'),new Option('Abends · 18:00','1080'),new Option('Nachts · 23:00','1380'));
     light.dataset.focus='room-light';

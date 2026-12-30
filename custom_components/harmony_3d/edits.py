@@ -71,11 +71,21 @@ def validate_edits(rooms, items):
                 raise ValueError
             result["rooms"][key] = {"lights": {zone: _text(entity, LAMP) for zone, entity in lights.items()}}
             continue
-        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring", "accents"}:
+        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring", "accents", "wallNames"}:
             raise ValueError
         clean = {}
         if "wallColor" in room:
             clean["wallColor"] = _text(room["wallColor"], COLOR)
+        if "wallNames" in room:
+            names = room["wallNames"]
+            if not isinstance(names, dict) or not 1 <= len(names) <= 128:
+                raise ValueError
+            clean["wallNames"] = {}
+            for edge, value in names.items():
+                name = _text(value, limit=32).strip()
+                if not name or not name.isprintable():
+                    raise ValueError
+                clean["wallNames"][_text(edge, EDGE, 100)] = name
         if "accents" in room:
             accents = room["accents"]
             if not isinstance(accents, dict) or not 1 <= len(accents) <= 128:

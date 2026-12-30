@@ -585,10 +585,13 @@ export class Editor{
     }
   }
   // Keep only what differs from the imported model, so later imports still reach untouched rooms.
-  assign(key,value){
+  setRoomValue(key,value){
     const r=this.room,all=this.draft.rooms,e=all[r.key]??={},base={skylight:'auto',area:r.base.area||'',extra:r.base.extra||[],hide:[]};
     if(JSON.stringify(value)===JSON.stringify(base[key]))delete e[key];else e[key]=value;
-    if(!Object.keys(e).length)delete all[r.key];
+    if(!Object.keys(e).length)delete all[r.key]
+  }
+  assign(key,value){
+    this.setRoomValue(key,value);
     this.house.applyEdits();this.render()
   }
   // Checkpoint completed edits only. Pointer movement is committed on release.
@@ -677,8 +680,11 @@ export class Editor{
     walls.forEach(({x,z,a,b,key,nx,nz,len},i)=>{
       const side=nx===0?nz>0?'Oben':'Unten':nz===0?nx>0?'Links':'Rechts':'Schräg';
       const accent=this.room.accents?.[key];
-      const label=(i+1)+' · '+side+' · '+Math.round(len)+' cm'+(accent?' · Akzent':'');
-      select.add(new Option(label,key));
+      const option=new Option('',key);
+      option.dataset.detail=side+' · '+Math.round(len)+' cm'+(accent?' · Akzent':'');
+      const name=this.room.wallNames?.[key];
+      option.textContent=(i+1)+' · '+(name?name+' · ':'')+option.dataset.detail;
+      select.add(option);
       const group=svg('g',{cursor:'pointer'}),coords={x1:X(x),y1:Z(z),x2:X(a),y2:Z(b)};
       const line=(stroke,width)=>svg('line',{...coords,stroke,'stroke-width':width,'stroke-linecap':'round'});
       const selected=this.wall===key;
@@ -694,7 +700,22 @@ export class Editor{
       map.append(group)
     });
     select.value=this.wall;
-    this.body.append(el('label',{className:'field'},'Wand im Grundriss',select),map)
+    this.body.append(el('label',{className:'field'},'Wand im Grundriss',select),map);
+    if(!this.wall)return;
+    const key=this.wall,number=select.selectedIndex,fallback='Wand '+number;
+    const input=this.nameInput('wall-name',fallback,32,()=>this.room.wallNames?.[key]||'',name=>{
+      const names={...this.room.wallNames};
+      if(name)names[key]=name;else delete names[key];
+      this.setRoomValue('wallNames',Object.keys(names).length?names:undefined);
+      this.house.assignRooms();
+      const option=select.options[number];
+      option.textContent=number+' · '+(name?name+' · ':'')+option.dataset.detail;
+      for(const camera of this.body.querySelectorAll('option[data-wall]')){
+        if(camera.dataset.wall===key)camera.textContent=name||fallback
+      }
+      this.checkpoint()
+    });
+    this.body.append(el('label',{className:'field'},'Wandname',input))
   }
   roomPreview(){
     const h=this.house;
@@ -703,7 +724,11 @@ export class Editor{
     const views=[...original,...angles.map(a=>a.view)];
     if(!views.length)return;
     const camera=el('select',{},new Option('Grundriss',''));
-    views.forEach(([name],i)=>camera.add(new Option(name,String(i))));
+    views.forEach(([name],i)=>{
+      const option=new Option(name,String(i)),wall=angles[i-original.length];
+      if(wall)option.dataset.wall=wall.key;
+      camera.add(option)
+    });
     camera.dataset.focus='room-camera';
     camera.value=String(this.preview?.roomView??'');
     camera.onchange=()=>{
@@ -903,30 +928,37 @@ export class Editor{
       el('div',{className:'pair'},el('label',{className:'field'},'Farbe',picker),el('label',{className:'field'},'Material',look)),reset);
     box.append(field)
   }
-  nameField(item){
-    const key=item.group?'groupName':'name',fallback=item.group?'Gruppe '+item.group:this.defaultLabel(item);
-    const input=el('input',{type:'text',maxLength:60,value:item[key]||'',placeholder:fallback});
+  nameInput(key,fallback,maxLength,read,change){
+    const input=el('input',{type:'text',maxLength,value:read(),placeholder:fallback});
     input.dataset.focus=key;
     const clean=()=>input.value.replace(/[\p{C}\p{Z}]+/gu,' ').trim();
     const updateSave=()=>{
-      this.foot.querySelector('.save').disabled=this.busy||(!this.dirty&&clean()===(item[key]||''))
+      this.foot.querySelector('.save').disabled=this.busy||(!this.dirty&&clean()===read())
     };
     input.oninput=updateSave;
     input.onkeydown=e=>{
       if(e.isComposing)return;
-      if(e.key==='Escape'){e.stopPropagation();input.value=item[key]||'';updateSave();input.blur()}
+      if(e.key==='Escape'){e.stopPropagation();input.value=read();updateSave();input.blur()}
       if(e.key==='Enter'){e.preventDefault();input.blur()}
     };
     input.onchange=()=>{
       const name=clean();input.value=name;
-      if(name===(item[key]||''))return;
+      if(name===read())return;
+      change(name);
+      input.value=read();updateSave()
+    };
+    return input
+  }
+  nameField(item){
+    const key=item.group?'groupName':'name',fallback=item.group?'Gruppe '+item.group:this.defaultLabel(item);
+    const input=this.nameInput(key,fallback,60,()=>item[key]||'',name=>{
       if(item.type==='model'&&!this.draft.items.includes(item)&&this.draft.items.length>=500){
         input.value=item[key]||'';this.message=FULL;this.footer();return
       }
       const targets=item.group?this.draft.items.filter(i=>i.group===item.group&&i.floor===item.floor):[item];
       for(const i of targets){if(name)i[key]=name;else delete i[key]}
       // Preserve the button receiving the click when the field loses focus.
-      this.commit();this.checkpoint();updateSave();
+      this.commit();this.checkpoint();
       const title=this.body.querySelector('.selected strong');
       title.textContent=item.group?this.groupLabel(item)+' · '+this.members(item).length+' Objekte':this.label(item);
       for(const row of this.body.querySelectorAll('button.item[aria-pressed=true]')){
@@ -937,7 +969,7 @@ export class Editor{
         }
       }
       this.filterFurniture?.()
-    };
+    });
     return el('label',{className:'field'},item.group?'Gruppenname':'Eigener Name',input)
   }
   lights(){

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.53.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.53.0';
+import * as T from './three.js?v=0.54.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.54.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -964,7 +964,7 @@ class House extends HTMLElement {
     const {rooms}=this.draft||this.edits||{rooms:{}};
     for(const f of this.plan)for(const r of f.rooms){
       const e=rooms[r.key]||{};
-      r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
+      r.wallNames=e.wallNames;r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
       r.skylight=e.skylight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
     }
@@ -1215,7 +1215,7 @@ class House extends HTMLElement {
     #sky div{display:flex;gap:6px}#sky button{flex:1;min-height:38px;border-radius:19px;background:var(--fill)}#sky button.active{background:var(--accent);color:#fff}
     #angles{position:absolute;z-index:2;left:0;right:0;width:fit-content;margin:0 auto;bottom:86px;display:flex;gap:6px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:4px}
     #angles .cameras{position:relative;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px;margin:-4px 0}
-    #angles button{flex:none;height:36px;padding:0 14px;border-radius:18px;box-shadow:var(--shade);font-size:14px}#angles button.active{background:var(--accent);color:#fff}
+    #angles button{max-width: min(58vw, 280px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;height:36px;padding:0 14px;border-radius:18px;box-shadow:var(--shade);font-size:14px}#angles button.active{background:var(--accent);color:#fff}
     :is(.inside,.planted) header{margin:-10px 0 0 -14px;padding:10px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
     #cards{position:absolute;z-index:2;top:22px;right:22px;width:236px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
     #cards button{display:flex;align-items:center;gap:11px;text-align:left;padding:11px 14px;border-radius:16px;box-shadow:var(--shade);min-width:0}
@@ -1705,7 +1705,7 @@ class House extends HTMLElement {
           const score=distance+(targets.includes(t)&&distance>=120?450:0)-Math.abs(t-e.len/2)*.35;
           if(distance<65||score<=best)continue;
           best=score;
-          view=['Wand '+(i+1),tx+e.nx*distance,eye,tz+e.nz*distance,tx,115,tz,.9]
+          view=[this.rooms[index].wallNames?.[e.key]||'Wand '+(i+1),tx+e.nx*distance,eye,tz+e.nz*distance,tx,115,tz,.9]
         }
       }
       if(view)views.push({key:e.key,view})
@@ -1765,6 +1765,7 @@ class House extends HTMLElement {
     ['Etage',...list.map(v=>v[0])].forEach((caption,k)=>{
       const b=document.createElement('button');b.textContent=caption;
       b.classList.toggle('active',k===i+1);
+      if(list[k-1]?.wallKey)b.title=caption;
       b.setAttribute('aria-pressed',String(k===i+1));
       b.onclick=()=>k?this.enter(k-1):this.leave();(k?cameras:bar).append(b)
     });

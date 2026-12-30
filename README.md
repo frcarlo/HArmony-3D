@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Custom wall names · 0.54.0
+
+Open **Raum bearbeiten → Raum** and select a numbered wall in the small floor plan. Enter up to 32 characters under **Wandname** and choose **Speichern**. The name appears in the wall selector and, where a camera is available, in the preview and room tour. The floor plan keeps its numbers. Clear the field and save to restore the default label.
+
+Names follow wall endpoints, just like accent colors. Renaming a wall leaves existing favorites and their titles unchanged. A moved or split wall may need a new name after a model import.
+
 ## Wall views in the room tour · 0.53.0
 
 Open a room and choose **Wand 1**, **Wand 2** or another numbered wall after the existing camera buttons. Swipe the camera list sideways on small screens. **Etage** stays in place and takes you back to the floor plan. These views are available without opening the editor, including in imported rooms with no preset camera if there is a suitable viewpoint.

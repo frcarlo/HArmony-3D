@@ -63,11 +63,17 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Visibility around the center · 0.61.0
+
+Room preview checks nine directions up to 50 cm away. An obstruction straight ahead still triggers a warning immediately. With a clear center, two adjacent outer samples must be blocked before a warning appears. The message indicates the affected side and the approximate distance to the nearer obstruction.
+
+The samples follow the camera direction, tilt, zoom and available screen area. Suggested heights use the same checks. Small objects between samples or at the very edge may go undetected. The preview never changes the saved camera automatically.
+
 ## Near-camera visibility · 0.60.0
 
 In **Raum bearbeiten → Raum → Raumvorschau**, a warning shows the approximate distance to furniture or a building element blocking the first 50 cm straight ahead. Turn or tilt the camera to check another direction. A suggested height must clear both the camera position and this short line of sight. If moving up or down alone cannot help, try turning the camera or selecting another view.
 
-The check uses oriented bounding boxes of nearby opaque parts. It samples the center of the view only. Objects near the edges or more than 50 cm away do not trigger this warning. The camera moves only when you choose a suggestion.
+The check uses oriented bounding boxes of nearby opaque parts. Version 0.60.0 sampled the center only. Version 0.61.0 also checks the surrounding area. The camera moves only when you choose a suggestion.
 
 ## Walls, ceilings and sloped roofs · 0.59.0
 

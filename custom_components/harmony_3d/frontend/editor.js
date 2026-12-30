@@ -748,8 +748,11 @@ export class Editor{
         const nearby=[];
         column={x,z,ranges:h.cameraObstacles(x,z,nearby),nearby}
       }
-      column.angle=h.angle;column.pitch=h.pitch;
-      const sight=h.cameraSight(column.nearby);
+      const {fov,aspect}=h.lens;
+      if(column.angle!==h.angle||column.pitch!==h.pitch||column.fov!==fov||column.aspect!==aspect){
+        Object.assign(column,{angle:h.angle,pitch:h.pitch,fov,aspect,sight:h.cameraSight(column.nearby)})
+      }
+      const sight=column.sight;
       const blocked=(height,margin)=>column.ranges.find(([a,b])=>height>=a-margin-1e-6&&height<=b+margin+1e-6);
       const inside=blocked(y,1);
       const ahead=!inside&&sight(y);
@@ -775,7 +778,8 @@ export class Editor{
         furniture:'Die Kamera liegt möglicherweise in einem Möbelstück.'
       };
       const obstacle=ahead?.building?'Ein Bauteil':'Ein Möbelstück';
-      warning.textContent=ahead?obstacle+' liegt etwa '+Math.round(ahead.distance)+' cm vor der Kamera.'+
+      const location=ahead?.side?' '+ahead.side:'';
+      warning.textContent=ahead?obstacle+' liegt'+location+' etwa '+Math.round(ahead.distance)+' cm vor der Kamera.'+
         (free==null?' Drehe die Kamera oder wähle eine andere Ansicht.':''):inside?reasons[inside[2]]+
         (free!=null?'':clearPosition?' Der Blick bleibt versperrt. Drehe die Kamera.':
           ' Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.'):'';
@@ -786,7 +790,7 @@ export class Editor{
       slider.setAttribute('aria-valuetext',value.textContent)
     };
     p.syncSight=()=>{
-      if(column.angle!==h.angle||column.pitch!==h.pitch)p.syncHeight()
+      if(column.angle!==h.angle||column.pitch!==h.pitch||column.fov!==h.lens.fov||column.aspect!==h.lens.aspect)p.syncHeight()
     };
     p.syncHeight();
     this.body.append(el('label',{className:'field'},'Kamerahöhe',value,slider),choices,warning,suggest)

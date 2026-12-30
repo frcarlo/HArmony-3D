@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.60.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.60.0';
+import * as T from './three.js?v=0.61.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.61.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1680,7 +1680,7 @@ class House extends HTMLElement {
         bounds.copy(geometry.boundingBox).applyMatrix4(world);
         if(bounds.min.x<=x+50&&bounds.max.x>=x-50&&bounds.min.z<=z+50&&bounds.max.z>=z-50)
           nearby.push({box:geometry.boundingBox,building,linear:new T.Matrix3().setFromMatrix4(local),
-            start:new T.Vector3(x,0,z).applyMatrix4(local),step:new T.Vector3(),
+            start:new T.Vector3(x,0,z).applyMatrix4(local),steps:Array.from({length:9},()=>new T.Vector3()),
             vertical:new T.Vector3().setFromMatrixColumn(local,1)})
       }
       origin.set(x,0,z).applyMatrix4(local);
@@ -1737,14 +1737,21 @@ class House extends HTMLElement {
     }
     return ranges
   }
-  // Test the center sightline against the oriented bounds of nearby parts.
-  // Keep the ray parameter in centimeters despite nonuniform instance scales.
+  // Sample the unobscured viewport, independent of the editor's canvas offset.
+  // Index zero is the center. The remaining samples run clockwise from the top left.
   cameraSight(nearby){
-    const forward=new T.Vector3(0,0,-1).applyEuler(this.lens.rotation);
-    for(const part of nearby)part.step.copy(forward).applyMatrix3(part.linear);
-    return height=>{
+    const lens=this.lens,dy=.6*Math.tan(lens.fov*RAD/2),dx=dy*lens.aspect;
+    const offsets=[[0,0],[-1,1],[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0]];
+    const ray=new T.Vector3();
+    offsets.forEach(([u,v],i)=>{
+      ray.set(u*dx,v*dy,-1).normalize().applyEuler(lens.rotation);
+      // Do not normalize after applying the inverse scale. Distances are in cm.
+      for(const part of nearby)part.steps[i].copy(ray).applyMatrix3(part.linear)
+    });
+    const trace=(height,index)=>{
       let nearest=null;
-      for(const {box,start,step,vertical,building} of nearby){
+      for(const {box,start,steps,vertical,building} of nearby){
+        const step=steps[index];
         let near=1,far=50;
         for(const k of ['x','y','z']){
           const at=start[k]+vertical[k]*height;
@@ -1759,6 +1766,24 @@ class House extends HTMLElement {
         if(near<=far&&(!nearest||near<nearest.distance))nearest={distance:near,building}
       }
       return nearest
+    };
+    const sides=['oben','oben','rechts','rechts','unten','unten','links','links'];
+    return height=>{
+      const center=trace(height,0);
+      if(center)return center;
+      // Ignore isolated edge hits. Report the nearest adjacent pair, including
+      // the pair spanning the last and first samples on the left.
+      const first=trace(height,1);
+      let previous=first,best=null;
+      for(let i=1;i<=8;i++){
+        const next=i===8?first:trace(height,i+1);
+        if(previous&&next){
+          const hit=previous.distance<=next.distance?previous:next;
+          if(!best||hit.distance<best.distance)best={...hit,side:sides[i-1]}
+        }
+        previous=next
+      }
+      return best
     }
   }
   // Look perpendicular to a solid stretch of wall from inside the room.

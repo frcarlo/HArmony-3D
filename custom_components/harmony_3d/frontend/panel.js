@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.64.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.64.0';
+import * as T from './three.js?v=0.65.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.65.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -280,7 +280,8 @@ function skylights(model,parts,rooms){
         box(sash,4,5,d,sign*(w/2-2),0,d/2,white);
         box(sash,w-8,5,4,0,0,d/2+sign*(d/2-2),white)
       }
-      box(sash,w-8,1,d-8,0,0,d/2,new T.MeshStandardMaterial({color:0xa2cde1,transparent:true,opacity:.32,depthWrite:false,roughness:.18}));
+      const glass=surfaceMaterial(T,'glass');glass.color.setHex(0xa2cde1);
+      box(sash,w-8,1,d-8,0,0,d/2,glass);
       box(sash,21,3,3,0,-4,d-4,new T.MeshStandardMaterial({color:0x615e55}));
       const marker=box(model.cut,w,3,9,x,73,z,new T.MeshBasicMaterial());
       roofs.push({room,frame,sash,sky,marker,x,y,z,w,d,pitch});
@@ -1214,7 +1215,9 @@ class House extends HTMLElement {
     cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
-  clearScene(){this.floorMaps?.forEach(map=>map.dispose());this.floorMaps=null;cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
+  clearScene(){
+    this.reflection?.target.dispose();this.reflection?.material.dispose();this.reflection=null;
+    this.floorMaps?.forEach(map=>map.dispose());this.floorMaps=null;cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
     const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;this.startOpened=false;
@@ -2041,6 +2044,48 @@ class House extends HTMLElement {
     };
     if(from===to)this.draw();else this.slide=requestAnimationFrame(step)
   }
+  // One extra pass at most. Only the closest front-facing mirror in this room
+  // receives the live image. The other mirrors keep their ordinary finish.
+  renderInterior(lens){
+    const renderer=this.renderer,scene=this.scene;
+    let face,eye,halfW,halfH,nearest=Infinity;
+    if(!this.site&&this.furniture?.visible){
+      lens.updateMatrixWorld();
+      const view=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
+      for(const group of this.furniture.children){
+        const {mirror,item}=group.userData;
+        if(!mirror||!mirror.mesh.visible||!group.visible||!containsPoint(this.parts[this.index].pts,item.x,item.z))continue;
+        mirror.mesh.updateWorldMatrix(true,false);
+        const local=group.worldToLocal(lens.position.clone()).sub(mirror.center);
+        if(local.z<1||local.lengthSq()>=nearest||!view.intersectsObject(mirror.mesh))continue;
+        face=mirror.mesh;eye=local;halfW=mirror.width/2;halfH=mirror.height/2;nearest=local.lengthSq()
+      }
+    }
+    if(!face)return renderer.render(scene,lens);
+    if(!this.reflection){
+      const target=new T.WebGLRenderTarget(512,384);
+      target.texture.repeat.x=-1;target.texture.offset.x=1;
+      const material=new T.MeshBasicMaterial({map:target.texture});
+      this.reflection={target,material,camera:new T.PerspectiveCamera()}
+    }
+    const {target,material,camera}=this.reflection,group=face.parent;
+    // The mirror itself is the near plane of an asymmetric viewing frustum.
+    // Looking along local +Z reverses X, compensated by the texture transform.
+    camera.position.copy(lens.position).addScaledVector(group.getWorldDirection(new T.Vector3()),-2*eye.z);
+    group.getWorldQuaternion(camera.quaternion);camera.rotateY(Math.PI);
+    camera.near=eye.z;camera.far=eye.z+lens.far;
+    camera.projectionMatrix.makePerspective(eye.x-halfW,eye.x+halfW,halfH-eye.y,-halfH-eye.y,camera.near,camera.far);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    const previous=renderer.getRenderTarget(),original=face.material;
+    try{
+      face.visible=false;renderer.setRenderTarget(target);renderer.render(scene,camera)
+    }finally{
+      renderer.setRenderTarget(previous);face.visible=true
+    }
+    try{
+      face.material=material;renderer.render(scene,lens)
+    }finally{face.material=original}
+  }
   // Camera moves keep the existing shadow map, every other change renders it again.
   redraw(){this.draw(false)}
   draw(shadows=true){
@@ -2061,7 +2106,7 @@ class House extends HTMLElement {
       const lens=this.lens;lens.aspect=fw/fh;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
       lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.setViewOffset(fw,fh,0,-top,w,h);
       this.editor?.preview?.syncSight?.();
-      this.renderer.render(this.scene,lens);return
+      this.renderInterior(lens);return
     }
     if(!this.site&&this.garden3d?.userData.clearView(a,p))this.renderer.shadowMap.needsUpdate=true;
     const bearing=a+(this.site?0:(this.api.siteYaw||0));

@@ -1,5 +1,5 @@
 // Furniture catalogue and the room editor. Three.js and the panel helpers are passed in by panel.js.
-const RAD=Math.PI/180,WOOD=0xb58d62,DARK=0x6b5242,WHITE=0xf1efea,METAL=0x8d979b,CLOTH=0x8397a0,LINEN=0xdfe3e2,BLACK=0x23282b,WATER=0xb9d9e2,GREEN=0x5f8a4d,GLASS=0xc4dfe6;
+const RAD=Math.PI/180,WOOD=0xb58d62,DARK=0x6b5242,WHITE=0xf1efea,METAL=0x8d979b,CLOTH=0x8397a0,LINEN=0xdfe3e2,BLACK=0x23282b,WATER=0xb9d9e2,GREEN=0x5f8a4d,GLASS=0xc4dfe6,MIRROR=0xd5e6ea;
 // Parts are [shape, x, bottom, z, width, height, depth, colour] in centimetres around the centre.
 // Shapes: b box, c cylinder, s ball. The back of a piece points to -z.
 const legs=(w,d,h,c,t=5)=>[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,b])=>['b',a*(w/2-t),0,b*(d/2-t),t,h,t,c]);
@@ -47,7 +47,7 @@ export const CATALOG={
   washbasin:{name:'Waschtisch',w:80,d:48,make:(w,d)=>[['b',0,25,0,w,45,d-4,WOOD],['b',0,70,0,w,14,d,WHITE],['c',0,83.500,3,w*.58,1,d*.62,WATER],['b',0,84,-d/2+6,4,16,4,METAL]]},
   doublebasin:{name:'Doppelwaschtisch',w:130,d:50,make:(w,d)=>[['b',0,25,0,w,45,d-4,WOOD],...[-1,1].map(s=>['b',s*w/4,28,d/2-1.4,w/2-3,39,1.4,WHITE]),['b',0,70,0,w,14,d,WHITE],
     ...[-1,1].flatMap(s=>[['c',s*w/4,83.5,3,w*.34,1,d*.62,WATER],['b',s*w/4,84,-d/2+6,4,16,4,METAL]])]},
-  mirror:{name:'Spiegel',w:100,d:5,wall:true,make:(w,d)=>[['b',0,108,-d/4,w,80,d/2,METAL],['b',0,110,d/4,w-4,76,d/2,0xd5e6ea]]},
+  mirror:{name:'Spiegel',w:100,d:5,wall:true,make:(w,d)=>[['b',0,108,-d/4,w,80,d/2,METAL],['b',0,110,d/4,w-4,76,d/2,MIRROR]]},
   towelrail:{name:'Handtuchheizkörper',w:50,d:9,wall:true,make:(w,d)=>[...[-1,1].map(s=>['b',s*(w/2-1.5),70,0,3,115,3,WHITE]),...[74,82,90,106,114,122,138,146,154,170,178].map(y=>['b',0,y,1,w,3.5,3,WHITE]),['b',0,104,d/2-1,w*.8,32,2,CLOTH]]},
   // 'l' is the moving leaf. The roller curtain is added separately at its live height.
   window:{name:'Fenster',w:100,d:8,min:[35,5],wall:true,opening:true,make:(w,d)=>[
@@ -267,7 +267,7 @@ export function upholstery(T,kind){
   return geo
 }
 
-const LOOKS={metal:{roughness:.36,metalness:.55},wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
+const LOOKS={metal:{roughness:.36,metalness:.55},wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.14,transparent:true,opacity:.22,depthWrite:false}};
 // One piece of furniture as a few instanced meshes, one per shape and surface, so it stays cheap to draw and to move.
 // Local coordinates are shared by the wall model and its front-facing editor.
 function mosaicLayout(item){
@@ -291,7 +291,16 @@ function mosaicLayout(item){
 const linenShapes=['pillow','duvet','pillowX','duvetX'];
 const surfaceLook=([shape,,,,,,,c])=>shape==='p'||linenShapes.includes(shape)||upholstered.includes(shape)?'fabric':c===WOOD?'wood':c===GLASS?'glass':c===METAL||c===WATER||c===BLACK?'smooth':'plain';
 export function surfaceMaterial(T,look){
-  return LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):finish(T,look)
+  const material=LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):finish(T,look);
+  // A pane transmits more light face-on and picks up a cool sheen at grazing angles.
+  if(look==='glass')material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
+      diffuseColor.a += 0.52 * edge;
+      outgoingLight = mix(outgoingLight, vec3(0.78, 0.9, 1.0), edge * 0.55);
+      #include <opaque_fragment>`)
+  };
+  return material
 }
 // Imported pieces can share the same instanced mesh. Always sample its original tint.
 export function originalTint(T,part){
@@ -330,11 +339,12 @@ export function makePiece(T,item,finishes={}){
   for(const part of parts){
     if(!shapes[part[0]])continue; // Thumbnail-only slats use the live curtain instead.
     const base=surfaceLook(part),style=base!=='glass'&&item.surfaces?.[color(part[7])];
-    const look=style&&style[1]!=='original'?style[1]:base,shape=part[0],key=shape+look;
-    if(!batches.has(key))batches.set(key,{shape,look,list:[]});
+    const look=style&&style[1]!=='original'?style[1]:base,shape=part[0],reflect=item.type==='mirror'&&part[7]===MIRROR&&(!style||style[1]==='original');
+    const key=shape+look+(reflect?'Face':'');
+    if(!batches.has(key))batches.set(key,{shape,look,reflect,list:[]});
     batches.get(key).list.push({part,tint:style?parseInt(style[0].slice(1),16):part[7]})
   }
-  for(const {shape,look,list} of batches.values()){
+  for(const {shape,look,reflect,list} of batches.values()){
     const geometry=shapes[shape](),tinted=!!geometry.attributes.color;
     const material=finishes[tinted?'linen-'+look:look]??=surfaceMaterial(T,look);
     if(tinted)material.vertexColors=true;
@@ -347,6 +357,10 @@ export function makePiece(T,item,finishes={}){
         ...basis.slice(0,3),0,...basis.slice(3,6),0,...basis.slice(6),0,0,0,0,1));
       mesh.setMatrixAt(i,matrix.setPosition(u,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))
     });
+    if(reflect){
+      const [,x,y,z,width,height,depth]=list[0].part;
+      group.userData.mirror={mesh,center:new T.Vector3(x,y+height/2,z+depth/2),width,height}
+    }
     mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
   }
   if(item.type==='mosaic'){

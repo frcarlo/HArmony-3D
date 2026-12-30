@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Glass and mirrors · 0.65.0
+
+In room view, the nearest visible front-facing bathroom mirror from the catalog reflects the room as you move. The floor overview keeps the static finish. To limit rendering work, only one mirror updates at a time. Choose the original surface finish to restore a mirror after applying another material.
+
+Catalog windows, shower screens and opening skylights look clearer head-on and catch a soft sheen at an angle.
+
 ## Wood and fabric · 0.64.0
 
 Wood finishes now show flowing grain and a subtle knot. Fabric on upholstery and bedding has interwoven threads that catch the light in close-up views. Both textures are generated locally and keep your chosen colour as the base tint. Existing models need no reimport.

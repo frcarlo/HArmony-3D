@@ -295,6 +295,8 @@ export const EDITOR_CSS=`
 #editor .tileMap.hex button{clip-path:polygon(0 50%,25% 7%,75% 7%,100% 50%,75% 93%,25% 93%)}
 #editor .tileMap button[aria-pressed=true]{background:linear-gradient(145deg,#ffe6aa,#ed9b40)}
 #editor .tileMap button:focus-visible{box-shadow:inset 0 0 0 6px var(--accent)}
+#editor .finder{display:grid;gap:6px;margin-top:12px}
+#editor .found{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
 #editor .history{display:flex;gap:4px;float:right;margin-left:6px}
 #editor .history button{width:42px;height:42px;border-radius:12px;background:var(--fill);font-size:23px;color:var(--accent)}
 #editor .history button:disabled{opacity:.35;color:var(--soft);cursor:default}
@@ -348,6 +350,7 @@ export class Editor{
     if(!h.edits||h.draft||h.site||h.floor!==floor||h.index!==index)return;
     if(h.eye)h.leave();
     if(this.clipboard?.user!==h.h?.user?.id)this.clipboard=null;
+    this.furnitureQuery='';this.furnitureScope='all';
     this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
     const {rooms,items}=h.edits;h.draft=structuredClone({rooms,items});this.before=JSON.stringify(h.draft);
     this.history=[];this.cursor=-1;
@@ -599,6 +602,7 @@ export class Editor{
   }
   render(){
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
+    this.filterFurniture=null;
     this.body=el('div');this.foot=el('div',{className:'finish'});
     const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung']].map(([id,name])=>{
       const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.picking=null;this.tab=id;this.selected=null;this.mark();this.render()}});
@@ -745,6 +749,7 @@ export class Editor{
           row.querySelector('.kind').hidden=!name
         }
       }
+      this.filterFurniture?.()
     };
     return el('label',{className:'field'},item.group?'Gruppenname':'Eigener Name',input)
   }
@@ -1000,6 +1005,53 @@ export class Editor{
     const row=el('div',{className:'pair'},turn(-15,'↺ 15°','15 Grad nach links drehen'),turn(15,'↻ 15°','15 Grad nach rechts drehen'),turn(90,'↻ 90°','90 Grad drehen'));row.style.marginTop='10px';
     return row
   }
+  furnitureSearch(sections){
+    const normalize=value=>value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+      .replace(/ß/g,'ss').replace(/[-_.\s]+/g,' ').trim();
+    const search=el('input',{type:'search',placeholder:this.picking?'Im Raum suchen':'Raum und Katalog durchsuchen',value:this.furnitureQuery});
+    search.dataset.focus='furniture-search';search.setAttribute('aria-label','Einrichtung durchsuchen');
+    const scope=el('select',{},...[
+      ['all','Alles'],['room','Im Raum'],['catalog','Katalog'],['linked','Verknüpft'],['group','Gruppiert'],['locked','Gesperrt']
+    ].map(([key,title])=>new Option(title,key)));
+    scope.value=this.furnitureScope;scope.dataset.focus='furniture-scope';
+    scope.setAttribute('aria-label','Einrichtung filtern');scope.hidden=!!this.picking;
+    const status=el('small',{role:'status'}),reset=el('button',{className:'small',textContent:'Zurücksetzen'});
+    const filter=this.filterFurniture=()=>{
+      const mode=this.picking?'room':scope.value,query=normalize(search.value),words=query.split(' ');
+      const active=!!query||(!this.picking&&mode!=='all');
+      let count=0;
+      for(const {heading,container,entries,kind} of sections){
+        let matches=0;
+        for(const {node,item,description} of entries){
+          const links=item?[item.entity,item.status,item.remaining,item.contact,item.cover].filter(Boolean):[];
+          const eligible=mode==='all'||mode===kind||mode==='linked'&&links.length||
+            mode==='locked'&&item?.locked||mode==='group'&&item?.group;
+          const text=item?[this.label(item),this.defaultLabel(item),item.group?this.groupLabel(item):'',
+            ...links,...links.map(id=>this.name(id))].join(' '):description;
+          const key=normalize(text);
+          node.hidden=!eligible||!words.every(word=>key.includes(word));
+          if(!node.hidden)matches++
+        }
+        heading.hidden=!matches;
+        if(container)container.hidden=!matches;
+        if(heading.tagName==='DETAILS'){
+          heading.querySelector('summary').textContent='Aus dem Modell ('+matches+')';
+          heading.open=!!matches&&(active||!!this.given||this.selected?.type==='model')
+        }
+        count+=matches
+      }
+      status.textContent=count?count+' Treffer':'Keine Treffer';
+      status.parentElement.hidden=!active&&count>0;
+      reset.hidden=!active
+    };
+    search.oninput=()=>{this.furnitureQuery=search.value;filter()};
+    search.onkeydown=e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();search.value='';search.oninput()}
+    };
+    scope.onchange=()=>{this.furnitureScope=scope.value;filter()};
+    reset.onclick=()=>{this.furnitureQuery=search.value='';this.furnitureScope=scope.value='all';filter();search.focus()};
+    this.body.append(el('div',{className:'finder'},search,scope),el('div',{className:'found'},status,reset));
+  }
   furniture(){
     const h=this.house,item=this.selected,all=this.pieces,pieces=all.filter(i=>i.type!=='model'),given=all.filter(i=>i.type==='model').sort((a,b)=>b.w*b.d-a.w*a.d);
     if(this.picking){
@@ -1133,6 +1185,7 @@ export class Editor{
     }
     if(this.preview)return;
     if(!this.picking&&!item?.locked)this.body.append(el('p',{textContent:all.length?'Im Modell antippen und ziehen, um ein Möbelstück zu verschieben.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
+    const sections=[];this.furnitureSearch(sections);
     const row=(i,k)=>{
       const b=el('button',{className:'item',onclick:()=>this.picking?this.pick(i):this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
       b.firstChild.append(el('small',{className:'kind',hidden:!i.name,textContent:this.defaultLabel(i)}));
@@ -1141,21 +1194,37 @@ export class Editor{
       b.disabled=!!(this.picking&&(i.group||i.locked));
       b.setAttribute('aria-pressed',this.picking?this.picking.has(i):i===item||!!i.group&&i.group===item?.group);b.dataset.focus=i.type+k;return b
     };
-    if(pieces.length)this.body.append(el('h3',{textContent:'Eigene Einrichtung in diesem Raum'}),...pieces.map(row));
+    const list=(items,heading,kind,build)=>{
+      const entries=items.map((item,k)=>({item,node:build(item,k)}));
+      sections.push({heading,kind,entries});
+      const nodes=entries.map(e=>e.node);
+      if(heading.tagName==='DETAILS'){heading.append(...nodes);this.body.append(heading)}
+      else this.body.append(heading,...nodes)
+    };
+    if(pieces.length)list(pieces,el('h3',{textContent:'Eigene Einrichtung in diesem Raum'}),'room',row);
     if(given.length){
-      const box=el('details',{open:!!this.given||item?.type==='model',ontoggle:()=>this.given=box.open},el('summary',{textContent:'Aus dem Modell ('+given.length+')'}),...given.map(row));this.body.append(box)
+      const box=el('details',{},el('summary'));
+      box.ontoggle=()=>{if(box.isConnected&&!this.furnitureQuery&&(this.picking||this.furnitureScope==='all'))this.given=box.open};
+      list(given,box,'room',row)
     }
-    if(this.picking)return;
+    if(this.picking){this.filterFurniture();return}
     const gone=this.draft.items.filter(i=>i.gone&&h.fixedOf(i)&&this.containsPoint(this.part.pts,...i.from));
-    if(gone.length)this.body.append(el('h3',{textContent:'Entfernt'}),...gone.map(i=>{
+    if(gone.length)list(gone,el('h3',{textContent:'Entfernt'}),'removed',i=>{
       const b=el('button',{className:'small',textContent:'Zurückholen',onclick:()=>{delete i.gone;Object.assign(i,h.original(h.fixedOf(i)));this.selected=i;this.refresh()}});
       b.setAttribute('aria-label',this.label(i)+' '+i.w+' × '+i.d+' cm zurückholen');
       return el('div',{className:'item'},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'})),b)
-    }));
-    for(const [title,ids] of GROUPS)this.body.append(el('h3',{textContent:title}),el('div',{className:'catalog',lang:'de'},...ids.map(id=>{
-      const type=CATALOG[id],b=el('button',{onclick:()=>this.add(id)});b.innerHTML=thumbnail(type);
-      b.append(type.name.replace(/^(Doppel|Handtuch|Kaffee|Gefrier|Saug|Spül(?=m)|Dunst)|(tisch|schrank|maschine|lampe|körper)$/g,(part,start)=>start?part+'\u00ad':'\u00ad'+part));b.dataset.focus='add-'+id;return b
-    })))
+    });
+    for(const [title,ids] of GROUPS){
+      const heading=el('h3',{textContent:title}),container=el('div',{className:'catalog',lang:'de'});
+      const entries=ids.map(id=>{
+        const type=CATALOG[id],node=el('button',{onclick:()=>this.add(id)});node.innerHTML=thumbnail(type);
+        node.append(type.name.replace(/^(Doppel|Handtuch|Kaffee|Gefrier|Saug|Spül(?=m)|Dunst)|(tisch|schrank|maschine|lampe|körper)$/g,(part,start)=>start?part+'\u00ad':'\u00ad'+part));
+        node.dataset.focus='add-'+id;container.append(node);
+        return {node,description:title+' '+type.name}
+      });
+      sections.push({heading,container,entries,kind:'catalog'});this.body.append(heading,container)
+    }
+    this.filterFurniture()
   }
   add(id){
     if(this.draft.items.length>=500){this.message=FULL;this.footer();return}

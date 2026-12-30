@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Search and filter furnishings · 0.47.0
+
+In **Einrichtung**, search the current room and catalog by furniture type, custom name, group name, linked device name or entity ID. Combine words in any order. The filter narrows results to room items, catalog entries, linked pieces, groups or locked items. Matching imported furniture expands automatically.
+
+During multi-selection the search covers the room only. Changing the query keeps your selection. **Zurücksetzen** clears both the query and filter. Searching does not modify the room or add undo steps.
+
 ## Custom furniture and group names · 0.46.0
 
 Select an unlocked piece in **Einrichtung** and enter **Eigener Name**, or use **Gruppenname** for a group. Press Enter or leave the field to apply, then save. Clear the field to restore the default label. Names are limited to 60 characters and do not rename Home Assistant entities.

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.59.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.59.0';
+import * as T from './three.js?v=0.60.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.60.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1662,7 +1662,8 @@ class House extends HTMLElement {
   }
   // Intersect a vertical line with furniture and interior boxes in local coordinates.
   // This keeps gaps under tables and between shelves open, even after rotation.
-  cameraObstacles(x,z){
+  cameraObstacles(x,z,nearby=null){
+    const bounds=new T.Box3();
     const ranges=[],world=new T.Matrix4(),local=new T.Matrix4(),origin=new T.Vector3(),axis=new T.Vector3();
     const add=(mesh,i,building=false)=>{
       if(!mesh.visible||mesh.material?.depthWrite===false)return;
@@ -1673,6 +1674,15 @@ class House extends HTMLElement {
       const geometry=mesh.geometry;
       if(!geometry.boundingBox)geometry.computeBoundingBox();
       const {min,max}=geometry.boundingBox;
+      // Retain nearby opaque parts for direction changes, without scanning
+      // the entire model again on each pointer move.
+      if(nearby&&!mesh.material?.transparent){
+        bounds.copy(geometry.boundingBox).applyMatrix4(world);
+        if(bounds.min.x<=x+50&&bounds.max.x>=x-50&&bounds.min.z<=z+50&&bounds.max.z>=z-50)
+          nearby.push({box:geometry.boundingBox,building,linear:new T.Matrix3().setFromMatrix4(local),
+            start:new T.Vector3(x,0,z).applyMatrix4(local),step:new T.Vector3(),
+            vertical:new T.Vector3().setFromMatrixColumn(local,1)})
+      }
       origin.set(x,0,z).applyMatrix4(local);
       axis.setFromMatrixColumn(local,1);
       let low=-Infinity,high=Infinity;
@@ -1726,6 +1736,30 @@ class House extends HTMLElement {
       })
     }
     return ranges
+  }
+  // Test the center sightline against the oriented bounds of nearby parts.
+  // Keep the ray parameter in centimeters despite nonuniform instance scales.
+  cameraSight(nearby){
+    const forward=new T.Vector3(0,0,-1).applyEuler(this.lens.rotation);
+    for(const part of nearby)part.step.copy(forward).applyMatrix3(part.linear);
+    return height=>{
+      let nearest=null;
+      for(const {box,start,step,vertical,building} of nearby){
+        let near=1,far=50;
+        for(const k of ['x','y','z']){
+          const at=start[k]+vertical[k]*height;
+          if(Math.abs(step[k])<1e-10){
+            if(at<box.min[k]||at>box.max[k]){far=-1;break}
+            continue
+          }
+          const a=(box.min[k]-at)/step[k],b=(box.max[k]-at)/step[k];
+          near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
+          if(near>far)break
+        }
+        if(near<=far&&(!nearest||near<nearest.distance))nearest={distance:near,building}
+      }
+      return nearest
+    }
   }
   // Look perpendicular to a solid stretch of wall from inside the room.
   // Stop before crossing a recess or putting the camera in tall furniture.
@@ -1964,6 +1998,7 @@ class House extends HTMLElement {
       const small=w<760&&!(h<500&&w>=560),k=this.shift||0,top=small?60*k:0,fw=small?w:w-316*k,fh=small?h-top-h*.46*k:h;
       const lens=this.lens;lens.aspect=fw/fh;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
       lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.setViewOffset(fw,fh,0,-top,w,h);
+      this.editor?.preview?.syncSight?.();
       this.renderer.render(this.scene,lens);return
     }
     if(!this.site&&this.garden3d?.userData.clearView(a,p))this.renderer.shadowMap.needsUpdate=true;

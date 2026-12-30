@@ -744,18 +744,29 @@ export class Editor{
     suggest.onclick=()=>{change(free);slider.focus({preventScroll:true})};
     p.syncHeight=()=>{
       const {x,y,z}=h.eye;
-      if(!column||column.x!==x||column.z!==z)column={x,z,ranges:h.cameraObstacles(x,z)};
+      if(!column||column.x!==x||column.z!==z){
+        const nearby=[];
+        column={x,z,ranges:h.cameraObstacles(x,z,nearby),nearby}
+      }
+      column.angle=h.angle;column.pitch=h.pitch;
+      const sight=h.cameraSight(column.nearby);
       const blocked=(height,margin)=>column.ranges.find(([a,b])=>height>=a-margin-1e-6&&height<=b+margin+1e-6);
       const inside=blocked(y,1);
+      const ahead=!inside&&sight(y);
       free=undefined;
-      if(inside){
+      let clearPosition=false;
+      if(inside||ahead){
         for(let d=0;d<=195;d++){
           const up=Math.ceil(y)+d,down=Math.floor(y)-d;
-          if(up<=200&&!blocked(up,4)){free=up;break}
-          if(down>=5&&!blocked(down,4)){free=down;break}
+          for(const candidate of [up,down]){
+            if(candidate<5||candidate>200||blocked(candidate,4))continue;
+            clearPosition=true;
+            if(!sight(candidate)){free=candidate;break}
+          }
+          if(free!=null)break
         }
       }
-      warning.hidden=!inside;
+      warning.hidden=!inside&&!ahead;
       const reasons={
         roof:'Die Kamera liegt an oder über der Dachschräge.',
         ceiling:'Die Kamera liegt an oder über der Decke.',
@@ -763,13 +774,19 @@ export class Editor{
         interior:'Die Kamera berührt möglicherweise ein Bauteil.',
         furniture:'Die Kamera liegt möglicherweise in einem Möbelstück.'
       };
-      warning.textContent=inside?reasons[inside[2]]+
-        (free==null?' Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.':''):'';
+      const obstacle=ahead?.building?'Ein Bauteil':'Ein Möbelstück';
+      warning.textContent=ahead?obstacle+' liegt etwa '+Math.round(ahead.distance)+' cm vor der Kamera.'+
+        (free==null?' Drehe die Kamera oder wähle eine andere Ansicht.':''):inside?reasons[inside[2]]+
+        (free!=null?'':clearPosition?' Der Blick bleibt versperrt. Drehe die Kamera.':
+          ' Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.'):'';
       suggest.hidden=free==null;
       suggest.textContent=free==null?'':'Auf '+free+' cm wechseln';
       slider.value=String(y);
       value.textContent=Math.round(y)+' cm';
       slider.setAttribute('aria-valuetext',value.textContent)
+    };
+    p.syncSight=()=>{
+      if(column.angle!==h.angle||column.pitch!==h.pitch)p.syncHeight()
     };
     p.syncHeight();
     this.body.append(el('label',{className:'field'},'Kamerahöhe',value,slider),choices,warning,suggest)

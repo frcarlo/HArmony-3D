@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Near-camera visibility · 0.60.0
+
+In **Raum bearbeiten → Raum → Raumvorschau**, a warning shows the approximate distance to furniture or a building element blocking the first 50 cm straight ahead. Turn or tilt the camera to check another direction. A suggested height must clear both the camera position and this short line of sight. If moving up or down alone cannot help, try turning the camera or selecting another view.
+
+The check uses oriented bounding boxes of nearby opaque parts. It samples the center of the view only. Objects near the edges or more than 50 cm away do not trigger this warning. The camera moves only when you choose a suggestion.
+
 ## Walls, ceilings and sloped roofs · 0.59.0
 
 Room preview also checks the camera against box-shaped parts of the imported interior. The warning identifies a wall, ceiling, sloped roof or other obstruction. Suggested heights stay below detected ceiling and roof panels and clear of furniture. If a wall blocks every height, choose another camera. Suggestions only move the camera when selected.

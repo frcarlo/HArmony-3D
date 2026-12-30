@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.52.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.52.0';
+import * as T from './three.js?v=0.53.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.53.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1214,6 +1214,7 @@ class House extends HTMLElement {
     #sky input{width:100%;accent-color:var(--accent);margin:12px 0}#sky output{font-weight:600}
     #sky div{display:flex;gap:6px}#sky button{flex:1;min-height:38px;border-radius:19px;background:var(--fill)}#sky button.active{background:var(--accent);color:#fff}
     #angles{position:absolute;z-index:2;left:0;right:0;width:fit-content;margin:0 auto;bottom:86px;display:flex;gap:6px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:4px}
+    #angles .cameras{position:relative;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px;margin:-4px 0}
     #angles button{flex:none;height:36px;padding:0 14px;border-radius:18px;box-shadow:var(--shade);font-size:14px}#angles button.active{background:var(--accent);color:#fff}
     :is(.inside,.planted) header{margin:-10px 0 0 -14px;padding:10px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
     #cards{position:absolute;z-index:2;top:22px;right:22px;width:236px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
@@ -1610,7 +1611,7 @@ class House extends HTMLElement {
   }
   mode(inRoom){
     const $=this.$;
-    const available=this.model&&this.rooms[this.index].views&&this.renderer;
+    const available=this.renderer&&this.hasInterior(this.index);
     $('#inside').hidden=inRoom||!available;$('#top').hidden=inRoom;
     $('#angles').hidden=!inRoom;$('#north').hidden=inRoom||!this.plan[0].site;
     $('main').classList.toggle('inside',!!inRoom);
@@ -1711,6 +1712,17 @@ class House extends HTMLElement {
     });
     return views
   }
+  hasInterior(index){
+    return !!(this.model&&(this.rooms[index].views?.length||this.wallViews(index).length))
+  }
+  tourViews(){
+    const list=this.roomViews()||[];
+    for(const {view,key} of this.wallViews(this.index)){
+      view.wallKey=key;
+      list.push(view)
+    }
+    return list
+  }
   roomViews(){
     const views=this.rooms[this.index].views;
     const list=views&&[...views];
@@ -1739,21 +1751,27 @@ class House extends HTMLElement {
     }
     return list
   }
-  enter(i,list=this.roomViews()){
+  enter(i,list=this.tourViews()){
     if(!this.model||!list?.length||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
-    this.viewIndex=i;
-    const [,x,y,z,tx,ty,tz,zoom=1]=list[i]||list[0];
+    if(!list[i])i=0;
+    this.viewIndex=i;this.viewWall=list[i].wallKey;
+    const [,x,y,z,tx,ty,tz,zoom=1]=list[i];
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
     this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=zoom;
     this.lens=new T.PerspectiveCamera(70,1,1,4100);
     const bar=this.$('#angles');bar.replaceChildren();
+    const cameras=document.createElement('div');cameras.className='cameras';
     ['Etage',...list.map(v=>v[0])].forEach((caption,k)=>{
       const b=document.createElement('button');b.textContent=caption;
       b.classList.toggle('active',k===i+1);
-      b.onclick=()=>k?this.enter(k-1):this.leave();bar.append(b)
+      b.setAttribute('aria-pressed',String(k===i+1));
+      b.onclick=()=>k?this.enter(k-1):this.leave();(k?cameras:bar).append(b)
     });
-    this.mode(true);this.draw()
+    bar.append(cameras);this.mode(true);
+    const active=cameras.children[i];
+    cameras.scrollLeft=Math.max(0,active.offsetLeft-(cameras.clientWidth-active.offsetWidth)/2);
+    this.draw()
   }
   // A click without dragging opens the room under the pointer.
   pick(e){
@@ -1777,7 +1795,7 @@ class House extends HTMLElement {
   open(j){
     if(this.site||this.eye||!this.renderer){this.select(j);return}
     const part=this.parts[j],r=this.rooms[j],target=part.area.clone().expandByScalar(45);
-    const interior=this.model&&r.views,same=this.frame&&this.index===j;
+    const interior=this.hasInterior(j),same=this.frame&&this.index===j;
     this.select(j);
     if(!interior&&same){this.fly(this.whole(),()=>this.frame=null);return}
     this.fly(target,()=>{if(interior){this.frame=null;this.enter(0)}})
@@ -1982,12 +2000,14 @@ class House extends HTMLElement {
       !vector(v.pan,2)||v.pan.some(x=>Math.abs(x)>5))return null;
     const site=v.floor===null,room=this.plan.find(f=>f.key===v.floor)?.rooms.find(r=>r.key===v.room);
     if(site?!(this.plan[0].site&&this.api.makeSite):!room)return null;
+    if(v.wallKey!=null&&(site||!v.eye||typeof v.wallKey!=='string'||v.wallKey.length>100||
+      !/^-?\d+(?:\.\d+)?(?:,-?\d+(?:\.\d+)?){3}$/.test(v.wallKey)))return null;
     if(v.eye!=null&&(!vector(v.eye,3)||!Number.isInteger(v.camera)||v.camera<(site?1:0)||
-      v.camera>10000||(!site&&!room.views)))return null;
+      v.camera>10000||(!site&&!room.views&&!v.wallKey)))return null;
     if(v.frame!=null&&(site||v.eye||!Array.isArray(v.frame)||v.frame.length!==2||
       !v.frame.every(a=>vector(a,3))||[0,2].some(i=>v.frame[1][i]<=v.frame[0][i])))return null;
     return {name:v.name.trim(),floor:v.floor,room:room?.key,start:v.start===true,card:v.card===true,
-      eye:v.eye??undefined,camera:v.eye?v.camera:null,frame:v.frame??null,
+      eye:v.eye??undefined,camera:v.eye?v.camera:null,wallKey:v.wallKey??undefined,frame:v.frame??null,
       angle:v.angle,pitch:v.pitch,zoom:v.zoom,pan:v.pan}
   }
   viewTransfer(views,commit){
@@ -2179,7 +2199,7 @@ class House extends HTMLElement {
       }
       const f=this.$('figure'),frame=this.frame;
       const view=editing&&!replace.checked?{...editing,name}:{name,start:editing?.start,card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
-        camera:this.eye?this.viewIndex:null,eye:this.eye?.toArray(),
+        camera:this.eye?this.viewIndex:null,eye:this.eye?.toArray(),wallKey:this.eye&&!this.site?this.viewWall:undefined,
         frame:frame?[frame.min.toArray(),frame.max.toArray()]:null,
         angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:[this.pan[0]/f.clientWidth,this.pan[1]/f.clientHeight]};
       if(persist(editing?views.map(v=>v===editing?view:v):[view,...views]))dialog.close()
@@ -2201,14 +2221,16 @@ class House extends HTMLElement {
       if(!from||this.viewIndex!==(v.camera??0))this.garden(v.eye&&this.site.cameras[v.camera-1]?v.camera:v.eye?1:0)
     }else{
       const floor=this.plan.findIndex(f=>f.key===v.floor),room=this.plan[floor]?.rooms.findIndex(r=>r.key===v.room);
-      if(floor<0||room<0||v.eye&&!this.plan[floor].rooms[room].views)return false;
+      if(floor<0||room<0||v.eye&&!v.wallKey&&!this.plan[floor].rooms[room].views)return false;
       if(this.floor!==floor)this.build(floor);
-      const reuse=from&&room===this.index&&(!v.eye||this.viewIndex===v.camera);
+      const walls=v.wallKey?this.wallViews(room):null;
+      if(walls&&!walls.some(w=>w.key===v.wallKey))return false;
+      const reuse=from&&room===this.index&&(!v.eye||(v.wallKey?this.viewWall===v.wallKey:this.viewIndex===v.camera));
       if(!reuse){this.eye=null;this.select(room,v.card===true)}
       if(!reuse&&v.eye){
-        this.enter(v.camera);
-        if(!this.eye)return false;
-        if(!this.$('#angles button.active'))this.enter(0)
+        const list=this.tourViews();
+        this.enter(v.wallKey?list.findIndex(a=>a.wallKey===v.wallKey):v.camera,list);
+        if(!this.eye)return false
       }
     }
     if(this.card!==(v.card===true))this.setCard(v.card===true);
@@ -2533,7 +2555,7 @@ class House extends HTMLElement {
   }
   select(j,card=true){
     this.index=j;const r=this.rooms[j];this.$('select').value=j;this.$('h2').textContent=r.label;this.$('p').textContent=r.detail||'';
-    if(this.eye&&r.views)this.enter(0);
+    if(this.eye&&this.hasInterior(j))this.enter(0);
     else if(this.eye)this.leave();
     else {this.mode(false);this.draw()}
     this.setCard(card);this.summary(this.roomStatus?.[j]?.found);this.last=null;this.devices()

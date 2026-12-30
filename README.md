@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Wall views in the room tour · 0.53.0
+
+Open a room and choose **Wand 1**, **Wand 2** or another numbered wall after the existing camera buttons. Swipe the camera list sideways on small screens. **Etage** stays in place and takes you back to the floor plan. These views are available without opening the editor, including in imported rooms with no preset camera if there is a suitable viewpoint.
+
+You can save a wall view as a favorite or start view. The favorite identifies the wall by its endpoints, so changes to the order of the camera buttons do not move it to a different wall. If the wall moves or furniture blocks the viewpoint, you may need to replace that favorite.
+
 ## Automatic wall views · 0.52.0
 
 In **Raum bearbeiten → Raum → Raumvorschau**, choose a numbered wall to face it and select it for painting. The numbers match the small floor plan. While using a wall camera, tap another wall to move the preview there. If there is no suitable viewpoint, the editor returns to the floor plan.

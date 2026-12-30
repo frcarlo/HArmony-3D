@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Wood and fabric · 0.64.0
+
+Wood finishes now show flowing grain and a subtle knot. Fabric on upholstery and bedding has interwoven threads that catch the light in close-up views. Both textures are generated locally and keep your chosen colour as the base tint. Existing models need no reimport.
+
 ## Sofas and armchairs · 0.63.0
 
 Catalog sofas and armchairs now have contoured seats, tufted back cushions and padded arms. The panel also recognizes matching lounge furniture in the imported ground floor and shapes its loose cushions. The changes use local geometry and preserve the original upholstery colors.

@@ -107,25 +107,47 @@ export const heights=item=>{
 };
 const color=c=>'#'+c.toString(16).padStart(6,'0');
 
-// Fabric and timber use small, repeatable textures generated locally.
-export function finish(T,kind){
-  const fabric=kind==='fabric',canvas=document.createElement('canvas');
-  canvas.width=canvas.height=256;
-  const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#fffcf8';ctx.fillRect(0,0,256,256);
-  if(fabric){
-    ctx.fillStyle='#36291c0d';
-    for(let i=0;i<256;i+=4){ctx.fillRect(i,0,1,256);ctx.fillRect(0,i,256,1)}
-  }else{
-    let seed=47;
-    for(let i=0;i<370;i++){
-      const x=(seed=seed*16807%2147483647)/2147483647*256,y=128+125*Math.sin(i*42.37),width=1.7*Math.sin(i*.22);
-      ctx.strokeStyle=i%3?'#69321310':'#9b59251a';ctx.lineWidth=.25+Math.abs(width);
-      ctx.beginPath();ctx.moveTo(x,0);ctx.bezierCurveTo(x+width*4,y,x-width*3,256-y,x,256);ctx.stroke()
+// Cache only the pixels. Each material can dispose its own GPU texture.
+const finishTiles=new Map();
+function finishTile(fabric){
+  if(finishTiles.has(fabric))return finishTiles.get(fabric);
+  const canvas=document.createElement('canvas'),size=256;
+  canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,size);
+  let seed=47;
+  const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  const yarn=()=>Array.from({length:size/4},()=>random()*7);
+  const warp=yarn(),weft=yarn(),profile=[10,1,0,6],tau=2*Math.PI;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    let shade;
+    if(fabric){
+      // Alternating strands with a rounded profile and uneven fibres.
+      const across=((x>>2)+(y>>2))%2;
+      const thread=across?weft[y>>2]:warp[x>>2];
+      shade=thread+profile[(across?y:x)%4]+random()*9;
+    }else{
+      // Bend the growth rings around a small knot. Periodic phases join at the edges.
+      const u=tau*x/size,v=tau*y/size;
+      const knot=Math.exp(-14*(1-Math.cos(u-2))-4*(1-Math.cos(v-4)));
+      const grain=u+.03*Math.sin(v+2*u)+.012*Math.sin(3*v-u)+.16*knot*Math.sin(u-2);
+      const ring=13*grain+.7*Math.sin(5*grain)+.25*Math.sin(2*v);
+      shade=6+4*Math.sin(ring)+12*((1+Math.cos(ring))*.5)**8
+        +3*Math.sin(71*grain+Math.sin(v))+2*Math.sin(103*grain)+18*knot+random()*5;
     }
+    const i=4*(y*size+x);
+    image.data[i]=255-shade;
+    image.data[i+1]=255-shade*(fabric?1:1.18);
+    image.data[i+2]=255-shade*(fabric?1:1.35);
+    image.data[i+3]=255;
   }
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return new T.MeshStandardMaterial({map,roughness:fabric?.97:.58})
+  ctx.putImageData(image,0,0);
+  finishTiles.set(fabric,canvas);
+  return canvas
+}
+export function finish(T,kind){
+  const fabric=kind==='fabric',map=new T.CanvasTexture(finishTile(fabric));
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:fabric?.08:.12,roughness:fabric?.97:.58})
 }
 
 // Rounded edges stay inside the unit cube used by placement and picking.

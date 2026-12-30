@@ -178,10 +178,10 @@ def validate_edits(rooms, items):
                 raise ValueError
             clean["parts"] = []
             for part in parts:
-                if not isinstance(part, list) or len(part) != 8:
+                if not isinstance(part, list) or len(part) not in (8, 9):
                     raise ValueError
-                shape, x, y, z, width, height, depth, color = part
-                if shape not in ("b", "c", "s", "pillow", "duvet", "pillowX", "duvetX") or type(color) is not int:
+                shape, x, y, z, width, height, depth, color = part[:8]
+                if shape not in ("b", "c", "s", "pillow", "duvet", "pillowX", "duvetX", "seatPad", "backPad", "armPad", "scatter") or type(color) is not int:
                     raise ValueError
                 clean["parts"].append([
                     shape, _number(x, -1000, 1000), _number(y, -1000, 1000),
@@ -189,6 +189,18 @@ def validate_edits(rooms, items):
                     _number(height, 0.1, 1000), _number(depth, 0, 1200),
                     _number(color, 0, 0xFFFFFF),
                 ])
+                if len(part) == 9:
+                    if not isinstance(part[8], list) or len(part[8]) != 9:
+                        raise ValueError
+                    basis = [_number(v, -1, 1, 6) for v in part[8]]
+                    # Each row spans exactly one unit of the stored bounding box.
+                    for start in (0, 3, 6):
+                        if abs(sum(abs(v) for v in basis[start:start + 3]) - 1) > 0.00001:
+                            raise ValueError
+                    a, b, c, d, e, f, g, h, i = basis
+                    if a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g) <= 0.000001:
+                        raise ValueError
+                    clean["parts"][-1].append(basis)
         if "pattern" in item:
             pattern = _text(item["pattern"], re.compile(r"(?:[01]{10}|[01]{13}|[01]{15})"))
             if clean["type"] != "mosaic" or "1" not in pattern:

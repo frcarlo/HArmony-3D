@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Sofas and armchairs · 0.63.0
+
+Catalog sofas and armchairs now have contoured seats, tufted back cushions and padded arms. The panel also recognizes matching lounge furniture in the imported ground floor and shapes its loose cushions. The changes use local geometry and preserve the original upholstery colors.
+
+New copies of recognized lounge furniture retain the tilt and rotation of individual upholstered parts. Older copies retain their saved shapes. No model reimport is needed.
+
 ## Softer pillows and duvets · 0.62.0
 
 Single and double beds now have shaped pillows with tapered seams and duvets with raised folds and stitched edges. The panel generates the fabric geometry locally for catalog beds and recognized beds in the imported model. No new assets or model import are required.

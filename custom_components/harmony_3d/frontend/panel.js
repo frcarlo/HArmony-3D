@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.62.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.62.0';
+import * as T from './three.js?v=0.63.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.63.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -546,11 +546,34 @@ function detailBatch(parent,parts,geometry,material){
 
 // Replace only the visual instances after grouping. Preserve boxes, origins and
 // the link from every replacement to its movable, selectable model piece.
-function dressFurniture(scene,pieces){
+// The imported lounge uses sized, rounded boxes with rotation in the instance
+// matrix. Recognize matching seat and back pairs before replacing any parts.
+function loungePart(part){
+  const {width:w,height:h,depth:d,widthSegments:n}=part.mesh.geometry.parameters;
+  if(n!==8)return null;
+  if(w>=35&&w<=86&&h===15&&d===68)return 'seatPad';
+  if(w>=35&&w<=86&&h===47&&d===19)return 'backPad';
+  if(w===18&&h===57&&d===91)return 'armPad';
+  if(w===36&&h===37&&d===15)return 'scatter';
+  return null
+}
+function dressFurniture(scene,pieces,ground=false){
   const parts=[],zero=new T.Matrix4().makeScale(0,0,0);
   for(const piece of pieces){
     const panels=piece.parts.filter(p=>p.i!==null&&p.mesh.geometry.type==='BoxGeometry');
     const size=p=>p.box.getSize(new T.Vector3());
+    if(ground){
+      const pads=panels.map(part=>({part,kind:loungePart(part)})).filter(p=>p.kind);
+      if(!pads.some(p=>p.kind==='seatPad')||!pads.some(p=>p.kind==='backPad'))continue;
+      for(const {part,kind} of pads){
+        const {mesh,i}=part,{width,height,depth}=mesh.geometry.parameters;
+        const color=new T.Color();mesh.getColorAt(i,color);
+        mesh.setMatrixAt(i,zero);mesh.instanceMatrix.needsUpdate=true;
+        part.matrix=part.matrix.clone().scale(new T.Vector3(width,height,depth));
+        parts.push({matrix:part.matrix,color,part,piece,kind,upholstered:true})
+      }
+      continue
+    }
     const pillows=panels.filter(p=>{
       const {x,y,z}=size(p);
       return p.box.min.y>=50&&p.box.max.y<=76&&(y===18&&z===37||y===13&&x===42)
@@ -596,13 +619,13 @@ function dressFurniture(scene,pieces){
   }
   const batches=new Map();
   for(const entry of parts){
-    const key=entry.kind?entry.kind+entry.piece.bedAxis:'cushion';
+    const key=entry.kind?entry.kind+(entry.piece.bedAxis||''):'cushion';
     if(!batches.has(key))batches.set(key,[]);
     batches.get(key).push(entry)
   }
   for(const group of batches.values()){
     const {kind,piece}=group[0];
-    const geo=kind?bedLinen(T,kind,piece.bedAxis==='x'):cushion(T);
+    const geo=group[0].upholstered?upholstery(T,kind):kind?bedLinen(T,kind,piece.bedAxis==='x'):cushion(T);
     const material=finish(T,'fabric');material.vertexColors=!!kind;
     const mesh=detailBatch(scene,group,geo,material);
     mesh.userData.pieces=group.map(({part,piece},i)=>{part.mesh=mesh;part.i=i;return piece})
@@ -1608,8 +1631,8 @@ class House extends HTMLElement {
       interiorDetails(this.model.inside);
       this.fill=new T.PointLight(0xfff1de,0,600,1.15);
       this.model.inside.add(this.fill);
-      if(i<3)dressFurniture(scene,this.fixed)
     }
+    if(this.model&&i<3)dressFurniture(scene,this.fixed,i===0);
     this.roofs=this.model&&i>0?skylights(this.model,this.parts,this.rooms):[];
     const paint=roomPaint(this.model,scene,this.parts);
     const cut=this.model?wallOpenings(this.model,paint):(_,rooms)=>paint(rooms);

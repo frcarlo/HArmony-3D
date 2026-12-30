@@ -11,10 +11,10 @@ const bed=(w,d)=>[
 ];
 const seat=(w,d,n)=>[
   ...legs(w,d,9,DARK),['p',0,7,0,w,27,d,CLOTH],['p',0,32,-d/2+8,w,45,16,CLOTH],
-  ...[-1,1].map(s=>['p',s*(w/2-7),30,0,14,28,d,CLOTH]),
+  ...[-1,1].map(s=>['armPad',s*(w/2-7),30,0,14,28,d,CLOTH]),
   ...Array.from({length:n},(_,i)=>{
     const span=(w-28)/n,x=-w/2+14+span*(i+.5);
-    return [['p',x,33,10,span-1,13,d-21,0x9caeb5],['p',x,45,-d/2+19,span-1,35,14,0x91a6af]]
+    return [['seatPad',x,33,10,span-1,13,d-21,0x9caeb5],['backPad',x,44,-d/2+22,span-1,37,17,0x91a6af]]
   }).flat()
 ];
 function cabinet(w,d,h,c,doors){
@@ -89,7 +89,7 @@ export const CATALOG={
 CATALOG.model={name:'Möbelstück'};
 // Independent snapshots use thousandths of the footprint and vertical centimetres.
 CATALOG.replica={name:'Modellkopie',min:[5,5],make:(w,d,item)=>item.parts.map(
-  ([shape,x,y,z,a,h,b,c])=>[shape,x*w/1000,y,z*d/1000,a*w/1000,h,b*d/1000,c])};
+  ([shape,x,y,z,a,h,b,c,basis])=>[shape,x*w/1000,y,z*d/1000,a*w/1000,h,b*d/1000,c,basis])};
 const APPLIANCES=new Set(['dishwasher','washer','dryer','stove','fridge','freezer','hood','microwave','coffee','robot']);
 const GROUPS=[['Möbel',['bed','single','sofa','armchair','table','roundtable','coffeetable','chair','desk','wardrobe','shelf','dresser','tv','plant','rug']],
   ['Küche und Haushalt',['dishwasher','stove','fridge','freezer','sink','basecabinet','wallcabinet','hood','microwave','coffee','washer','dryer','robot']],
@@ -200,6 +200,51 @@ export function bedding(T,kind,alongX=false){
   return geo
 }
 
+const upholstered=['seatPad','backPad','armPad','scatter'];
+// Shape each pad in local coordinates so a tilted or rotated seat keeps its seams.
+export function upholstery(T,kind){
+  if(kind==='scatter'){
+    const geo=bedding(T,'pillow').rotateX(Math.PI/2);
+    delete geo.userData.linen;geo.userData.upholstery=kind;
+    return geo
+  }
+  const back=kind==='backPad',arm=kind==='armPad';
+  const geo=new T.BoxGeometry(1,1,1,arm?12:30,back?26:12,back?12:26);
+  const pos=geo.attributes.position,tones=new T.BufferAttribute(new Float32Array(pos.count*3),3);
+  const radius=arm?new T.Vector3(.36,.2,.08):back?new T.Vector3(.13,.14,.38):new T.Vector3(.09,.36,.1);
+  const core=new T.Vector3(.5,.5,.5).sub(radius),low=core.clone().negate();
+  const v=new T.Vector3(),center=new T.Vector3(),bell=x=>Math.exp(-x*x);
+  for(let i=0;i<pos.count;i++){
+    v.fromBufferAttribute(pos,i);
+    center.copy(v).clamp(low,core);
+    v.sub(center).divide(radius).normalize().multiply(radius).add(center);
+    const u=v.x*2,t=(back?v.y:v.z)*2,face=(back?v.z:v.y)*2;
+    const edge=Math.max(Math.abs(u),Math.abs(t)),fill=(1-u*u)*(1-t*t);
+    const front=Math.max(0,face)**2;
+    const seam=bell((face-.65)/.115);
+    let tone=.87+.13*face-.24*seam;
+    if(back){
+      const tuft=bell((Math.abs(u)-.4)/.105)*bell((t-.05)/.145);
+      const crease=bell((Math.abs(u)-.4-.09*t)/.055)*bell((t-.05)/.5);
+      v.z-=front*(.095*(1-fill)+.105*tuft+.027*crease);
+      v.x*=1-.045*t*t;v.y*=1-.05*u*u;
+      tone+=front*(.13*fill-.32*tuft-.13*crease-.14*edge**6)
+    }else if(arm){
+      v.y-=front*(.05*t+.05+.06*u*u);
+      tone+=front*(.12-.13*u*u)
+    }else{
+      const dip=bell(u/.63)*bell((t+.16)/.56);
+      const folds=Math.sin(25*u+3*t)*bell((Math.abs(u)-.77)/.19)*bell((t+.55)/.43);
+      v.y-=front*(.105*(1-fill)+.115*dip+.022*folds);
+      v.z*=1-.032*u*u;
+      tone+=front*(.14-.16*dip-.08*folds-.22*edge**6)
+    }
+    tones.setXYZ(i,tone,tone,tone);pos.setXYZ(i,v.x,v.y,v.z)
+  }
+  geo.setAttribute('color',tones);geo.computeVertexNormals();geo.userData.upholstery=kind;
+  return geo
+}
+
 const LOOKS={metal:{roughness:.36,metalness:.55},wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
 // One piece of furniture as a few instanced meshes, one per shape and surface, so it stays cheap to draw and to move.
 // Local coordinates are shared by the wall model and its front-facing editor.
@@ -222,7 +267,7 @@ function mosaicLayout(item){
   return {mask,square,radius,tiles,height:item.w*(square?.6:3*Math.sqrt(3)/8)}
 }
 const linenShapes=['pillow','duvet','pillowX','duvetX'];
-const surfaceLook=([shape,,,,,,,c])=>shape==='p'||linenShapes.includes(shape)?'fabric':c===WOOD?'wood':c===GLASS?'glass':c===METAL||c===WATER||c===BLACK?'smooth':'plain';
+const surfaceLook=([shape,,,,,,,c])=>shape==='p'||linenShapes.includes(shape)||upholstered.includes(shape)?'fabric':c===WOOD?'wood':c===GLASS?'glass':c===METAL||c===WATER||c===BLACK?'smooth':'plain';
 export function surfaceMaterial(T,look){
   return LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):finish(T,look)
 }
@@ -236,6 +281,9 @@ export function originalTint(T,part){
 export function makePiece(T,item,finishes={}){
   const type=CATALOG[item.type];if(!type?.make)return null;
   const group=new T.Group(),{w,d}=item,shapes={p:()=>cushion(T),b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
+  if(item.type==='sofa'||item.type==='armchair'||item.type==='replica'){
+    for(const shape of upholstered)shapes[shape]=()=>upholstery(T,shape)
+  }
   if(item.type==='bed'||item.type==='single'||item.type==='replica'){
     for(const shape of linenShapes)shapes[shape]=()=>bedding(T,shape.replace(/X$/,''),shape.endsWith('X'))
   }
@@ -270,9 +318,12 @@ export function makePiece(T,item,finishes={}){
     if(tinted)material.vertexColors=true;
     const mesh=new T.InstancedMesh(geometry,material,list.length);
     const opening=group.userData.opening,moving=shape==='l';
-    list.forEach(({part:[,x,y,z,a,h,b],tint:c},i)=>{
+    list.forEach(({part:[,x,y,z,a,h,b,,basis],tint:c},i)=>{
       const u=moving?x*opening.sign-opening.hinge:x;
-      mesh.setMatrixAt(i,matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b)).setPosition(u,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))
+      matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b));
+      if(basis)matrix.multiply(new T.Matrix4().set(
+        ...basis.slice(0,3),0,...basis.slice(3,6),0,...basis.slice(6),0,0,0,0,1));
+      mesh.setMatrixAt(i,matrix.setPosition(u,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))
     });
     mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
   }
@@ -359,7 +410,7 @@ function thumbnail(type){
   }
   const {w,d}=type,size=Math.max(w,d)*1.12;
   const parts=[...type.make(w,d),...(type.glow?[[...type.glow(w,d),0xf6cf7a]]:[])].sort((a,b)=>a[2]+a[5]-b[2]-b[5]);
-  return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([s,x,,z,a,,b,c])=>s==='b'||s==='p'||linenShapes.includes(s)
+  return '<svg viewBox="'+[-size/2,-size/2,size,size].join(' ')+'" aria-hidden="true">'+parts.map(([s,x,,z,a,,b,c])=>s==='b'||s==='p'||linenShapes.includes(s)||upholstered.includes(s)
     ?`<rect x="${x-a/2}" y="${z-b/2}" width="${a}" height="${b}" rx="2" fill="${color(c)}" stroke="#0003" stroke-width="${size/120}"/>`
     :`<ellipse cx="${x}" cy="${z}" rx="${a/2}" ry="${b/2}" fill="${color(c)}" stroke="#0003" stroke-width="${size/120}"/>`).join('')+'</svg>'
 }
@@ -1198,13 +1249,28 @@ export class Editor{
     if(type!=='model')return copy;
     // Snapshot the original boxes, never the unique edit handle or a live light.
     const f=this.house.fixedOf(item),round=n=>Math.round(n*10)/10;
+    const lounge=f.parts.some(p=>p.mesh.geometry.userData.upholstery);
     copy.type='replica';
     copy.parts=f.parts.filter(p=>!(p.shade&&p.rug)).map(part=>{
       const {mesh,box:{min,max}}=part;
       const tint=parseInt(originalTint(this.T,part).slice(1),16);
-      const shape=mesh.geometry.userData.linen||({CylinderGeometry:'c',SphereGeometry:'s'})[mesh.geometry.type]||'b';
-      return [shape,round(((min.x+max.x)/2-f.x)*1000/f.w),round(min.y),round(((min.z+max.z)/2-f.z)*1000/f.d),
-        round((max.x-min.x)*1000/f.w),Math.max(.1,round(max.y-min.y)),round((max.z-min.z)*1000/f.d),tint]
+      const shape=mesh.geometry.userData.upholstery||mesh.geometry.userData.linen||({CylinderGeometry:'c',SphereGeometry:'s'})[mesh.geometry.type]||'b';
+      const snapshot=[shape,round(((min.x+max.x)/2-f.x)*1000/f.w),round(min.y),round(((min.z+max.z)/2-f.z)*1000/f.d),
+        round((max.x-min.x)*1000/f.w),Math.max(.1,round(max.y-min.y)),round((max.z-min.z)*1000/f.d),tint];
+      // Retain local tilt and rotation within the saved, axis-aligned footprint.
+      if(lounge&&mesh.geometry.type==='BoxGeometry'){
+        const source=part.matrix.clone();
+        if(!mesh.geometry.userData.upholstery)source.scale(mesh.geometry.boundingBox.getSize(new this.T.Vector3()));
+        const m=source.elements;
+        if([1,2,4,6,8,9].some(k=>Math.abs(m[k])>.0001)){
+          const basis=[0,1,2].flatMap(k=>{
+            const row=[m[k],m[k+4],m[k+8]],size=row.reduce((a,b)=>a+Math.abs(b),0);
+            return row.map(value=>value/size)
+          });
+          snapshot.push(basis)
+        }
+      }
+      return snapshot
     });
     return copy
   }

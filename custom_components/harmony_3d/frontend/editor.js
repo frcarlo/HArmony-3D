@@ -745,7 +745,7 @@ export class Editor{
     p.syncHeight=()=>{
       const {x,y,z}=h.eye;
       if(!column||column.x!==x||column.z!==z)column={x,z,ranges:h.cameraObstacles(x,z)};
-      const blocked=(height,margin)=>column.ranges.some(([a,b])=>height>=a-margin-1e-6&&height<=b+margin+1e-6);
+      const blocked=(height,margin)=>column.ranges.find(([a,b])=>height>=a-margin-1e-6&&height<=b+margin+1e-6);
       const inside=blocked(y,1);
       free=undefined;
       if(inside){
@@ -756,8 +756,15 @@ export class Editor{
         }
       }
       warning.hidden=!inside;
-      warning.textContent=!inside?'':free==null?'Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.':
-        'Die Kamera liegt möglicherweise in einem Möbelstück.';
+      const reasons={
+        roof:'Die Kamera liegt an oder über der Dachschräge.',
+        ceiling:'Die Kamera liegt an oder über der Decke.',
+        wall:'Die Kamera berührt möglicherweise eine Wand.',
+        interior:'Die Kamera berührt möglicherweise ein Bauteil.',
+        furniture:'Die Kamera liegt möglicherweise in einem Möbelstück.'
+      };
+      warning.textContent=inside?reasons[inside[2]]+
+        (free==null?' Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.':''):'';
       suggest.hidden=free==null;
       suggest.textContent=free==null?'':'Auf '+free+' cm wechseln';
       slider.value=String(y);

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.58.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.58.0';
+import * as T from './three.js?v=0.59.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.59.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1660,11 +1660,11 @@ class House extends HTMLElement {
     const y=low?height+Math.min(48,Math.abs(offset)*.35):eye;
     return [x+dx*offset,y,z+dz*offset,x,height+(low?8:0),z]
   }
-  // Intersect a vertical line with each furniture part in its own coordinates.
+  // Intersect a vertical line with furniture and interior boxes in local coordinates.
   // This keeps gaps under tables and between shelves open, even after rotation.
   cameraObstacles(x,z){
     const ranges=[],world=new T.Matrix4(),local=new T.Matrix4(),origin=new T.Vector3(),axis=new T.Vector3();
-    const add=(mesh,i)=>{
+    const add=(mesh,i,building=false)=>{
       if(!mesh.visible||mesh.material?.depthWrite===false)return;
       if(i==null)world.copy(mesh.matrixWorld);
       else{mesh.getMatrixAt(i,world);world.premultiply(mesh.matrixWorld)}
@@ -1685,8 +1685,33 @@ class House extends HTMLElement {
         low=Math.max(low,Math.min(a,b));high=Math.min(high,Math.max(a,b));
         if(high<low)return
       }
-      if(high>=1&&low<=204)ranges.push([low,high])
+      if(high<1||low>204)return;
+      let kind='furniture';
+      if(building){
+        const m=world.elements;
+        const w=(max.x-min.x)*Math.hypot(m[0],m[1],m[2]);
+        const h=(max.y-min.y)*Math.hypot(m[4],m[5],m[6]);
+        const d=(max.z-min.z)*Math.hypot(m[8],m[9],m[10]);
+        // Broad thin overhead slabs cap the usable column. Keep small trims
+        // and lintels finite so the gaps around them remain available.
+        if(low>0&&m[13]>=100&&h<=20&&Math.min(w,d)>=80&&Math.abs(m[5])>.001){
+          kind=Math.hypot(m[4],m[6])>.001?'roof':'ceiling';
+          high=Infinity
+        }else if(Math.min(w,d)<=20&&h>=30)kind='wall';
+        else kind='interior'
+      }
+      ranges.push([low,high,kind])
     };
+    // Use the full interior after window and door cuts, never the cutaway.
+    const inside=this.model?.inside;
+    if(inside){
+      inside.updateWorldMatrix(true,true);
+      inside.traverseVisible(mesh=>{
+        if(mesh.geometry?.type!=='BoxGeometry')return;
+        if(mesh.isInstancedMesh)for(let i=0;i<mesh.count;i++)add(mesh,i,true);
+        else add(mesh,null,true)
+      })
+    }
     for(const piece of this.fixed||[]){
       if(piece.current?.gone)continue;
       for(const {mesh,i,shade} of piece.parts)if(!shade)add(mesh,i)

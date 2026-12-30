@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Preferred room view · 0.55.0
+
+Open **Raum bearbeiten → Raum**. Try a camera under **Raumvorschau**, then choose the view under **Beim Betreten für alle** and save. This sets the first view for everyone opening that room. Previewing a camera alone does not change the setting. Select **Automatisch** to return to the first available camera.
+
+A wall keeps its preference when renamed. Other views are matched by their camera label, such as **Fußende**. If the chosen view is unavailable, the room opens with its first available camera or stays in the floor plan. Explicit camera selections, personal favorites and the panel start view remain independent.
+
 ## Custom wall names · 0.54.0
 
 Open **Raum bearbeiten → Raum** and select a numbered wall in the small floor plan. Enter up to 32 characters under **Wandname** and choose **Speichern**. The name appears in the wall selector and, where a camera is available, in the preview and room tour. The floor plan keeps its numbers. Clear the field and save to restore the default label.

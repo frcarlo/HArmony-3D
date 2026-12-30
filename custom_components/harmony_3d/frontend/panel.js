@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.54.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.54.0';
+import * as T from './three.js?v=0.55.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.55.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -964,6 +964,7 @@ class House extends HTMLElement {
     const {rooms}=this.draft||this.edits||{rooms:{}};
     for(const f of this.plan)for(const r of f.rooms){
       const e=rooms[r.key]||{};
+      r.entryView=e.entryView;
       r.wallNames=e.wallNames;r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
       r.skylight=e.skylight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
@@ -1410,7 +1411,7 @@ class House extends HTMLElement {
     fig.addEventListener('pointerdown',()=>sky(false));
     fig.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001))},{passive:false});
     root.addEventListener('keydown',e=>{if(this.draft&&(e.key!=='Escape'||$('#sky').hidden)){this.editor.key(e);return}if(e.key!=='Escape')return;if(!$('#sky').hidden){sky(false);$('#sun').focus()}else if(this.card)$('#close').click()});
-    $('#inside').onclick=()=>this.enter(0);
+    $('#inside').onclick=()=>this.enterRoom();
     $('#reset').onclick=()=>this.draft?this.editor.view():this.eye?(this.site?this.garden(this.viewIndex):this.enter(this.viewIndex)):this.moveCamera({frame:null,angle:this.site?0:this.facing(),pitch:this.site?1.5707:.98,zoom:1,pan:[0,0]});
     $('#top').onclick=()=>{this.moveCamera({...this.cameraPose(),angle:0,pitch:1.5707})};
     // Zoom around a point of the figure; without one around the middle of the view.
@@ -1715,6 +1716,16 @@ class House extends HTMLElement {
   hasInterior(index){
     return !!(this.model&&(this.rooms[index].views?.length||this.wallViews(index).length))
   }
+  // Only ordinary room entry uses this preference. Explicit camera choices,
+  // editor previews and favorites keep their own viewpoints.
+  entryKey(view){
+    return view.wallKey?'wall:'+view.wallKey:'view:'+view[0]
+  }
+  enterRoom(){
+    const list=this.tourViews(),key=this.rooms[this.index].entryView;
+    const i=key?list.findIndex(view=>this.entryKey(view)===key):0;
+    this.enter(Math.max(0,i),list)
+  }
   tourViews(){
     const list=this.roomViews()||[];
     for(const {view,key} of this.wallViews(this.index)){
@@ -1799,7 +1810,7 @@ class House extends HTMLElement {
     const interior=this.hasInterior(j),same=this.frame&&this.index===j;
     this.select(j);
     if(!interior&&same){this.fly(this.whole(),()=>this.frame=null);return}
-    this.fly(target,()=>{if(interior){this.frame=null;this.enter(0)}})
+    this.fly(target,()=>{if(interior){this.frame=null;this.enterRoom()}})
   }
   cameraPose(){
     return {angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:this.pan,frame:this.frame}
@@ -2556,7 +2567,7 @@ class House extends HTMLElement {
   }
   select(j,card=true){
     this.index=j;const r=this.rooms[j];this.$('select').value=j;this.$('h2').textContent=r.label;this.$('p').textContent=r.detail||'';
-    if(this.eye&&this.hasInterior(j))this.enter(0);
+    if(this.eye&&this.hasInterior(j))this.enterRoom();
     else if(this.eye)this.leave();
     else {this.mode(false);this.draw()}
     this.setCard(card);this.summary(this.roomStatus?.[j]?.found);this.last=null;this.devices()

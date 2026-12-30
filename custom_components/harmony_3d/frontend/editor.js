@@ -720,15 +720,23 @@ export class Editor{
   roomPreview(){
     const h=this.house;
     if(!h.model||!h.renderer)return;
-    const original=h.roomViews()||[],angles=h.wallViews(this.index);
-    const views=[...original,...angles.map(a=>a.view)];
-    if(!views.length)return;
+    const views=h.tourViews(),preferred=this.room.entryView;
+    if(!views.length&&!preferred)return;
+    const entry=el('select',{},new Option('Automatisch',''));
+    entry.dataset.focus='room-entry';
+    entry.onchange=()=>this.assign('entryView',entry.value||undefined);
     const camera=el('select',{},new Option('Grundriss',''));
     views.forEach(([name],i)=>{
-      const option=new Option(name,String(i)),wall=angles[i-original.length];
-      if(wall)option.dataset.wall=wall.key;
-      camera.add(option)
+      const option=new Option(name,String(i)),view=views[i];
+      const choice=new Option(name,h.entryKey(view));
+      if(view.wallKey)option.dataset.wall=choice.dataset.wall=view.wallKey;
+      camera.add(option);entry.add(choice)
     });
+    if(preferred&&![...entry.options].some(o=>o.value===preferred)){
+      const missing=new Option('Nicht verfügbar · Automatisch',preferred);
+      missing.disabled=true;entry.add(missing)
+    }
+    entry.value=preferred||'';
     camera.dataset.focus='room-camera';
     camera.value=String(this.preview?.roomView??'');
     camera.onchange=()=>{
@@ -737,14 +745,15 @@ export class Editor{
         if(!this.preview)this.preview={pose:h.cameraPose(),clock:h.clock,targets:new Set()};
         this.preview.roomView=Number(camera.value);
         this.preview.views=views;
-        this.preview.wallKeys=[...original.map(()=>null),...angles.map(a=>a.key)];
-        const wall=angles[this.preview.roomView-original.length];
-        if(wall)this.wall=wall.key;
+        this.preview.wallKeys=views.map(view=>view.wallKey);
+        const wall=views[this.preview.roomView].wallKey;
+        if(wall)this.wall=wall;
         this.previewCamera()
       }
       this.render()
     };
-    this.body.append(el('label',{className:'field'},'Raumvorschau',camera));
+    if(views.length)this.body.append(el('label',{className:'field'},'Raumvorschau',camera));
+    this.body.append(el('label',{className:'field'},'Beim Betreten für alle',entry));
     if(!this.preview)return;
     const light=el('select',{},new Option('Aktuelle Uhrzeit',''),new Option('Morgens · 08:00','480'),
       new Option('Mittags · 12:00','720'),new Option('Abends · 18:00','1080'),new Option('Nachts · 23:00','1380'));

@@ -541,7 +541,11 @@ export class Editor{
   }
   previewCamera(){
     const h=this.house,{bed,camera:item}=this.preview;
-    if(this.preview.roomView!=null){h.enter(this.preview.roomView,this.preview.views);return}
+    if(this.preview.roomView!=null){
+      const {roomView,views}=this.preview;
+      const preferred=h.entryKey(views[roomView])===this.room.entryView;
+      h.enter(roomView,views,preferred?this.room.entryFrame:null);return
+    }
     const view=bed?[bed.u,137,bed.v,item.x,item.height,item.z]:h.stripView(item,this.index);
     if(!view)return;
     const [x,y,z,tx,ty,tz]=view,dx=tx-x,dz=tz-z;
@@ -617,13 +621,16 @@ export class Editor{
     if(!target||this.busy||this.grab)return;
     const h=this.house;
     if(this.preview?.roomView==null||target.tab!=='room')this.endPreview();
+    const oldFrame=this.room.entryFrame;
     this.cursor+=step;this.armed=false;this.message='';this.query='';
     this.picking=null;h.draft=JSON.parse(target.data);this.originals.clear();
     this.tab=target.tab;this.wall=target.wall;this.selected=h.draft.items[target.index]??null;
     if(!this.selected&&target.origin){
       this.selected=this.untouched().find(i=>i.from[0]===target.origin[0]&&i.from[1]===target.origin[1])??null
     }
-    h.applyEdits();this.mark();this.render();
+    h.applyEdits();
+    if(this.preview&&JSON.stringify(oldFrame)!==JSON.stringify(this.room.entryFrame))this.previewCamera();
+    this.mark();this.render();
     h.$('figure').focus({preventScroll:true})
   }
   render(){
@@ -724,7 +731,10 @@ export class Editor{
     if(!views.length&&!preferred)return;
     const entry=el('select',{},new Option('Automatisch',''));
     entry.dataset.focus='room-entry';
-    entry.onchange=()=>this.assign('entryView',entry.value||undefined);
+    entry.onchange=()=>{
+      this.setRoomValue('entryFrame',undefined);
+      this.assign('entryView',entry.value||undefined)
+    };
     const camera=el('select',{},new Option('Grundriss',''));
     views.forEach(([name],i)=>{
       const option=new Option(name,String(i)),view=views[i];
@@ -754,7 +764,22 @@ export class Editor{
     };
     if(views.length)this.body.append(el('label',{className:'field'},'Raumvorschau',camera));
     this.body.append(el('label',{className:'field'},'Beim Betreten für alle',entry));
+    if(this.room.entryFrame){
+      const reset=el('button',{className:'plain',textContent:'Ausschnitt zurücksetzen',onclick:()=>{
+        this.assign('entryFrame',undefined);
+        if(this.preview&&h.entryKey(views[this.preview.roomView])===preferred)this.previewCamera()
+      }});
+      this.body.append(reset)
+    }
     if(!this.preview)return;
+    const use=el('button',{className:'plain',textContent:'Ausschnitt beim Betreten zeigen',onclick:()=>{
+      const key=h.entryKey(views[this.preview.roomView]);
+      const angle=Math.atan2(Math.sin(h.angle),Math.cos(h.angle));
+      this.setRoomValue('entryView',key);
+      this.assign('entryFrame',{angle,pitch:h.pitch,zoom:h.zoom})
+    }});
+    use.dataset.focus='entry-frame';
+    this.body.append(use,el('p',{textContent:'Blickrichtung und Zoom aus der Vorschau für alle übernehmen. Die Uhrzeit bleibt unverändert.'}));
     const light=el('select',{},new Option('Aktuelle Uhrzeit',''),new Option('Morgens · 08:00','480'),
       new Option('Mittags · 12:00','720'),new Option('Abends · 18:00','1080'),new Option('Nachts · 23:00','1380'));
     light.dataset.focus='room-light';

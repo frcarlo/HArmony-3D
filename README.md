@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Custom framing on room entry · 0.56.0
+
+Open **Raum bearbeiten → Raum → Raumvorschau** and choose a camera. Drag to look around and pinch or use **+** and **−** to zoom. Choose **Ausschnitt beim Betreten zeigen**, then **Speichern**. This sets the selected camera, viewing direction, tilt and zoom for everyone entering that room. The viewpoint follows the selected camera. The visible area can vary with screen size. The simulated time of day stays in the preview.
+
+**Ausschnitt zurücksetzen** removes the custom framing and keeps the selected entry camera. Choosing another entry camera clears the framing. If the camera is unavailable, the fallback view uses its own framing. Manually selecting a camera in the tour still shows its original view.
+
 ## Preferred room view · 0.55.0
 
 Open **Raum bearbeiten → Raum**. Try a camera under **Raumvorschau**, then choose the view under **Beim Betreten für alle** and save. This sets the first view for everyone opening that room. Previewing a camera alone does not change the setting. Select **Automatisch** to return to the first available camera.

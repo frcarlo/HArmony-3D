@@ -35,12 +35,12 @@ def _text(value, pattern=None, limit=300):
     return value
 
 
-def _number(value, low, high):
+def _number(value, low, high, precision=1):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError
     if not math.isfinite(value) or not low <= value <= high:
         raise ValueError
-    return round(value, 1)
+    return min(high, max(low, round(value, precision)))
 
 
 def _ids(values, *patterns):
@@ -71,7 +71,7 @@ def validate_edits(rooms, items):
                 raise ValueError
             result["rooms"][key] = {"lights": {zone: _text(entity, LAMP) for zone, entity in lights.items()}}
             continue
-        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring", "accents", "wallNames", "entryView"}:
+        if not isinstance(room, dict) or set(room) - {"area", "extra", "hide", "skylight", "wallColor", "flooring", "accents", "wallNames", "entryView", "entryFrame"}:
             raise ValueError
         clean = {}
         if "entryView" in room:
@@ -82,6 +82,15 @@ def validate_edits(rooms, items):
             elif kind != "view" or not target.strip() or not target.isprintable():
                 raise ValueError
             clean["entryView"] = entry
+        if "entryFrame" in room:
+            frame = room["entryFrame"]
+            if "entryView" not in clean or not isinstance(frame, dict) or set(frame) != {"angle", "pitch", "zoom"}:
+                raise ValueError
+            clean["entryFrame"] = {
+                "angle": _number(frame["angle"], -math.pi, math.pi, 6),
+                "pitch": _number(frame["pitch"], -math.pi / 2, math.pi / 2, 6),
+                "zoom": _number(frame["zoom"], 0.1, 10, 4),
+            }
         if "wallColor" in room:
             clean["wallColor"] = _text(room["wallColor"], COLOR)
         if "wallNames" in room:

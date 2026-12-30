@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.55.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.55.0';
+import * as T from './three.js?v=0.56.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.56.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -964,7 +964,7 @@ class House extends HTMLElement {
     const {rooms}=this.draft||this.edits||{rooms:{}};
     for(const f of this.plan)for(const r of f.rooms){
       const e=rooms[r.key]||{};
-      r.entryView=e.entryView;
+      r.entryView=e.entryView;r.entryFrame=e.entryFrame;
       r.wallNames=e.wallNames;r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
       r.skylight=e.skylight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
@@ -1724,7 +1724,7 @@ class House extends HTMLElement {
   enterRoom(){
     const list=this.tourViews(),key=this.rooms[this.index].entryView;
     const i=key?list.findIndex(view=>this.entryKey(view)===key):0;
-    this.enter(Math.max(0,i),list)
+    this.enter(Math.max(0,i),list,i>=0?this.rooms[this.index].entryFrame:null)
   }
   tourViews(){
     const list=this.roomViews()||[];
@@ -1762,7 +1762,7 @@ class House extends HTMLElement {
     }
     return list
   }
-  enter(i,list=this.tourViews()){
+  enter(i,list=this.tourViews(),framing=null){
     if(!this.model||!list?.length||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
     if(!list[i])i=0;
@@ -1770,6 +1770,9 @@ class House extends HTMLElement {
     const [,x,y,z,tx,ty,tz,zoom=1]=list[i];
     this.eye=new T.Vector3(x,y,z);this.angle=Math.atan2(tx-x,z-tz);
     this.pitch=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));this.zoom=zoom;
+    if(framing){
+      this.angle=framing.angle;this.pitch=framing.pitch;this.zoom=framing.zoom
+    }
     this.lens=new T.PerspectiveCamera(70,1,1,4100);
     const bar=this.$('#angles');bar.replaceChildren();
     const cameras=document.createElement('div');cameras.className='cameras';

@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Furniture colors and materials · 0.48.0
+
+Select an unlocked, ungrouped piece under **Einrichtung → Farbe & Material**. Choose a swatch, then pick a color and finish. Parts with the same original color on that piece change together. Choose **Original**, **Matt**, **Glänzend**, **Holz**, **Stoff** or **Metall**. **Fläche zurücksetzen** restores the selected surface. Save to keep your changes.
+
+The editor supports up to 32 custom surfaces per piece, including imported furniture. Copies retain their settings. Transparent glass and the active light of lamps, strips and mosaics keep their existing behavior.
+
 ## Search and filter furnishings · 0.47.0
 
 In **Einrichtung**, search the current room and catalog by furniture type, custom name, group name, linked device name or entity ID. Combine words in any order. The filter narrows results to room items, catalog entries, linked pieces, groups or locked items. Matching imported furniture expands automatically.

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.47.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish} from './editor.js?v=0.47.0';
+import * as T from './three.js?v=0.48.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.48.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -894,7 +894,51 @@ class House extends HTMLElement {
     return item.type==='model'&&item.floor===this.plan[this.floor].key&&this.fixed?.find(f=>Math.abs(f.x-item.from[0])<3&&Math.abs(f.z-item.from[1])<3)||undefined
   }
   original({x,z,w,d}){return {floor:this.plan[this.floor].key,type:'model',x,z,turn:0,w,d,from:[x,z]}}
+  // The model batches many pieces into a single mesh. Move only the styled
+  // instances into separate batches and keep their original matrices for reset.
+  stylePiece(piece,surfaces){
+    const key=surfaces?JSON.stringify(surfaces):'';
+    if((piece.styleKey||'')===key)return;
+    for(const mesh of piece.styled||[]){
+      mesh.removeFromParent();mesh.dispose();
+      if(mesh.userData.ownMap)mesh.material.map?.dispose();
+      mesh.material.dispose()
+    }
+    piece.styleKey=key;piece.styled=[];piece.key='restyle';
+    const batches=new Map(),zero=new T.Matrix4().makeScale(0,0,0);
+    for(const part of piece.parts){
+      if(part.source){
+        const {mesh,i}=part.source;
+        part.mesh=mesh;part.i=i;delete part.source;
+        if(i===null)mesh.visible=true
+      }
+      const {mesh,i}=part;
+      if(!surfaces||part.shade||mesh.material.transparent)continue;
+      const style=surfaces[originalTint(T,part)];if(!style)continue;
+      const [hex,look]=style,id=mesh.id+':'+look;
+      if(!batches.has(id))batches.set(id,{mesh,look,entries:[]});
+      batches.get(id).entries.push({part,hex});
+      part.source={mesh,i};
+      if(i===null)mesh.visible=false;
+      else{
+        mesh.setMatrixAt(i,zero);mesh.instanceMatrix.needsUpdate=true;
+        mesh.boundingBox=mesh.boundingSphere=null
+      }
+    }
+    for(const {mesh,look,entries} of batches.values()){
+      const material=look==='original'?mesh.material.clone():surfaceMaterial(T,look);
+      material.color.setHex(0xffffff);
+      const batch=new T.InstancedMesh(mesh.geometry,material,entries.length);
+      batch.castShadow=mesh.castShadow;batch.receiveShadow=mesh.receiveShadow;
+      batch.userData.ownMap=look!=='original';batch.userData.pieces=entries.map(()=>piece);
+      entries.forEach(({part,hex},i)=>{
+        part.mesh=batch;part.i=i;batch.setColorAt(i,new T.Color(hex))
+      });
+      piece.styled.push(batch);mesh.parent.add(batch)
+    }
+  }
   place(piece,item){
+    this.stylePiece(piece,item?.surfaces);
     const {x,z,turn,w,d,gone}=item||piece,key=[x,z,turn||0,w,d,!!gone].join();
     if((piece.key??[piece.x,piece.z,0,piece.w,piece.d,false].join())===key)return;
     piece.key=key;piece.current=item;

@@ -146,7 +146,7 @@ export function cushion(T){
   return geo
 }
 
-const LOOKS={wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
+const LOOKS={metal:{roughness:.36,metalness:.55},wood:null,fabric:null,plain:{roughness:.75},smooth:{roughness:.3,metalness:.25},glass:{roughness:.1,transparent:true,opacity:.35,depthWrite:false}};
 // One piece of furniture as a few instanced meshes, one per shape and surface, so it stays cheap to draw and to move.
 // Local coordinates are shared by the wall model and its front-facing editor.
 function mosaicLayout(item){
@@ -166,6 +166,17 @@ function mosaicLayout(item){
     }
   }
   return {mask,square,radius,tiles,height:item.w*(square?.6:3*Math.sqrt(3)/8)}
+}
+const surfaceLook=([shape,,,,,,,c])=>shape==='p'?'fabric':c===WOOD?'wood':c===GLASS?'glass':c===METAL||c===WATER||c===BLACK?'smooth':'plain';
+export function surfaceMaterial(T,look){
+  return LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):finish(T,look)
+}
+// Imported pieces can share the same instanced mesh. Always sample its original tint.
+export function originalTint(T,part){
+  const {mesh,i}=part.source||part,tint=new T.Color();
+  if(i!==null&&mesh.instanceColor)mesh.getColorAt(i,tint);
+  if(mesh.material.color)tint.multiply(mesh.material.color);
+  return color(tint.getHex())
 }
 export function makePiece(T,item,finishes={}){
   const type=CATALOG[item.type];if(!type?.make)return null;
@@ -187,17 +198,23 @@ export function makePiece(T,item,finishes={}){
       curtain.userData.entity=item.cover;detail.add(curtain);group.userData.opening.curtain=curtain
     }
   }
-  for(const shape of Object.keys(shapes)){
-  for(const look of Object.keys(LOOKS)){
-    const list=parts.filter(p=>p[0]===shape&&(shape==='p'?'fabric':p[7]===WOOD?'wood':p[7]===GLASS?'glass':p[7]===METAL||p[7]===WATER||p[7]===BLACK?'smooth':'plain')===look);if(!list.length)continue;
-    const mesh=new T.InstancedMesh(shapes[shape](),LOOKS[look]?new T.MeshStandardMaterial(LOOKS[look]):(finishes[look]??=finish(T,look)),list.length);
+  const batches=new Map();
+  for(const part of parts){
+    if(!shapes[part[0]])continue; // Thumbnail-only slats use the live curtain instead.
+    const base=surfaceLook(part),style=base!=='glass'&&item.surfaces?.[color(part[7])];
+    const look=style&&style[1]!=='original'?style[1]:base,shape=part[0],key=shape+look;
+    if(!batches.has(key))batches.set(key,{shape,look,list:[]});
+    batches.get(key).list.push({part,tint:style?parseInt(style[0].slice(1),16):part[7]})
+  }
+  for(const {shape,look,list} of batches.values()){
+    const mesh=new T.InstancedMesh(shapes[shape](),finishes[look]??=surfaceMaterial(T,look),list.length);
     const opening=group.userData.opening,moving=shape==='l';
-    list.forEach(([,x,y,z,a,h,b,c],i)=>{
+    list.forEach(({part:[,x,y,z,a,h,b],tint:c},i)=>{
       const u=moving?x*opening.sign-opening.hinge:x;
       mesh.setMatrixAt(i,matrix.makeScale(Math.max(.5,a),h,Math.max(.5,b)).setPosition(u,y+h/2,z));mesh.setColorAt(i,tint.setHex(c))
     });
     mesh.castShadow=mesh.receiveShadow=look!=='glass';(moving?opening.leaf:opening?.detail||group).add(mesh)
-  }}
+  }
   if(item.type==='mosaic'){
     const layout=mosaicLayout(item),{radius,square,mask}=layout;
     const tiles=layout.tiles.filter((_,i)=>mask[i]==='1');
@@ -304,6 +321,10 @@ export const EDITOR_CSS=`
 .tabs button{flex:1;height:36px;border-radius:13px;background:none;font-weight:600}.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
 #editor input:not([type=checkbox]),#editor select{width:100%;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:inherit;font:inherit;margin:0}
 #editor .testColors{display:flex;gap:4px;margin-top:4px}
+#editor .surfaces .testColors{display:grid;grid-template-columns:repeat(auto-fit,minmax(36px,1fr))}
+#editor .surfaces .testColors button{width:100%}
+#editor .surfaces input[type=color]{padding:4px;cursor:pointer}
+#editor .surfaces button:disabled{opacity:.5}
 #editor .testColors button{flex:1;min-width:0;height:40px;padding:0;display:grid;place-items:center;background:transparent;border-radius:12px}
 #editor .testColors button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #0002}
 #editor .testColors button[aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:2px}
@@ -716,6 +737,47 @@ export class Editor{
   defaultLabel(item){return item.type==='model'?this.house.fixedOf(item).name:CATALOG[item.type].name}
   label(item){return item.name||this.defaultLabel(item)}
   groupLabel(item){return item.groupName||'Gruppe '+item.group}
+  surfaceControls(box,item){
+    const model=this.house.fixedOf(item);
+    const bases=[...new Set(model?model.parts.filter(p=>!p.shade&&!p.mesh.material.transparent).map(p=>originalTint(this.T,p)):
+      CATALOG[item.type].make(item.w,item.d,item).filter(p=>p[0]!=='r'&&surfaceLook(p)!=='glass').map(p=>color(p[7])))];
+    if(!bases.length)return;
+    const field=el('details',{className:'runLight surfaces',open:!!this.surfaceOpen},el('summary',{textContent:'Farbe & Material'}));
+    field.ontoggle=()=>{if(field.isConnected)this.surfaceOpen=field.open};
+    const swatches=el('div',{className:'testColors',role:'group'});
+    swatches.setAttribute('aria-label','Fläche nach Originalfarbe wählen');
+    const picker=el('input',{type:'color'}),look=el('select',{},...[
+      ['original','Original'],['plain','Matt'],['smooth','Glänzend'],['wood','Holz'],['fabric','Stoff'],['metal','Metall']
+    ].map(([id,title])=>new Option(title,id)));
+    picker.dataset.focus='surface-color';look.dataset.focus='surface-look';
+    const reset=el('button',{className:'plain',textContent:'Fläche zurücksetzen',onclick:()=>change(true)});
+    let base=bases.includes(this.surfaceBase)?this.surfaceBase:bases[0];
+    const select=value=>{
+      base=this.surfaceBase=value;
+      const style=item.surfaces?.[base];
+      picker.value=style?.[0]||base;look.value=style?.[1]||'original';reset.disabled=!style;
+      for(const b of swatches.children)b.setAttribute('aria-pressed',String(b.value===base))
+    };
+    const change=clear=>{
+      if(model&&!this.draft.items.includes(item)&&this.draft.items.length>=500){this.message=FULL;this.footer();select(base);return}
+      const styles={...item.surfaces};
+      if(clear||picker.value===base&&look.value==='original')delete styles[base];
+      else styles[base]=[picker.value,look.value];
+      if(Object.keys(styles).length>32){this.message='Maximal 32 angepasste Flächen pro Objekt.';this.footer();select(base);return}
+      if(Object.keys(styles).length)item.surfaces=styles;else delete item.surfaces;
+      this.surfaceOpen=true;this.message='';this.refresh()
+    };
+    for(const [index,value] of bases.entries()){
+      const title='Fläche '+(index+1)+' · '+value;
+      const b=el('button',{type:'button',value,title,onclick:()=>select(value)});
+      b.style.setProperty('--swatch',item.surfaces?.[value]?.[0]||value);b.setAttribute('aria-label',title);swatches.append(b)
+    }
+    picker.onchange=look.onchange=()=>change(false);
+    select(base);
+    field.append(el('small',{textContent:'Teile mit derselben Originalfarbe ändern sich gemeinsam.'}),swatches,
+      el('div',{className:'pair'},el('label',{className:'field'},'Farbe',picker),el('label',{className:'field'},'Material',look)),reset);
+    box.append(field)
+  }
   nameField(item){
     const key=item.group?'groupName':'name',fallback=item.group?'Gruppe '+item.group:this.defaultLabel(item);
     const input=el('input',{type:'text',maxLength:60,value:item[key]||'',placeholder:fallback});
@@ -805,18 +867,17 @@ export class Editor{
   }
   template(item){
     const {type,w,d,turn}=item,copy={type,w,d,turn};
-    for(const key of ['height','pattern','right','parts','name'])if(key in item)copy[key]=structuredClone(item[key]);
+    for(const key of ['height','pattern','right','parts','name','surfaces'])if(key in item)copy[key]=structuredClone(item[key]);
     if(type!=='model')return copy;
     // Snapshot the original boxes, never the unique edit handle or a live light.
-    const f=this.house.fixedOf(item),tint=new this.T.Color(),round=n=>Math.round(n*10)/10;
+    const f=this.house.fixedOf(item),round=n=>Math.round(n*10)/10;
     copy.type='replica';
-    copy.parts=f.parts.filter(p=>!(p.shade&&p.rug)).map(({mesh,i,box:{min,max}})=>{
-      tint.setHex(0xffffff);
-      if(i!==null&&mesh.instanceColor)mesh.getColorAt(i,tint);
-      if(mesh.material.color)tint.multiply(mesh.material.color);
+    copy.parts=f.parts.filter(p=>!(p.shade&&p.rug)).map(part=>{
+      const {mesh,box:{min,max}}=part;
+      const tint=parseInt(originalTint(this.T,part).slice(1),16);
       const shape=({CylinderGeometry:'c',SphereGeometry:'s'})[mesh.geometry.type]||'b';
       return [shape,round(((min.x+max.x)/2-f.x)*1000/f.w),round(min.y),round(((min.z+max.z)/2-f.z)*1000/f.d),
-        round((max.x-min.x)*1000/f.w),Math.max(.1,round(max.y-min.y)),round((max.z-min.z)*1000/f.d),tint.getHex()]
+        round((max.x-min.x)*1000/f.w),Math.max(.1,round(max.y-min.y)),round((max.z-min.z)*1000/f.d),tint]
     });
     return copy
   }
@@ -1084,6 +1145,7 @@ export class Editor{
     }else if(item){
       const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:this.label(item)}));
       if(!this.preview)box.append(this.nameField(item),this.lockButton(item),this.copyControls(item),this.positionControls(item));
+      if(!this.preview)this.surfaceControls(box,item);
       const base=item.type==='model'?h.original(h.fixedOf(item)):item;
       const size=(key,label)=>{
         const low=smallest(base,key==='d'?1:0),input=el('input',{type:'number',min:low,max:600,step:5,value:item[key],onchange:()=>{
@@ -1180,7 +1242,7 @@ export class Editor{
       }
       const remove=el('button',{className:'plain',textContent:'Entfernen',onclick:()=>this.remove(item)});
       box.append(this.turnControls(item),remove);
-      if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:'Wie im Modell',onclick:()=>{Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
+      if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:'Wie im Modell',onclick:()=>{delete item.surfaces;Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
       this.body.append(box)
     }
     if(this.preview)return;

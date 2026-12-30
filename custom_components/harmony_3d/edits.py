@@ -21,6 +21,8 @@ STATUS = re.compile(r"(?:sensor|binary_sensor|switch|vacuum|fan|water_heater|sel
 REMAINING = re.compile(r"sensor\.[a-z0-9_]{1,255}")
 CONTACT = re.compile(r"binary_sensor\.[a-z0-9_]{1,255}")
 COVER = re.compile(r"cover\.[a-z0-9_]{1,255}")
+COLOR = re.compile(r"#[0-9a-f]{6}")
+FINISHES = ("original", "plain", "smooth", "wood", "fabric", "metal")
 TYPE = re.compile(r"[a-z]{1,24}")
 
 
@@ -82,7 +84,7 @@ def validate_edits(rooms, items):
         result["rooms"][_text(key)] = clean
     for item in items:
         # "from" and "gone" belong to furniture of the imported model that was moved or removed.
-        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern", "parts", "group", "locked", "name", "groupName"}:
+        if not isinstance(item, dict) or set(item) - {"floor", "type", "x", "z", "turn", "w", "d", "entity", "from", "gone", "status", "remaining", "contact", "cover", "right", "height", "pattern", "parts", "group", "locked", "name", "groupName", "surfaces"}:
             raise ValueError
         clean = {
             "floor": _text(item.get("floor")),
@@ -93,6 +95,15 @@ def validate_edits(rooms, items):
             "w": _number(item.get("w"), 5, 1000),
             "d": _number(item.get("d"), 5, 1000),
         }
+        if "surfaces" in item:
+            surfaces = item["surfaces"]
+            if not isinstance(surfaces, dict) or not 1 <= len(surfaces) <= 32:
+                raise ValueError
+            clean["surfaces"] = {}
+            for base, style in surfaces.items():
+                if not isinstance(style, list) or len(style) != 2 or style[1] not in FINISHES:
+                    raise ValueError
+                clean["surfaces"][_text(base, COLOR)] = [_text(style[0], COLOR), style[1]]
         if "groupName" in item and "group" not in item:
             raise ValueError
         for field in ("name", "groupName"):

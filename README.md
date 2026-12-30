@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Camera clearance · 0.58.0
+
+In the room preview, a warning appears if the camera is inside or very close to a furniture part. **Auf … cm wechseln** moves the preview to a nearby clear height with extra space around the camera. If there is no suitable height, try another camera. Nothing moves automatically. To keep the adjustment, choose **Ausschnitt beim Betreten zeigen** and save.
+
+The check uses bounding boxes of individual furniture parts at the camera position. Rounded or hollow parts can trigger a warning even where there is a gap. It does not check walls, ceilings or objects farther along the line of sight.
+
 ## Camera height · 0.57.0
 
 Choose an interior camera under **Raum bearbeiten → Raum → Raumvorschau**. Set **Kamerahöhe** from 5 to 200 cm in 1 cm steps or try **Sitzen** (120 cm) and **Stehen** (165 cm). **Original** restores the camera’s own height without changing your viewing direction or zoom. Furniture or a sloping ceiling may obstruct some heights.

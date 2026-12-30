@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.57.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.57.0';
+import * as T from './three.js?v=0.58.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.58.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1659,6 +1659,48 @@ class House extends HTMLElement {
     if(Math.abs(offset)<30)return null;
     const y=low?height+Math.min(48,Math.abs(offset)*.35):eye;
     return [x+dx*offset,y,z+dz*offset,x,height+(low?8:0),z]
+  }
+  // Intersect a vertical line with each furniture part in its own coordinates.
+  // This keeps gaps under tables and between shelves open, even after rotation.
+  cameraObstacles(x,z){
+    const ranges=[],world=new T.Matrix4(),local=new T.Matrix4(),origin=new T.Vector3(),axis=new T.Vector3();
+    const add=(mesh,i)=>{
+      if(!mesh.visible||mesh.material?.depthWrite===false)return;
+      if(i==null)world.copy(mesh.matrixWorld);
+      else{mesh.getMatrixAt(i,world);world.premultiply(mesh.matrixWorld)}
+      if(!world.determinant())return;
+      local.copy(world).invert();
+      const geometry=mesh.geometry;
+      if(!geometry.boundingBox)geometry.computeBoundingBox();
+      const {min,max}=geometry.boundingBox;
+      origin.set(x,0,z).applyMatrix4(local);
+      axis.setFromMatrixColumn(local,1);
+      let low=-Infinity,high=Infinity;
+      for(const k of ['x','y','z']){
+        if(Math.abs(axis[k])<1e-9){
+          if(origin[k]<min[k]||origin[k]>max[k])return;
+          continue
+        }
+        const a=(min[k]-origin[k])/axis[k],b=(max[k]-origin[k])/axis[k];
+        low=Math.max(low,Math.min(a,b));high=Math.min(high,Math.max(a,b));
+        if(high<low)return
+      }
+      if(high>=1&&low<=204)ranges.push([low,high])
+    };
+    for(const piece of this.fixed||[]){
+      if(piece.current?.gone)continue;
+      for(const {mesh,i,shade} of piece.parts)if(!shade)add(mesh,i)
+    }
+    this.furniture.updateWorldMatrix(true,true);
+    for(const child of this.furniture.children){
+      if(!child.userData.item||child.userData.opening)continue;
+      child.traverseVisible(mesh=>{
+        if(!mesh.isMesh)return;
+        if(mesh.isInstancedMesh)for(let i=0;i<mesh.count;i++)add(mesh,i);
+        else add(mesh,null)
+      })
+    }
+    return ranges
   }
   // Look perpendicular to a solid stretch of wall from inside the room.
   // Stop before crossing a recess or putting the camera in tall furniture.

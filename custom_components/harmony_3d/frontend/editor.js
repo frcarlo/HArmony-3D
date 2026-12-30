@@ -739,14 +739,33 @@ export class Editor{
         onclick:()=>change(height??p.views[p.roomView][2])});
       choices.append(button)
     }
+    const warning=el('p',{role:'status'}),suggest=el('button',{className:'plain',type:'button'});
+    let column,free;
+    suggest.onclick=()=>{change(free);slider.focus({preventScroll:true})};
     p.syncHeight=()=>{
-      const y=h.eye.y;
+      const {x,y,z}=h.eye;
+      if(!column||column.x!==x||column.z!==z)column={x,z,ranges:h.cameraObstacles(x,z)};
+      const blocked=(height,margin)=>column.ranges.some(([a,b])=>height>=a-margin-1e-6&&height<=b+margin+1e-6);
+      const inside=blocked(y,1);
+      free=undefined;
+      if(inside){
+        for(let d=0;d<=195;d++){
+          const up=Math.ceil(y)+d,down=Math.floor(y)-d;
+          if(up<=200&&!blocked(up,4)){free=up;break}
+          if(down>=5&&!blocked(down,4)){free=down;break}
+        }
+      }
+      warning.hidden=!inside;
+      warning.textContent=!inside?'':free==null?'Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.':
+        'Die Kamera liegt möglicherweise in einem Möbelstück.';
+      suggest.hidden=free==null;
+      suggest.textContent=free==null?'':'Auf '+free+' cm wechseln';
       slider.value=String(y);
       value.textContent=Math.round(y)+' cm';
       slider.setAttribute('aria-valuetext',value.textContent)
     };
     p.syncHeight();
-    this.body.append(el('label',{className:'field'},'Kamerahöhe',value,slider),choices)
+    this.body.append(el('label',{className:'field'},'Kamerahöhe',value,slider),choices,warning,suggest)
   }
   roomPreview(){
     const h=this.house;

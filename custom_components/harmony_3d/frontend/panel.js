@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.50.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.50.0';
+import * as T from './three.js?v=0.51.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,finish,originalTint,surfaceMaterial} from './editor.js?v=0.51.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1658,7 +1658,7 @@ class House extends HTMLElement {
     const y=low?height+Math.min(48,Math.abs(offset)*.35):eye;
     return [x+dx*offset,y,z+dz*offset,x,height+(low?8:0),z]
   }
-  enter(i){
+  roomViews(){
     const views=this.rooms[this.index].views;
     const list=views&&[...views];
     // Aim at low LED runs from the room side, clear of the cabinet behind them.
@@ -1684,7 +1684,11 @@ class House extends HTMLElement {
         list.push([n?'Fußende '+(n+1):'Fußende',u,137,v,tx,109,tz,.9])
       });
     }
-    if(!this.model||!list||!this.renderer)return;
+    return list
+  }
+  enter(i){
+    const list=this.roomViews();
+    if(!this.model||!list?.length||!this.renderer)return;
     cancelAnimationFrame(this.flight);this.frame=null;
     this.viewIndex=i;
     const [,x,y,z,tx,ty,tz,zoom=1]=list[i]||list[0];
@@ -2466,7 +2470,8 @@ class House extends HTMLElement {
     const compass=['N','NO','O','SO','S','SW','W','NW'][Math.round(az/RAD/45)%8];
     $('#time').textContent=time;this.overview();
     $('#sky output').textContent=time+' · '+(deg>0?'Sonne '+Math.round(deg)+'° '+compass:'Nacht');
-    if(this.clock==null)$('#sky input').value=date.getHours()*60+date.getMinutes();
+    $('#sky input').value=this.clock??(date.getHours()*60+date.getMinutes());
+    this.editor?.preview?.syncClock?.();
     $('#now').classList.toggle('active',this.clock==null);
     $('#shadows').classList.toggle('active',this.shadows);
     $('#shadows').hidden=!this.renderer;

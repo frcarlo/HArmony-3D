@@ -541,6 +541,7 @@ export class Editor{
   }
   previewCamera(){
     const h=this.house,{bed,camera:item}=this.preview;
+    if(this.preview.roomView!=null){h.enter(this.preview.roomView);return}
     const view=bed?[bed.u,137,bed.v,item.x,item.height,item.z]:h.stripView(item,this.index);
     if(!view)return;
     const [x,y,z,tx,ty,tz]=view,dx=tx-x,dz=tz-z;
@@ -612,7 +613,7 @@ export class Editor{
     const target=this.history[this.cursor+step];
     if(!target||this.busy||this.grab)return;
     const h=this.house;
-    this.endPreview();
+    if(this.preview?.roomView==null||target.tab!=='room')this.endPreview();
     this.cursor+=step;this.armed=false;this.message='';this.query='';
     this.picking=null;h.draft=JSON.parse(target.data);this.originals.clear();
     this.tab=target.tab;this.wall=target.wall;this.selected=h.draft.items[target.index]??null;
@@ -685,7 +686,41 @@ export class Editor{
     select.value=this.wall;
     this.body.append(el('label',{className:'field'},'Wand im Grundriss',select),map)
   }
+  roomPreview(){
+    const h=this.house;
+    if(!h.model||!h.renderer||!this.room.views?.length)return;
+    const views=h.roomViews();
+    const camera=el('select',{},new Option('Grundriss',''));
+    views.forEach(([name],i)=>camera.add(new Option(name,String(i))));
+    camera.dataset.focus='room-camera';
+    camera.value=String(this.preview?.roomView??'');
+    camera.onchange=()=>{
+      if(!camera.value)this.endPreview();
+      else{
+        if(!this.preview)this.preview={pose:h.cameraPose(),clock:h.clock,targets:new Set()};
+        this.preview.roomView=Number(camera.value);
+        this.previewCamera()
+      }
+      this.render()
+    };
+    this.body.append(el('label',{className:'field'},'Raumvorschau',camera));
+    if(!this.preview)return;
+    const light=el('select',{},new Option('Aktuelle Uhrzeit',''),new Option('Morgens · 08:00','480'),
+      new Option('Mittags · 12:00','720'),new Option('Abends · 18:00','1080'),new Option('Nachts · 23:00','1380'));
+    light.dataset.focus='room-light';
+    this.preview.syncClock=()=>{
+      if(light.options.length>5)light.remove(5);
+      if(h.clock!=null&&![...light.options].some(o=>o.value===String(h.clock)))
+        light.add(new Option('Eingestellt · '+h.$('#time').textContent,String(h.clock)));
+      light.value=String(h.clock??'')
+    };
+    this.preview.syncClock();
+    light.onchange=()=>{h.clock=light.value===''?null:Number(light.value);h.sunlight()};
+    this.body.append(el('label',{className:'field'},'Tageslicht testen',light),
+      el('button',{className:'plain',textContent:'Zurück zum Grundriss',onclick:()=>{this.endPreview();this.render()}}))
+  }
   roomStyle(){
+    this.roomPreview();
     const r=this.room,walls=this.part.walls||[];
     if(!walls.some(e=>e.key===this.wall))this.wall='';
     if(walls.length)this.wallSelector(walls);
@@ -1400,7 +1435,7 @@ export class Editor{
   choose(item){this.message='';this.commit();this.selected=item;this.tab='furniture';this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
   refresh(){
     this.commit();this.house.furnish();
-    if(this.preview?.item.type==='strip'){
+    if(this.preview?.item?.type==='strip'){
       this.previewTargets();
       if(this.house.stripView(this.preview.camera,this.index))this.previewCamera();
       else{

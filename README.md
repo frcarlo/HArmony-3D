@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Room preview · 0.51.0
+
+In **Raum bearbeiten → Raum**, select an interior viewpoint under **Raumvorschau**. Available views depend on the imported model and furniture. For example, choose **Fußende** to see the wall above a bed. Try wall colors, accents or flooring without leaving the interior view. Use **Tageslicht testen** to compare morning, noon, evening and night, or set a time with the sun slider.
+
+**Zurück zum Grundriss** or Escape restores the previous camera and lighting while retaining draft changes. Saving keeps the finishes only. Previewing a time does not operate any devices. Rooms without interior views keep the floor plan editor.
+
 ## Accent walls · 0.50.0
 
 Open **Raum bearbeiten → Raum** and tap a numbered wall in the small floor plan or select it by number and length. Pick an accent color and save. **Alle Wände · Grundfarbe** changes the base color while keeping accents. **Akzent entfernen** returns the selected wall to the room color.

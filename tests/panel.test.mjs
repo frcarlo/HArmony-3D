@@ -577,6 +577,18 @@ test('public demo with simulated Home Assistant states', async t => {
     await page.locator('#close').click();
     await page.evaluate(()=>{h.$('#pins').click()});
   });
+  await t.test('lamps built into the model get bubbles at their own position',async()=>{
+    const result=await page.evaluate(()=>{
+      const old=h.plan[0].living,live=h.rooms[1].live;
+      const lamp=(x,z)=>({isLight:true,visible:true,position:h.camera.position.clone().set(x,140,z)});
+      h.plan[0].living=[['light.studio','A'],['light.second','B'],['cover.studio','C']];
+      h.rooms[1].live=true;h.builtIn=[lamp(120,130),lamp(240,250),lamp(1,1)];h.rebuildMarkers();
+      const found=h.markers.filter(m=>m.piece.isLight).map(m=>[m.id,m.kind,m.room,m.pos.toArray()]);
+      h.plan[0].living=old;h.rooms[1].live=live;h.builtIn=[];h.rebuildMarkers();
+      return found
+    });
+    assert.deepEqual(result,[['light.studio','light',1,[120,140,130]],['light.second','light',1,[240,140,250]]]);
+  });
   await t.test('a wobbling finger still taps and a longer drag turns without a jump',async()=>{
     const result=await page.evaluate(async()=>{
       const f=h.$('figure'),old=h.pick,capture=f.setPointerCapture;let picks=0;

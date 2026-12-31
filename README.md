@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Bubbles on built-in lamps · 0.90.2
+
+Device bubbles now also appear on the lamps built into an extended model's living room. Lamps that are only assigned through a Home Assistant area have no known position. To give one a bubble, place a lamp under **Edit room → Furnishings** and link it to the light.
+
 ## Finding the tree plug · 0.90.1
 
 The Christmas tree field under **Edit room → Devices** now lists the lights and switches from the room's area first. Type a name or entity ID to search the whole house. Hidden entities and configuration switches are left out.

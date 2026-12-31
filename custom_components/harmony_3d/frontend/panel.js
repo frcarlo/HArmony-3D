@@ -1,6 +1,6 @@
-import {language,translate,templateLabels} from './language.js?v=0.90.1';
-import * as T from './three.js?v=0.90.1';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.90.1';
+import {language,translate,templateLabels} from './language.js?v=0.90.2';
+import * as T from './three.js?v=0.90.2';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.90.2';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1993,7 +1993,11 @@ class House extends HTMLElement {
     const mesh=(geo,color,x,y,z)=>{let m=new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}));m.position.set(x,y,z);scene.add(m);return m};
     const box=(x,z,w,d,h,c,y=0)=>mesh(new T.BoxGeometry(w,h,d),c,x,y+h/2,z);
     $('#live').replaceChildren();
-    this.bounds=new T.Box3();this.sync=i===0&&level.living?this.api.living?.(T,scene,this.model,level.living):null;
+    this.bounds=new T.Box3();
+    // The living module adds one point light per lamp, in the order of its entity list.
+    const before=new Set(scene.children);
+    this.sync=i===0&&level.living?this.api.living?.(T,scene,this.model,level.living):null;
+    this.builtIn=this.sync?scene.children.filter(o=>o.isPointLight&&!before.has(o)):[];
     this.fixed=null;
     if(this.model){
       const aside=new Set([this.model.cut,this.model.inside,this.model.festive]);
@@ -3668,7 +3672,7 @@ class House extends HTMLElement {
     const add=(id,kind,room,piece,item)=>{
       if(!id||room<0)return;
       const pos=kind==='tree'?this.treeModel.pos.clone():piece.position.clone();
-      if(kind!=='tree')pos.y+=kind==='light'?(item.height??piece.userData.bulb.position.y):
+      if(kind!=='tree'&&!piece.isLight)pos.y+=kind==='light'?(item.height??piece.userData.bulb.position.y):
         kind==='appliance'?new T.Box3().setFromObject(piece).max.y-piece.position.y:95;
       const button=document.createElement('button'),tip=document.createElement('span');
       button.type='button';button.className='devicePin';button.hidden=true;
@@ -3682,6 +3686,11 @@ class House extends HTMLElement {
       const {room,group}=this.treeModel;
       add(this.rooms[room].treeLight,'tree',room,group)
     }
+    const live=this.rooms.findIndex(room=>room.live);
+    (this.builtIn||[]).forEach((lamp,i)=>{
+      const id=this.plan[0].living[i]?.[0];
+      if(id?.startsWith('light.'))add(id,'light',live,lamp)
+    });
     for(const {entity,bulb,room} of this.placed)add(entity,'light',this.rooms.indexOf(room),bulb.parent,bulb.parent.userData.item);
     for(const {item,room,piece} of this.openings){
       add(item.contact,'open',room,piece,item);add(item.cover,'blind',room,piece,item)

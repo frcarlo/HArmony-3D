@@ -14,7 +14,7 @@ test('public demo with simulated Home Assistant states', async t => {
     args: ['--enable-unsafe-swiftshader']
   });
   t.after(() => browser.close());
-  const page = await browser.newPage({viewport: {width: 900, height: 650}, reducedMotion: 'reduce'});
+  const page = await browser.newPage({hasTouch:true, viewport: {width: 900, height: 650}, reducedMotion: 'reduce'});
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -112,6 +112,81 @@ test('public demo with simulated Home Assistant states', async t => {
       }
     }
   });
+  await t.test('touch selection, pinch rollback, rotation and undo', async () => {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
+    await page.setViewportSize({width:390,height:844});
+    const touch = (type,...points) => session.send('Input.dispatchTouchEvent', {
+      type, touchPoints:points.map(([x,y],id)=>({x,y,id}))
+    });
+    const tap = selector => page.locator(selector).tap({timeout:3000});
+    const center = () => page.evaluate(() => {
+      const strip = h.draft.items.find(i=>i.type==='strip');
+      const v = h.camera.position.clone().set(strip.x,strip.height,strip.z).project(h.camera);
+      const box = h.$('figure').getBoundingClientRect();
+      return [box.left+(v.x+1)*box.width/2, box.top+(1-v.y)*box.height/2];
+    });
+    await page.evaluate(async () => {
+      h.edits.items.find(i=>i.type==='strip').z=310;
+      h.select(0,true);
+      await h.editor.open();
+      h.$('[data-focus="tab-furniture"]').click();
+      h.$('#top').click();
+      h.editor.snapping=false;
+    });
+    const [x,y] = await center();
+    await touch('touchStart',[x,y+9]);
+    await touch('touchMove',[x+3,y+10]);
+    await touch('touchEnd');
+    assert.equal(await page.evaluate(()=>h.editor.dirty),false);
+    const select = page.locator('#editor .overlap select');
+    assert.equal(await select.locator('option').count(),2);
+    await select.selectOption({index:1});
+    assert.equal(await page.evaluate(()=>h.editor.selected.type),'strip');
+    const before = await page.evaluate(()=>JSON.stringify(h.draft));
+    const [u,v] = await center();
+    await touch('touchStart',[u,v]);
+    await touch('touchMove',[u+22,v]);
+    // Pause before lifting so Chromium treats this as a drag, not a fling that consumes the next tap.
+    await page.waitForTimeout(150);
+    await touch('touchEnd');
+    assert.equal(await page.evaluate(()=>h.editor.cursor),1);
+    await tap('#editor [aria-label="Rückgängig"]');
+    await page.waitForFunction(()=>h.editor.cursor===0,null,{timeout:2500});
+    assert.equal(await page.evaluate(()=>JSON.stringify(h.draft)),before);
+    await tap('#editor [data-focus="turn90"]');
+    await page.waitForFunction(()=>h.editor.selected.turn===90,null,{timeout:2500});
+    assert.equal(await page.evaluate(()=>h.editor.selected.turn),90);
+    const rotated = await page.evaluate(()=>JSON.stringify(h.draft));
+    await touch('touchStart',[u,v]);
+    await touch('touchMove',[u+24,v]);
+    assert.notEqual(await page.evaluate(()=>JSON.stringify(h.draft)),rotated);
+    await touch('touchStart',[u+24,v],[u-24,v]);
+    await touch('touchMove',[u+40,v],[u-40,v]);
+    await touch('touchEnd');
+    assert.equal(await page.evaluate(()=>JSON.stringify(h.draft)),rotated);
+    assert.deepEqual(await page.evaluate(()=>[h.zoom>1,h.editor.cursor,!!h.editor.grab]),[true,1,false]);
+    const pos = await center();
+    await touch('touchStart',pos);
+    await touch('touchMove',[pos[0]+22,pos[1]]);
+    await touch('touchCancel');
+    assert.equal(await page.evaluate(()=>JSON.stringify(h.draft)),rotated);
+    assert.equal(await page.evaluate(()=>h.editor.cursor),1);
+    for(const [width,height] of [[320,680],[680,320],[390,844]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>{h.$('aside').scrollTop=0});
+      const actions=await page.locator('#editor .finish button').evaluateAll(buttons=>
+        buttons.map(b=>{
+          const r=b.getBoundingClientRect();
+          return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+            b.getRootNode().elementFromPoint(r.left+r.width/2,r.top+r.height/2)===b;
+        }));
+      assert.deepEqual(actions,[true,true],'footer at '+width);
+    }
+    await page.evaluate(()=>h.editor.close());
+    await session.detach();
+  });
+
   await t.test('furnishing export, preview, cancel, conflict and restore', async () => {
     await page.setViewportSize({width:390,height:844});
     await page.evaluate(() => {

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.73.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.73.0';
+import * as T from './three.js?v=0.74.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.74.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1579,8 +1579,8 @@ class House extends HTMLElement {
     fig.addEventListener('pointerdown',e=>{
       if(e.pointerType!=='touch')return;if(e.isPrimary){fingers.clear();this.pinch=null}
       fingers.set(e.pointerId,[e.clientX,e.clientY]);
-      if(fingers.size!==2)return;
-      e.stopImmediatePropagation();cancelAnimationFrame(this.flight);this.drag=null;if(this.draft)this.editor.up();
+      if(fingers.size<2)return;
+      e.stopImmediatePropagation();cancelAnimationFrame(this.flight);this.drag=null;if(this.draft)this.editor.cancelGrab();
       this.pinch=span();for(const id of fingers.keys())fig.setPointerCapture(id)
     });
     fig.addEventListener('pointermove',e=>{
@@ -1589,13 +1589,22 @@ class House extends HTMLElement {
       const now=span();zoom(now.gap/this.pinch.gap,this.pinch.at,now.at);this.pinch=now
     });
     for(const type of ['pointerup','pointercancel'])fig.addEventListener(type,e=>{
-      fingers.delete(e.pointerId);if(this.pinch)e.stopImmediatePropagation()
+      if(!fingers.delete(e.pointerId))return;
+      if(this.pinch){
+        e.stopImmediatePropagation();
+        if(fingers.size>=2)this.pinch=span();
+        else if(!fingers.size)this.pinch=null
+      }else if(type==='pointercancel'&&this.draft)this.editor.cancelGrab()
     });
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
     fig.onpointerdown=e=>{if(e.target.closest('button'))return;cancelAnimationFrame(this.flight);fig.setPointerCapture(e.pointerId);if(this.draft&&e.button===0&&this.editor.down(e))return;this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
     fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.queueView()};
-    fig.onpointerup=e=>{if(this.draft)return;const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6){if(this.viewFrame!=null)this.redraw();this.pick(e)}};
-    fig.onlostpointercapture=()=>{this.drag=null;if(this.draft)this.editor.up()};
+    fig.onpointerup=e=>{if(this.draft){this.editor.up();return}const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6){if(this.viewFrame!=null)this.redraw();this.pick(e)}};
+    fig.onlostpointercapture=e=>{
+      this.drag=null;
+      if(fingers.delete(e.pointerId)&&!fingers.size)this.pinch=null;
+      if(this.draft)this.editor.cancelGrab()
+    };
     fig.tabIndex=-1;
     this.observer=new ResizeObserver(()=>this.resized());this.observer.observe(fig);
     this.assignRooms();if(this.floor===-1)this.showSite();else this.build(this.floor);

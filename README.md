@@ -63,6 +63,11 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Touch editing · 0.74.0
+Tap overlapping objects and use **Objekte an dieser Stelle** to select the one you want. For example, choose an LED strip under a kitchen island, then drag it or use the rotation buttons. A tap close to a narrow strip also counts. Small finger movements during a tap leave the object in place.
+
+If you add a second finger while dragging, the editor restores the original position and switches to zoom. This leaves your undo history intact. Rotation and undo controls have larger touch targets.
+
 ## Review and undo model changes · 0.73.0
 
 Open **Settings → Devices & services → HArmony 3D → Configure** and select a model file. Review matching room settings, changed boundaries, missing rooms and floors, and missing entities before confirming. You can cancel without saving.

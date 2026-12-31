@@ -17,6 +17,7 @@ The test loads the real panel and the public two-room example. It intercepts HTT
 - Six temperature changes should produce the last reading with one redraw and no shadow update.
 - The device check covers heating versus standby, a missing temperature, a window opening, a blind moving and a light turning off.
 - The toolbar check uses four emulated viewport sizes. These checks do not measure phone or tablet hardware.
+- Chromium touch emulation checks overlapping objects, LED selection, pinch and cancellation during a drag, rotation, undo and access to both footer buttons in portrait and landscape.
 
 ## On-device benchmark
 

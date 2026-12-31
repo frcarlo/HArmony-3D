@@ -23,6 +23,8 @@ The test loads the real panel and the public two-room example. It intercepts HTT
 
 Open the same floor and camera angle on each device, with the same shadow and heatmap settings. Under **Lieblingsansichten**, choose **Gerätetest starten**. Keep the panel in the foreground and hold orientation steady. The test restores the view after three runs of 60 frames. Use **Abbrechen** to stop. Changing orientation or switching apps also stops the test.
 
+Run once with **Energiesparmodus bei Kamerabewegungen** off and again with it on. The second resolution in the result describes the final moving frame. Check that the view sharpens after zooming, cancelling the benchmark and completing it.
+
 Record the phone or tablet model, OS, browser or companion app, orientation and a screenshot of the results. Lower frame intervals are better. The median represents a typical frame, P95 highlights slow frames and the last count shows intervals above 50 ms. This measures rendering during camera motion, excluding initial load and physical device response time.
 
 For a separate live-data check, disconnect only the viewing device from the network and wait for the warning. Restore the connection and compare the room card and heatmap with Home Assistant. The automated test simulates a stale cache, a late reply, a light group, missing temperature data and two thermostats.

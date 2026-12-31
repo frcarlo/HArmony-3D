@@ -63,6 +63,11 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Adaptive camera resolution · 0.76.0
+During rotation, zoom and camera flights, the panel limits the WebGL image to 1.5 million pixels. After four consecutive frame intervals above 45 ms it lowers that limit to 700,000 pixels for the rest of the movement. Room labels and controls stay sharp. The panel reuses sun shadows, skips furniture contact shadows and pauses mirror reflections during movement. The normal image returns when the camera stops.
+
+On a wall tablet, try **Lieblingsansichten → Energiesparmodus bei Kamerabewegungen**. This optional setting caps moving images at 450,000 pixels from the first frame and is saved in this browser. The device test reports the mode and the last moving frame’s resolution.
+
 ## Live status and on-device performance · 0.75.0
 When Home Assistant disconnects, a banner marks the displayed values as the last known state. The panel disables its light switches until fresh data arrives. On reconnect, room indicators, device cards and the temperature map refresh together.
 

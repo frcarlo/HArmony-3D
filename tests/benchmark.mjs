@@ -46,7 +46,7 @@ async function run(data) {
         let last = await frame();
         for (let i=1; i<=60; i++) {
           demo.angle = angle + Math.sin(i*Math.PI/30)*.7;
-          demo.redraw();
+          demo.drawMovingCamera(last,true);
           const now = await frame();
           if (token !== changes || document.hidden) throw Error('Ansicht geändert. Bitte erneut starten.');
           times.push(now-last);
@@ -61,6 +61,7 @@ async function run(data) {
     } catch (error) {
       output.textContent = error.message;
     } finally {
+      if(demo?.motion)demo.finishMotion();
       button.disabled = false;
     }
   };

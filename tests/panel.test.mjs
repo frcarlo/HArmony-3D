@@ -139,6 +139,36 @@ test('public demo with simulated Home Assistant states', async t => {
     assert.deepEqual(result,[true,true,true,false,'true','21 °C',1,false,22,1,'–']);
   });
 
+  await t.test('camera reduces WebGL pixels while preserving picking and restores full size', async () => {
+    await page.setViewportSize({width:1600,height:1000});
+    await page.waitForFunction(()=>h.width===1600);
+    const sizes=await page.evaluate(()=>{
+      const canvas=h.renderer.domElement;
+      const pixels=()=>canvas.width*canvas.height;
+      const initial=pixels(),projection=h.camera.projectionMatrix.clone();
+      h.drawMovingCamera(0,true);
+      const moving=pixels();
+      for(let i=1;i<=4;i++)h.drawMovingCamera(i*60,true);
+      const slow=pixels(),same=projection.equals(h.camera.projectionMatrix)&&canvas.clientWidth===h.width;
+      h.finishMotion();
+      const restored=pixels();
+      h.$('#saver').click();
+      h.$('figure').dispatchEvent(new WheelEvent('wheel',{deltaY:-10}));
+      return {initial,moving,slow,same,restored};
+    });
+    assert.equal(sizes.initial,1600000);
+    assert.ok(sizes.moving<=1500000&&sizes.moving>1490000);
+    assert.ok(sizes.slow<=700000&&sizes.slow>690000);
+    assert.ok(sizes.same);
+    assert.equal(sizes.restored,sizes.initial);
+    await page.waitForFunction(()=>h.motion&&h.renderer.domElement.width*h.renderer.domElement.height<=450000);
+    await page.waitForFunction(()=>!h.motion&&h.renderer.domElement.width===1600);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('harmony3d.saver')),'on');
+    await page.evaluate(()=>h.$('#saver').click());
+    await page.setViewportSize({width:900,height:650});
+    await page.waitForFunction(()=>h.width===900);
+  });
+
   await t.test('device benchmark restores the view on cancel and completion', async () => {
     const angle=await page.evaluate(()=>{h.favorites();h.$('#testDevice').click();return h.angle});
     await page.waitForFunction(()=>h.angle!==0 && h.$('#testResult').textContent.includes('Durchlauf'));
@@ -148,6 +178,7 @@ test('public demo with simulated Home Assistant states', async t => {
     await page.waitForFunction(()=>!h.stopTest,null,{timeout:90000});
     assert.equal(await page.evaluate(()=>h.angle),angle);
     assert.equal(await page.evaluate(()=>h.$('#testResult').textContent.split('P95').length),4);
+    assert.equal(await page.evaluate(()=>h.motion===null&&h.renderer.getPixelRatio()===1&&h.$('#testResult').textContent.includes('Automatik')),true);
     await page.evaluate(()=>h.$('#favorites').close());
   });
 

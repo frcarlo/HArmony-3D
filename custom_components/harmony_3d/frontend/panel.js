@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.75.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.75.0';
+import * as T from './three.js?v=0.76.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.76.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1324,6 +1324,7 @@ class House extends HTMLElement {
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
   clearScene(){
+    clearTimeout(this.settle);this.motion=null;this.shadowPending=false;
     cancelAnimationFrame(this.viewFrame);this.viewFrame=null;
     this.finishOpenings();
     this.reflection?.target.dispose();this.reflection?.material.dispose();this.reflection=null;
@@ -1476,7 +1477,7 @@ class House extends HTMLElement {
     #favorites #startLabel{display:block;color:var(--soft);font-size:13px;margin:6px 0 14px}
     #startView{display:block;width:100%;margin-top:5px;height:44px;background:var(--fill);color:var(--ink);font-size:15px;padding:0 10px;border-radius:12px}
     #startView option{color:#1b2b2f;background:white}
-    #smooth,#replacePose{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+    #smooth,#saver,#replacePose{flex:none;width:18px;height:18px;accent-color:var(--accent)}
     #favorites form,#savedViews>div{display:flex;gap:6px;margin-top:10px}
     #favorites button,#viewName{border:0;border-radius:12px;padding:0 12px;min-height:44px;background:var(--fill);font:inherit;color:inherit}
     #viewName,#savedViews button:first-child{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}
@@ -1535,6 +1536,7 @@ class House extends HTMLElement {
     <button id="cancelView" type="button" hidden>Abbrechen</button><button>Speichern</button></form>
     <div id="viewSettings">
     <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
+    <label><input id="saver" type="checkbox">Energiesparmodus bei Kamerabewegungen</label>
     <label id="startLabel">Startansicht<select id="startView"></select></label>
     <button id="sortViews" hidden>Reihenfolge ändern</button></div>
     <div id="testPanel"><button id="testDevice">Gerätetest starten</button>
@@ -1577,6 +1579,12 @@ class House extends HTMLElement {
       const r=this.renderer;fig.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
       r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
     }
+    this.saver=store('saver')==='on';
+    $('#saver').checked=this.saver;
+    $('#saver').onchange=e=>{
+      this.saver=e.target.checked;store('saver',this.saver?'on':'off');
+      if(this.motion)this.finishMotion()
+    };
     this.smooth=store('smooth')!=='off';
     $('#smooth').checked=this.smooth;
     $('#smooth').onchange=e=>{this.smooth=e.target.checked;store('smooth',this.smooth?'on':'off')};
@@ -2159,7 +2167,7 @@ class House extends HTMLElement {
     cancelAnimationFrame(this.flight);
     const finish=()=>{
       this.flight=null;
-      Object.assign(this,to);this.redraw();done?.()
+      Object.assign(this,to);this.finishMotion();done?.()
     };
     if(this.draft||!this.smooth||matchMedia('(prefers-reduced-motion: reduce)').matches){
       finish();return
@@ -2178,7 +2186,7 @@ class House extends HTMLElement {
       this.zoom=from.zoom*Math.pow(to.zoom/from.zoom,k);
       this.pan=from.pan.map((x,i)=>T.MathUtils.lerp(x,to.pan[i],k));
       if(box)this.frame=new T.Box3(startBox.min.clone().lerp(endBox.min,k),startBox.max.clone().lerp(endBox.max,k));
-      this.redraw();this.flight=requestAnimationFrame(step)
+      this.drawMovingCamera(now);this.flight=requestAnimationFrame(step)
     };
     step(start)
   }
@@ -2267,7 +2275,7 @@ class House extends HTMLElement {
   renderInterior(lens){
     const renderer=this.renderer,scene=this.scene;
     let face,eye,halfW,halfH,nearest=Infinity;
-    if(!this.site&&this.furniture?.visible){
+    if(!this.motion&&!this.site&&this.furniture?.visible){
       lens.updateMatrixWorld();
       const view=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
       for(const group of this.furniture.children){
@@ -2304,28 +2312,56 @@ class House extends HTMLElement {
       face.material=material;renderer.render(scene,lens)
     }finally{face.material=original}
   }
-  // Apply every input delta, but present only the latest camera pose per frame.
-  // Editor picking needs the camera matrices synchronously.
-  queueView(){
+  // The camera and picking always use CSS pixels. Only the WebGL buffer changes.
+  drawMovingCamera(now=performance.now(),continuous=false){
+    if(this.draft){this.redraw();return}
+    const m=this.motion??={last:now,slow:0,limit:this.saver?450000:1500000};
+    // Avoid reallocating the buffer every frame. Step down only once per gesture.
+    if(now-m.last>45)m.slow++;
+    else m.slow=0;
+    if(m.slow>=4&&!this.saver)m.limit=700000;
+    m.last=now;
+    clearTimeout(this.settle);
+    this.redraw();
+    if(!continuous)this.settle=setTimeout(()=>{
+      // On a slow GPU the next input frame may already be queued.
+      if(!this.cameraQueued)this.finishMotion();
+      else this.settle=setTimeout(()=>this.finishMotion(),240)
+    },240)
+  }
+  finishMotion(){
+    clearTimeout(this.settle);
+    this.motion=null;
+    this.redraw()
+  }
+  // Coalesce camera input and sensor updates, keeping editor picking synchronous.
+  queueView(moving=true){
+    if(moving)this.cameraQueued=true;
     if(this.draft){this.redraw();return}
     this.viewFrame??=requestAnimationFrame(()=>{
-      this.viewFrame=null;this.redraw()
+      this.viewFrame=null;
+      if(this.cameraQueued)this.drawMovingCamera();else this.redraw()
     })
   }
   redraw(){this.draw(false)}
   draw(shadows=true){
+    this.cameraQueued=false;
     // A synchronous scene update also presents any queued camera changes.
     if(this.viewFrame!=null){cancelAnimationFrame(this.viewFrame);this.viewFrame=null}
     if(!this.renderer||!this.parts)return;
     if(!this.site&&this.contacts){
-      this.contacts.visible=this.shadows;
+      this.contacts.visible=this.shadows&&!this.motion;
       if(this.draft&&shadows)this.contacts.userData.sync()
     }
-    if(shadows)this.renderer.shadowMap.needsUpdate=true;
+    if(shadows||(!this.motion&&this.shadowPending)){
+      this.renderer.shadowMap.needsUpdate=true;this.shadowPending=false
+    }
     const f=this.$('figure'),w=f.clientWidth,h=f.clientHeight;if(!w||!h)return;
     const cam=this.camera,a=this.angle,p=this.pitch,view=this.frame||(this.site?null:this.whole()),W=this.site?770:view.max.x-view.min.x,D=this.site?1020:view.max.z-view.min.z;
-    if(this.width!==w||this.height!==h){
-      this.renderer.setSize(w,h,false);this.width=w;this.height=h
+    const full=Math.min(devicePixelRatio,2);
+    const ratio=this.motion?Math.min(full,Math.sqrt(this.motion.limit/(w*h))):full;
+    if(this.width!==w||this.height!==h||this.renderer.getPixelRatio()!==ratio){
+      this.renderer.setDrawingBufferSize(w,h,ratio);this.width=w;this.height=h
     }
     if(this.eye){
       // Centre the view on the area next to or above the open room card and below the title of the phone.
@@ -2335,7 +2371,10 @@ class House extends HTMLElement {
       this.editor?.preview?.syncSight?.();
       this.renderInterior(lens);return
     }
-    if(!this.site&&this.garden3d?.userData.clearView(a,p))this.renderer.shadowMap.needsUpdate=true;
+    if(!this.site&&this.garden3d?.userData.clearView(a,p)){
+      if(this.motion)this.shadowPending=true;
+      else this.renderer.shadowMap.needsUpdate=true
+    }
     const bearing=a+(this.site?0:(this.api.siteYaw||0));
     this.$('#north span').style.transform='rotate('+Math.atan2(Math.sin(bearing),Math.cos(bearing)*Math.sin(p))+'rad)';
     const c=this.site?new T.Vector3(0,30,0):view.getCenter(new T.Vector3()).setY(28);
@@ -2668,6 +2707,7 @@ class House extends HTMLElement {
   }
   deviceTest(){
     if(this.stopTest){this.stopTest();return}
+    if(this.motion)this.finishMotion();
     const dialog=this.$('#favorites'),button=this.$('#testDevice'),output=this.$('#testResult');
     const fig=this.$('figure'),width=fig.clientWidth,height=fig.clientHeight,angle=this.angle;
     const results=[],times=[];
@@ -2680,7 +2720,7 @@ class House extends HTMLElement {
       this.stopTest=null;this.angle=angle;
       dialog.classList.remove('testing');button.textContent='Gerätetest starten';
       output.textContent=message;
-      if(this.isConnected)this.redraw()
+      if(this.isConnected)this.finishMotion()
     };
     const abort=()=>stop();
     this.stopTest=abort;
@@ -2695,13 +2735,18 @@ class House extends HTMLElement {
         times.sort((a,b)=>a-b);
         results.push('Lauf '+(results.length+1)+' · Median '+((times[29]+times[30])/2).toFixed(1)+
           ' ms · P95 '+times[56].toFixed(1)+' ms · über 50 ms '+times.filter(t=>t>50).length+'/60');
-        if(results.length===3)return stop([width+' × '+height+' · DPR '+devicePixelRatio,...results].join('\n'));
+        if(results.length===3){
+          const canvas=this.renderer.domElement;
+          const mode=this.saver?'Sparmodus':'Automatik';
+          return stop([width+' × '+height+' · DPR '+devicePixelRatio,
+            mode+' · zuletzt '+canvas.width+' × '+canvas.height+' Pixel',...results].join('\n'))
+        }
         times.length=0
       }
       if(!times.length)output.textContent='Durchlauf '+(results.length+1)+' von 3';
       last=now;
       this.angle=angle+.35*Math.sin((times.length+1)*Math.PI/30);
-      this.redraw();frame=requestAnimationFrame(tick)
+      this.drawMovingCamera(now,true);frame=requestAnimationFrame(tick)
     };
     frame=requestAnimationFrame(tick)
   }
@@ -2980,7 +3025,7 @@ class House extends HTMLElement {
     const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,this.night>.5]);
     if(!force&&!changed&&key===this.signature){
       // A temperature overlay neither casts shadows nor changes device badges.
-      if(temperaturesChanged)this.queueView();
+      if(temperaturesChanged)this.queueView(false);
       return temperaturesChanged
     }
     this.signature=key;

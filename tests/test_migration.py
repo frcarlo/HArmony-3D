@@ -55,6 +55,18 @@ class ModelTest(unittest.IsolatedAsyncioTestCase):
         flow.handler = "entry"
         return flow
 
+    def test_tree_link(self):
+        room = self.original["rooms"]["Demo|Workshop"]
+        room["treeLight"] = "switch.tree"
+        migration = Migration(self.model, self.model, self.original)
+        migration.move_device("switch.tree", "switch.new", {"switch.new": object()})
+        self.assertEqual(migration.data["rooms"]["Demo|Workshop"]["treeLight"], "switch.new")
+        room["treeLight"] = "light.festive"
+        self.assertEqual(edits.validate_edits(self.original["rooms"], [])["rooms"]["Demo|Workshop"], room)
+        room["treeLight"] = "sensor.power"
+        with self.assertRaises(ValueError):
+            edits.validate_edits(self.original["rooms"], [])
+
     def test_invalid_coordinates(self):
         room = self.model["floors"][0]["rooms"][0]
         for field in ("x", "y"):

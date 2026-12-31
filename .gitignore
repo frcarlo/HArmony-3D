@@ -22,6 +22,7 @@
 !/custom_components/harmony_3d/brand/icon@2x.png
 !/custom_components/harmony_3d/edits.py
 !/custom_components/harmony_3d/frontend/editor.js
+!/custom_components/harmony_3d/frontend/language.js
 !/tests/
 !/tests/package.json
 !/tests/package-lock.json

@@ -35,6 +35,8 @@ def layout(model):
 def references(data):
     """Yield only editable entity links, never labels, colours or area IDs."""
     for room in data["rooms"].values():
+        if room.get("treeLight"):
+            yield room, "treeLight"
         if room.get("skylight"):
             yield room, "skylight"
         for field in ("extra", "hide"):

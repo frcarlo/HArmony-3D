@@ -1,5 +1,6 @@
-import * as T from './three.js?v=0.78.1';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.78.1';
+import {language,translate,templateLabels} from './language.js?v=0.80.0';
+import * as T from './three.js?v=0.80.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.80.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -15,6 +16,8 @@ function solar(date,lat,lon){
   }
 }
 const ICONS={
+  tree:'<path d="M12 1 4 11h4l-6 8h8v4h4v-4h8l-6-8h4z"/>',
+  appliance:'<path fill="none" stroke="currentColor" stroke-width="2" d="M4 3h16v18H4zM4 8h16M7 5.5h2M11 5.5h2"/><circle cx="12" cy="14" r="4" fill="none" stroke="currentColor" stroke-width="2"/>',
   blind:'<path d="M2 3h20v3H2zM4 7h16v3H4zm0 4h16v3H4zm0 4h16v2H4zm7 3h2v3h-2z"/>',
   light:'<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2M9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9z"/>',
   media:'<path d="M8 5v14l11-7z"/>',
@@ -77,14 +80,14 @@ function remainingTime(sensor){
 
 function applianceState(h,item){
   const state=h.states[item.status],raw=state?.state.toLowerCase().split('.operationstate.').pop();
-  if(!state||raw==='unavailable'||raw==='unknown')return {text:raw==='unknown'?'Unbekannt':'Nicht verfügbar',active:false};
+  if(!state||raw==='unavailable'||raw==='unknown')return {text:raw==='unknown'?translate(h,'Unbekannt'):translate(h,'Nicht verfügbar'),active:false};
   const run=['run','running','in_progress','in progress','active','washing','drying','cleaning','rinsing','spinning','heating','läuft','läuft gerade'].includes(raw);
   const active=run||raw==='on',pause=['pause','paused','pausiert'].includes(raw);
   const idle=['off','idle','standby','ready','finished','complete','completed','done','end','docked','error','fault','aborted','inactive'].includes(raw);
   const time=idle||!item.remaining?'':remainingTime(h.states[item.remaining]);
   const formatted=h.formatEntityState?.(state);
   const finished=['finished','complete','completed','done','end'].includes(raw);
-  const label=run?'Läuft':pause?'Pausiert':finished?'Fertig':formatted||state.state;
+  const label=run?translate(h,'Läuft'):pause?translate(h,'Pausiert'):finished?translate(h,'Fertig'):formatted||state.state;
   return {text:time?label+' · '+time:label,active,time}
 }
 
@@ -99,7 +102,7 @@ function climateAction(s){
   }
 }
 function temperature(h,value){
-  return value.toLocaleString('de-DE',{maximumFractionDigits:1})+' '+(h.config?.unit_system?.temperature||'°C')
+  return value.toLocaleString(translate(h,'de-DE'),{maximumFractionDigits:1})+' '+(h.config?.unit_system?.temperature||'°C')
 }
 // Keep the scale fixed across floors, even when only one sensor reports.
 const thermalColors=[0x3985d5,0x43b9b1,0xf2c65c,0xe56b42,0xbd3244];
@@ -108,17 +111,17 @@ function thermalColor(celsius){
   return new T.Color(thermalColors[i]).lerp(new T.Color(thermalColors[i+1]),step-i)
 }
 function thermostatReading(h,s){
-  if(offline(s))return [s.state==='unknown'?'Unbekannt':'Nicht verfügbar',''];
+  if(offline(s))return [s.state==='unknown'?translate(h,'Unbekannt'):translate(h,'Nicht verfügbar'),''];
   const a=s.attributes,action=climateAction(s);
-  const status=action==='climate'?'Heizt':action==='cooling'?'Kühlt':action==='drying'?'Entfeuchtet':
-    s.state==='off'||a.hvac_action==='off'?'Aus':a.hvac_action==='idle'?'Bereit':
-    s.state==='heat'?'Heizmodus':h.formatEntityState?.(s)??s.state;
+  const status=action==='climate'?translate(h,'Heizt'):action==='cooling'?translate(h,'Kühlt'):action==='drying'?translate(h,'Entfeuchtet'):
+    s.state==='off'||a.hvac_action==='off'?translate(h,'Aus'):a.hvac_action==='idle'?translate(h,'Bereit'):
+    s.state==='heat'?translate(h,'Heizmodus'):h.formatEntityState?.(s)??s.state;
   const readings=[];
-  if(Number.isFinite(a.current_temperature))readings.push('Ist '+temperature(h,a.current_temperature));
+  if(Number.isFinite(a.current_temperature))readings.push(translate(h,'Ist ')+temperature(h,a.current_temperature));
   if(s.state!=='off'){
-    if(Number.isFinite(a.temperature))readings.push('Soll '+temperature(h,a.temperature));
+    if(Number.isFinite(a.temperature))readings.push(translate(h,'Soll ')+temperature(h,a.temperature));
     else if(Number.isFinite(a.target_temp_low)&&Number.isFinite(a.target_temp_high))
-      readings.push('Soll '+temperature(h,a.target_temp_low)+' – '+temperature(h,a.target_temp_high))
+      readings.push(translate(h,'Soll ')+temperature(h,a.target_temp_low)+' – '+temperature(h,a.target_temp_high))
   }
   return [status,readings.join(' · ')]
 }
@@ -144,9 +147,9 @@ function watts(s){
   const unit={W:1,kW:1000,MW:1e6}[s?.attributes.unit_of_measurement],v=parseFloat(s?.state);
   return s?.attributes.device_class==='power'&&unit&&!offline(s)&&Number.isFinite(v)&&v>=0?v*unit:null
 }
-const digits=(v,n)=>v.toLocaleString('de-DE',{maximumFractionDigits:n});
-const showPower=w=>w>=1000?digits(w/1000,1)+'\u00a0kW':digits(w,w<10?1:0)+'\u00a0W';
-const showEnergy=k=>digits(k,k<10?1:0)+'\u00a0kWh';
+const digits=(h,v,n)=>v.toLocaleString(language(h),{maximumFractionDigits:n});
+const showPower=(h,w)=>w>=1000?digits(h,w/1000,1)+'\u00a0kW':digits(h,w,w<10?1:0)+'\u00a0W';
+const showEnergy=(h,k)=>digits(h,k,k<10?1:0)+'\u00a0kWh';
 const BOLT='<path d="M13 2 5 13.500h5.500L9.500 22 19 10h-6z"/>';
 const LAMPS=8; // Placed lamps per floor that light up their surroundings. Further ones only glow.
 const lightColor=a=>Array.isArray(a.rgb_color)?new T.Color().setRGB(...a.rgb_color.map(v=>v/255),T.SRGBColorSpace):new T.Color(0xffd29a);
@@ -933,11 +936,12 @@ function disposeTree(root,seen=new Set()){
 }
 class House extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this.floor=0}
+  t(text){return translate(this.h,text)}
   set panel(p){
     if(this.loading)return;
     this.loading=loadModules(p.config.modules||{}).then(api=>{
       this.api=api;this.plan=withKeys(p.config.floors);this.start()
-    }).catch(error=>{this.shadowRoot.textContent='Modell konnte nicht geladen werden.';console.error(error)})
+    }).catch(error=>{this.shadowRoot.textContent=this.t('Modell konnte nicht geladen werden.');console.error(error)})
   }
   set hass(h){
     const first=!this.h;
@@ -946,10 +950,16 @@ class House extends HTMLElement {
       h={...h,states:this.recovered.states};
     else this.recovered=null;
     this.h=h;if(!this.ready)return;
+    const changed=this.$('main').lang!==language(h);
+    if(changed){
+      this.localize();this.updateHeatmap(true);
+      this.last=this.signature=this.overviewKey=this.usageKey=this.thermalKey=null;
+      if(this.draft)this.editor.render()
+    }
     const transition=this.connectionStatus();
     this.openStartView();
     if(first){this.update();this.sunlight();this.loadEdits();return}
-    if(transition){this.update();this.sunlight();return}
+    if(transition||changed){this.update();this.sunlight();return}
     // Large installations report changes many times a second.
     this.pending??=setTimeout(()=>this.update(),150)
   }
@@ -992,8 +1002,8 @@ class House extends HTMLElement {
     }
     if(previous===this.connectionState)return false;
     notice.hidden=this.connectionState==='live';
-    notice.textContent=disconnected?'Verbindung unterbrochen · Letzter bekannter Stand':
-      notice.hidden?'':'Verbindung wieder da · Daten werden aktualisiert';
+    notice.textContent=disconnected?this.t('Verbindung unterbrochen · Letzter bekannter Stand'):
+      notice.hidden?'':this.t('Verbindung wieder da · Daten werden aktualisiert');
     if(notice.hidden&&previous){
       this.areaIndex=this.last=this.signature=this.overviewKey=this.usageKey=null;
       this.energyNext=this.energyRetries=0;this.energyRequest=null;
@@ -1074,18 +1084,18 @@ class House extends HTMLElement {
     const box=this.$('#power'),h=this.h;if(!box)return;
     let entries=[],title='';
     if(h&&this.site){
-      const {list,sum}=this.house(),e=this.energy,name={grid:'Netzbezug',gas:'Gas',water:'Wasser'};
-      if(list.length)entries.push({id:null,name:'Strom, einzeln gemessen',text:this.usageText(sum)});
+      const {list,sum}=this.house(),e=this.energy,name={grid:this.t('Netzbezug'),gas:'Gas',water:this.t('Wasser')};
+      if(list.length)entries.push({id:null,name:this.t('Strom, einzeln gemessen'),text:this.usageText(sum)});
       for(const m of e?.meters||[]){
         const v=e.today[m.id],s=h.states[m.id];if(v==null)continue;
         const power=/Wh$/.test(s?.attributes.unit_of_measurement||'')||m.type==='grid';
-        entries.push({id:s?m.id:null,name:name[m.type],text:'heute\u00a0'+(power?showEnergy(v):m.type==='water'?digits(v*1000,0)+'\u00a0l':digits(v,2)+'\u00a0m³')})
+        entries.push({id:s?m.id:null,name:name[m.type],text:this.t('heute')+'\u00a0'+(power?showEnergy(this.h,v):m.type==='water'?digits(this.h,v*1000,0)+'\u00a0l':digits(this.h,v,2)+'\u00a0m³')})
       }
-      title='Verbrauch im Haus'
+      title=this.t('Verbrauch im Haus')
     }else if(h&&this.rooms){
-      const list=this.consumers(this.rooms[this.index]).sort((a,b)=>(b.w||0)-(a.w||0)||(b.kwh||0)-(a.kwh||0)||a.name.localeCompare(b.name,'de'));
+      const list=this.consumers(this.rooms[this.index]).sort((a,b)=>(b.w||0)-(a.w||0)||(b.kwh||0)-(a.kwh||0)||a.name.localeCompare(b.name,this.t('de-DE')));
       entries=list.map(e=>({id:e.id,name:e.name,text:this.usageText(e)}));
-      if(list.length)title='Verbrauch '+this.usageText(this.total(list))
+      if(list.length)title=this.t('Verbrauch ')+this.usageText(this.total(list))
     }
     box.hidden=!entries.length;if(box.hidden){this.usageKey=null;return}
     box.querySelector('summary').textContent=title;
@@ -1098,7 +1108,7 @@ class House extends HTMLElement {
     }
     for(const e of entries)this.usageRows.get(e.id+e.name).update(e.text,false)
   }
-  usageText({w,kwh,measured=true}){return [w!=null&&measured?showPower(w):'',kwh!=null?'heute\u00a0'+showEnergy(kwh):''].filter(Boolean).join(' · ')||'–'}
+  usageText({w,kwh,measured=true}){return [w!=null&&measured?showPower(this.h,w):'',kwh!=null?this.t('heute')+'\u00a0'+showEnergy(this.h,kwh):''].filter(Boolean).join(' · ')||'–'}
   // Everything measured in the house, each sensor once, with the room it belongs to.
   house(){
     const seen=new Set(),list=[],rooms=[];
@@ -1146,7 +1156,7 @@ class House extends HTMLElement {
       const e=rooms[r.key]||{};
       r.entryView=e.entryView;r.entryFrame=e.entryFrame;
       r.wallNames=e.wallNames;r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
-      r.skylight=e.skylight;
+      r.skylight=e.skylight;r.treeLight=e.treeLight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
     }
   }
@@ -1356,7 +1366,7 @@ class House extends HTMLElement {
       const {x,z}=piece.position;
       p.room=this.rooms[this.parts.findIndex(part=>containsPoint(part.pts,x,z))]
     }
-    this.lift();this.scene.add(group)
+    this.lift();this.scene.add(group);this.rebuildMarkers()
   }
   roomLamp(r,pts){
     if(!(r.area||r.extra?.length)||r.live)return null;
@@ -1407,6 +1417,7 @@ class House extends HTMLElement {
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
   clearScene(){
+    this.treeModel=null;this.markers=[];this.$?.('#markers')?.replaceChildren();this.closeDevice();
     clearTimeout(this.settle);this.motion=null;this.shadowPending=false;
     cancelAnimationFrame(this.viewFrame);this.viewFrame=null;
     this.finishOpenings();
@@ -1428,7 +1439,36 @@ class House extends HTMLElement {
     :host(.night){--ink:#eef3f2;--soft:#a9b8bd;--card:#222d3df2;--line:#ffffff1f;--fill:#ffffff14;--accent:#1f8a76;--on:#ffc766;--shade:0 1px 2px #0004,0 6px 20px #0005;background:#161d2b}
     *{box-sizing:border-box}[hidden]{display:none!important}
     button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:var(--card)}
-    :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+    figure:focus-visible{outline-offset:-5px}
+    #webglError{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(380px,85%);background:var(--card);padding:16px;border-radius:16px}
+    #markers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+    .devicePin{position:absolute;top:0;left:0;display:grid;place-items:center;width:44px;height:44px;padding:0;pointer-events:auto;background:none;border-radius:50%}
+    .devicePin::before{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--card);box-shadow:var(--shade),inset 0 0 0 1px var(--line)}
+    .devicePin svg{position:relative;width:17px;height:17px}
+    .devicePin.on::before{background:#acf1dd;color:#103c34}
+    .devicePin.on svg{color:#104c40}
+    .devicePin.on::after,.devicePin.unavailable::after{content:'';position:absolute;right:4px;bottom:5px;border-radius:50%;width:9px;height:9px;background:var(--accent);border:2px solid var(--card)}
+    .devicePin.unavailable::after{background:var(--soft)}
+    .devicePin span{display:none;pointer-events:none;position:absolute;bottom:100%;left:50%;transform:translateX(calc(-50% + var(--tip-x)));width:max-content;max-width:min(228px,80vw);padding:7px 12px;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:var(--shade);overflow-wrap:anywhere;font-size:13px;font-weight:600}
+    .devicePin.below span{top:100%;bottom:auto}
+    .devicePin:is(:hover,:focus-visible){z-index:1}
+    .devicePin:is(:hover,:focus-visible) span{display:block}
+    aside.deviceOpen>:not(#deviceDetail,#close),aside:not(.deviceOpen) #deviceDetail{display:none!important}
+    #deviceDetail{overflow-wrap:anywhere}
+    #deviceDetail h3{margin:2px 0 4px;font-size:20px}
+    #deviceDetail button{min-height:44px;border-radius:14px;padding:0 12px;background:var(--fill);font:inherit}
+    #deviceDetail #backRoom{background:none;color:var(--accent);padding:0 10px;margin:-4px 0 10px -10px;max-width:calc(100% - 38px)}
+    #deviceRoom{color:var(--soft);font-size:13px}
+    :host(.night) #deviceDetail #backRoom{color:#86e6cf}
+    #deviceDetail #deviceToggle{background:var(--accent);color:white;width:100%;font-weight:600}
+    #deviceStatus{display:block;margin-bottom:12px;color:var(--soft)}
+    #deviceDim{display:block;margin-top:12px}
+    #brightness{width:100%;height:44px;accent-color:var(--accent)}
+    #deviceDetail button:disabled{opacity:.55}
+    #deviceError{color:var(--ink);font-size:14px}
+    #firstLink{margin:12px 0;padding:12px;background:var(--fill);border-radius:12px;line-height:1.5}
+    #firstLink strong{display:block;margin-bottom:4px}
     main,article,figure{position:absolute;inset:0;margin:0}
     article{transition:background .6s}figure{touch-action:none;cursor:grab;overflow:hidden}figure:active{cursor:grabbing}
     canvas{display:block;width:100%;height:100%}
@@ -1567,7 +1607,7 @@ class House extends HTMLElement {
     #favorites #startLabel{display:block;color:var(--soft);font-size:13px;margin:6px 0 14px}
     #startView{display:block;width:100%;margin-top:5px;height:44px;background:var(--fill);color:var(--ink);font-size:15px;padding:0 10px;border-radius:12px}
     #startView option{color:#1b2b2f;background:white}
-    #smooth,#saver,#replacePose{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+    #smooth,#saver,#pins,#replacePose{flex:none;width:18px;height:18px;accent-color:var(--accent)}
     #favorites form,#savedViews>div{display:flex;gap:6px;margin-top:10px}
     #favorites button,#viewName{border:0;border-radius:12px;padding:0 12px;min-height:44px;background:var(--fill);font:inherit;color:inherit}
     #viewName,#savedViews button:first-child{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}
@@ -1644,12 +1684,18 @@ class House extends HTMLElement {
         --pane:var(--card);--glint:transparent;-webkit-backdrop-filter:none;backdrop-filter:none
       }
     }
-    ${EDITOR_CSS}</style><main><div id="connection" role="status" hidden></div><article><figure></figure></article>
+    ${EDITOR_CSS}</style><main><div id="connection" role="status" hidden></div><article><figure></figure><div id="markers" hidden></div></article>
     <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><button id="exitKiosk" title="Kioskmodus beenden (Esc)" aria-label="Kioskmodus beenden"><svg viewBox="0 0 24 24"><path d="M9 3v6H3v2h8V3zm6 0v6h6v2h-8V3zM3 13h8v8H9v-6H3zm10 0h8v2h-6v6h-2z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
     <div id="scale" hidden aria-label="Temperaturskala"><span></span><i></i><span></span></div><div id="cards"></div><div id="angles" hidden></div>
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="heatmap" aria-label="Temperaturkarte" title="Temperaturkarte" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v9m6-12h2m-2 4h1"/><circle cx="12" cy="18" r="1"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
-    <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
+    <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button><section id="deviceDetail" aria-labelledby="deviceName">
+    <button id="backRoom">Zurück zum Raum</button>
+    <div id="deviceRoom"></div><h3 id="deviceName"></h3><output id="deviceStatus"></output>
+    <button id="deviceToggle" hidden></button>
+    <label id="deviceDim" hidden>Helligkeit<input type="range" min="1" max="100" id="brightness"></label>
+    <button data-cover="1" hidden>Öffnen</button> <button data-cover="8" hidden>Stopp</button> <button data-cover="2" hidden>Schließen</button>
+    <div id="deviceError" role="alert"></div></section></aside>
     <nav aria-label="Etagen"></nav>
     <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog>
     <dialog id="favorites" aria-labelledby="viewsTitle"><button id="viewsClose" aria-label="Schließen">×</button>
@@ -1660,6 +1706,7 @@ class House extends HTMLElement {
     <div id="viewSettings">
     <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
     <label><input id="saver" type="checkbox">Energiesparmodus bei Kamerabewegungen</label>
+    <label><input id="pins" type="checkbox">Geräteblasen im Modell</label>
     <label><input id="glass" type="checkbox">Glasoptik</label>
     <label><input id="kiosk" type="checkbox" aria-describedby="kioskHint">Kioskmodus</label>
     <small id="kioskHint">Blendet die Home-Assistant-Seitenleiste aus. Mit Esc oder dem Symbol links oben beenden.</small>
@@ -1687,6 +1734,7 @@ class House extends HTMLElement {
     <div id="gardenFields"></div><div role="alert"></div>
     <div class="pair"><button>Abbrechen</button><button>Speichern</button></div></dialog></main>`;
     this.$=$;const fig=$('figure');
+    this.translateTemplate=templateLabels($('main'));
     // Phones have no room for five full floor names.
     const tab=(b,name)=>{
       const short={Erdgeschoss:'EG',Obergeschoss:'OG',Dachgeschoss:'DG',Untergeschoss:'UG',Kellergeschoss:'KG'}[name];
@@ -1695,12 +1743,17 @@ class House extends HTMLElement {
     };
     this.plan.forEach(({name},i)=>{let b=document.createElement('button');tab(b,name);b.onclick=()=>this.build(i);$('nav').append(b)});
     if(this.api.makeSite&&this.plan[0].site){
-      const site=document.createElement('button');site.textContent='Grundstück';site.onclick=()=>this.showSite();$('nav').append(site);
+      const site=document.createElement('button');site.textContent=this.t('Grundstück');site.onclick=()=>this.showSite();$('nav').append(site);
     }
-    const compass=document.createElement('button');compass.id='north';compass.title='Nach Norden ausrichten';
+    const compass=document.createElement('button');compass.id='north';compass.title=this.t('Nach Norden ausrichten');
     compass.innerHTML='N<span style="position:absolute"><i>▲</i></span>';
     compass.onclick=()=>{this.moveCamera({...this.cameraPose(),angle:this.site?0:-(this.api.siteYaw||0),pitch:1.5707})};$('#top').after(compass);
-    try{this.renderer=new T.WebGLRenderer({alpha:true,antialias:true})}catch{fig.textContent='Für die 3D-Ansicht bitte WebGL 2 aktivieren.'}
+    this.renderer=null;
+    try{this.renderer=new T.WebGLRenderer({alpha:true,antialias:true})}catch{
+      const warning=document.createElement('div');warning.id='webglError';warning.setAttribute('role','alert');fig.append(warning);
+      for(const b of $('#tools').querySelectorAll('button:not(#info)'))b.hidden=true
+    }
+    this.localize();
     if(this.renderer){
       const r=this.renderer;fig.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
       r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
@@ -1727,6 +1780,16 @@ class House extends HTMLElement {
     };
     window.addEventListener('keydown',this.kioskKey);
     this.setKiosk(kiosk.checked);
+    this.pins=$('#pins').checked=store('pins')==='on';
+    $('#pins').onchange=e=>{
+      this.pins=e.target.checked;store('pins',this.pins?'on':'off');
+      this.refreshMarkers();this.redraw()
+    };
+    $('#backRoom').onclick=()=>{this.closeDevice();$('#close').focus({preventScroll:true})};
+    $('#deviceToggle').onclick=()=>this.deviceAction('toggle');
+    $('#brightness').onchange=e=>this.deviceAction('turn_on',{brightness_pct:Number(e.target.value)});
+    for(const b of root.querySelectorAll('[data-cover]'))
+      b.onclick=()=>this.deviceAction({1:'open_cover',2:'close_cover',8:'stop_cover'}[b.dataset.cover]);
     this.saver=store('saver')==='on';
     $('#saver').checked=this.saver;
     $('#saver').onchange=e=>{
@@ -1757,8 +1820,16 @@ class House extends HTMLElement {
     $('#edit').onclick=()=>{cancelAnimationFrame(this.flight);this.site?this.editGarden():this.editor.open()};
     $('#presenceClose').onclick=()=>$('#presence').close();
     $('#presence').onkeydown=e=>e.stopPropagation();
-    $('#info').onclick=()=>this.setCard(!this.card);
-    $('#close').onclick=()=>{if(this.eye&&!this.site)this.leave();else if(this.frame)this.fly(this.whole(),()=>this.frame=null);this.setCard(false)};
+    $('#info').onclick=()=>{
+      this.setCard(!this.card);
+      if(this.card)$('#close').focus({preventScroll:true})
+    };
+    $('#close').onclick=()=>{
+      if(this.device){
+        const {button}=this.device;this.setCard(false);
+        (this.pins&&!button.hidden?button:$('#info')).focus({preventScroll:true});return
+      }
+      $('#info').focus({preventScroll:true});if(this.eye&&!this.site)this.leave();else if(this.frame)this.fly(this.whole(),()=>this.frame=null);this.setCard(false)};
     const sky=open=>{$('#sky').hidden=!open;$('#sun').setAttribute('aria-expanded',open)};
     $('#heatmap').onclick=()=>{
       sky(false);this.heatmap=!this.heatmap;this.updateHeatmap(true);this.redraw()
@@ -1811,12 +1882,30 @@ class House extends HTMLElement {
       if(fingers.delete(e.pointerId)&&!fingers.size)this.pinch=null;
       if(this.draft)this.editor.cancelGrab()
     };
-    fig.tabIndex=-1;
+    fig.tabIndex=this.renderer?0:-1;
+    fig.addEventListener('keydown',e=>{
+      if(e.target!==fig||this.draft||!this.renderer||e.altKey||e.ctrlKey||e.metaKey)return;
+      const action={ArrowLeft:()=>this.angle-=.12,ArrowRight:()=>this.angle+=.12,
+        ArrowUp:()=>this.pitch=Math.min(1.5707,this.pitch+.1),ArrowDown:()=>this.pitch=Math.max(this.eye?-1.35:.38,this.pitch-.1),
+        '+':()=>zoom(1.15),'=':()=>zoom(1.15),'-':()=>zoom(1/1.15),Home:()=>$('#reset').click()};
+      if(!Object.hasOwn(action,e.key))return;
+      e.preventDefault();e.stopPropagation();cancelAnimationFrame(this.flight);action[e.key]();
+      if(e.key.startsWith('Arrow'))this.queueView()
+    });
     this.observer=new ResizeObserver(()=>this.resized());this.observer.observe(fig);
     this.assignRooms();if(this.floor===-1)this.showSite();else this.build(this.floor);
     // Home Assistant may hand over its state before the model has finished loading.
     this.openStartView();
     if(this.h){this.connectionStatus();this.update();this.sunlight();this.loadEdits()}
+  }
+  localize(){
+    this.translateTemplate(this.h);
+    this.$('#connection').lang=language(this.h);
+    this.$('#north').title=this.t('Nach Norden ausrichten');
+    this.$('#north').setAttribute('aria-label',this.$('#north').title);
+    const warning=this.$('#webglError');
+    if(warning)warning.textContent=this.t('WebGL 2 ist nicht verfügbar. Aktiviere die Hardwarebeschleunigung oder nutze einen anderen Browser. „Räume und Geräte“ bleibt verfügbar.');
+    else this.$('figure').setAttribute('aria-label',this.t('3D-Ansicht. Pfeiltasten zum Drehen, Plus und Minus zum Zoomen, Pos1 zum Zurücksetzen.'))
   }
   reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:this.facing();this.pitch=this.site?1.5707:.98;this.zoom=1;this.pan=[0,0];this.draw()}
   // On a phone held upright a wide house is turned so that its long side uses the height.
@@ -1843,23 +1932,23 @@ class House extends HTMLElement {
     const gardenRoot=this.site.shrubs.parent;
     this.outdoor=gardenDetails(gardenRoot,this.site.shrubs,true);
     const world=(x,y,z)=>gardenRoot.localToWorld(new T.Vector3(x,y,z)).toArray();
-    this.site.cameras.push(['Beete',...world(700,100,-585),...world(445,40,-365)]);
+    this.site.cameras.push([this.t('Beete'),...world(700,100,-585),...world(445,40,-365)]);
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
     this.rooms=null;this.inRoom=false;this.updateHeatmap(true);$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
     $('figure').querySelectorAll('button').forEach(b=>b.remove());
     $('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('active',k===this.plan.length));
     const bar=$('#angles');bar.replaceChildren();bar.hidden=false;
-    ['Lageplan',...this.site.cameras.map(c=>c[0])].forEach((caption,i)=>{
+    [this.t('Lageplan'),...this.site.cameras.map(c=>c[0])].forEach((caption,i)=>{
       const b=document.createElement('button');b.textContent=caption;b.onclick=()=>this.garden(i);bar.append(b)
     });
     $('#inside').hidden=true;$('#top').hidden=false;$('#north').hidden=false;
-    $('select').hidden=true;$('#level').textContent='Lageplan';$('h2').textContent=$('h1').textContent='Grundstück';this.setCard(false);
+    $('select').hidden=true;$('#level').textContent=this.t('Lageplan');$('h2').textContent=$('h1').textContent=this.t('Grundstück');this.setCard(false);
     $('p').textContent=this.plan[0].siteNote;
-    $('#devices').textContent='';$('#tree').hidden=false;$('#tree').textContent='Bepflanzung ausblenden';
-    $('#tree').onclick=()=>{const l=this.site.leaves;l.visible=!l.visible;this.site.shrubs.visible=l.visible;$('#tree').textContent=l.visible?'Bepflanzung ausblenden':'Bepflanzung einblenden';this.draw()};
-    $('#status').textContent=' · Skizze ohne Vermessung';
-    const go=document.createElement('button');go.className='plain';go.textContent=this.plan[0].name+' nach Norden ausrichten';
+    $('#devices').textContent='';$('#tree').hidden=false;$('#tree').textContent=this.t('Bepflanzung ausblenden');
+    $('#tree').onclick=()=>{const l=this.site.leaves;l.visible=!l.visible;this.site.shrubs.visible=l.visible;$('#tree').textContent=l.visible?this.t('Bepflanzung ausblenden'):this.t('Bepflanzung einblenden');this.draw()};
+    $('#status').textContent=this.t(' · Skizze ohne Vermessung');
+    const go=document.createElement('button');go.className='plain';go.textContent=this.plan[0].name+this.t(' nach Norden ausrichten');
     go.onclick=()=>{this.build(0);$('#north').click()};$('#live').append(go);this.last=null;this.devices();
     this.panes=windowSurfaces(this.scene,true,this.plan);this.updateWindows();
     this.updateGarden();this.garden(0)
@@ -1872,8 +1961,8 @@ class House extends HTMLElement {
     $('#north').hidden=$('#top').hidden=!!i;
     this.parts.forEach(({label})=>label.hidden=!!i);
     this.scene.background=i?new T.Color(0xdcebfa):null;this.sunlight(false);
-    $('h2').textContent=i?this.site.cameras[i-1][0]:'Grundstück';
-    $('#level').textContent=i?'Gartenseite':'Lageplan';
+    $('h2').textContent=i?this.site.cameras[i-1][0]:this.t('Grundstück');
+    $('#level').textContent=i?this.t('Gartenseite'):this.t('Lageplan');
     if(!i){this.eye=null;this.reset();return}
     const [,x,y,z,u,v,w]=this.site.cameras[i-1];
     this.eye=new T.Vector3(x,y,z);
@@ -1962,6 +2051,7 @@ class House extends HTMLElement {
     }
     if(this.model&&i<3)dressFurniture(scene,this.fixed,i===0);
     this.roofs=this.model&&i>0?skylights(this.model,this.parts,this.rooms):[];
+    this.treeModel=this.findTree();
     const paint=roomPaint(this.model,scene,this.parts);
     const cut=this.model?wallOpenings(this.model,paint):(_,rooms)=>paint(rooms);
     this.cutWalls=openings=>cut(openings,this.rooms);
@@ -1969,11 +2059,43 @@ class House extends HTMLElement {
     this.furnish();this.shade();this.signature=null;this.activity();
     this.reset();this.select(level.initial||0,false);this.overview()
   }
+  // Existing model packages batch the tree and wreaths together. Locate the
+  // stacked tapered trunk sections without assuming a floor name or coordinates.
+  findTree(){
+    const group=this.model?.festive;
+    if(!group)return null;
+    const rings=[],matrix=new T.Matrix4(),point=new T.Vector3(),scale=new T.Vector3();
+    for(const mesh of group.children){
+      const shape=mesh.geometry?.parameters;
+      if(!mesh.isInstancedMesh||!(shape?.radiusTop<shape?.radiusBottom))continue;
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix);point.setFromMatrixPosition(matrix);scale.setFromMatrixScale(matrix);
+        rings.push({center:point.clone(),radius:scale.x*shape.radiusBottom})
+      }
+    }
+    rings.sort((a,b)=>b.radius-a.radius);
+    if(!rings.length)return null;
+    const {center,radius}=rings[0];
+    const stack=rings.filter(r=>Math.hypot(center.x-r.center.x,center.z-r.center.z)<1);
+    const room=this.parts.findIndex(p=>containsPoint(p.pts,center.x,center.z));
+    if(stack.length<3||room<0)return null;
+    const pos=center.clone();pos.y=Math.max(...stack.map(r=>r.center.y));
+    const bulbs=new T.InstancedMesh(new T.SphereGeometry(2.2,8,6),
+      new T.MeshBasicMaterial({color:0xffdf96,toneMapped:false}),stack.length*9);
+    stack.forEach(({center:c,radius:r},i)=>{
+      for(let j=0;j<9;j++){
+        const a=i*1.7+j*2*Math.PI/9;
+        bulbs.setMatrixAt(i*9+j,matrix.makeTranslation(c.x+Math.sin(a)*r,c.y-15,c.z+Math.cos(a)*r))
+      }
+    });
+    bulbs.visible=false;group.add(bulbs);
+    return {room,group,bulbs,pos,radius}
+  }
   tree(){
     const b=this.$('#tree');b.hidden=!this.model?.festive;
     if(b.hidden)return;
     this.model.festive.visible=!this.noTree;
-    b.textContent=this.noTree?'Weihnachtsdeko einblenden':'Weihnachtsdeko ausblenden'
+    b.textContent=this.noTree?this.t('Weihnachtsdeko einblenden'):this.t('Weihnachtsdeko ausblenden')
   }
   mode(inRoom){
     this.finishOpenings();
@@ -2198,7 +2320,7 @@ class House extends HTMLElement {
           const score=distance+(targets.includes(t)&&distance>=120?450:0)-Math.abs(t-e.len/2)*.35;
           if(distance<65||score<=best)continue;
           best=score;
-          view=[this.rooms[index].wallNames?.[e.key]||'Wand '+(i+1),tx+e.nx*distance,eye,tz+e.nz*distance,tx,115,tz,.9]
+          view=[this.rooms[index].wallNames?.[e.key]||this.t('Wand ')+(i+1),tx+e.nx*distance,eye,tz+e.nz*distance,tx,115,tz,.9]
         }
       }
       if(view)views.push({key:e.key,view})
@@ -2233,10 +2355,10 @@ class House extends HTMLElement {
     if(list){
       const part=this.parts[this.index];
       for(const {room,x,y,z} of this.roofs)if(room===this.rooms[this.index]){
-        const original=views.findIndex(v=>v[0]==='Dachfenster');
+        const original=views.findIndex(v=>v[0]===this.t('Dachfenster'));
         const offset=containsPoint(part.pts,x+70,z-175)?70:-70;
-        const view=original>=0?['Dachfenster',x,85,z-83,x,y-22,z,.72]:
-          ['Dachfenster',x+offset,105,z-175,x,y-27,z,.92];
+        const view=original>=0?[this.t('Dachfenster'),x,85,z-83,x,y-22,z,.72]:
+          [this.t('Dachfenster'),x+offset,105,z-175,x,y-27,z,.92];
         if(original>=0)list[original]=view;else list.push(view)
       }
       const firstStrip=list.length;
@@ -2246,10 +2368,10 @@ class House extends HTMLElement {
         const view=this.stripView(bulb.parent.userData.item,this.index);
         if(!view)continue;
         const n=list.length-firstStrip+1;
-        list.push([n===1?'Sockel':'Sockel '+n,...view])
+        list.push([n===1?this.t('Sockel'):this.t('Sockel ')+n,...view])
       }
       this.beds(this.index).forEach(({u,v,tx,tz},n)=>{
-        list.push([n?'Fußende '+(n+1):'Fußende',u,137,v,tx,109,tz,.9])
+        list.push([n?this.t('Fußende ')+(n+1):this.t('Fußende'),u,137,v,tx,109,tz,.9])
       });
     }
     return list
@@ -2269,7 +2391,7 @@ class House extends HTMLElement {
     this.lens=new T.PerspectiveCamera(70,1,1,4100);
     const bar=this.$('#angles');bar.replaceChildren();
     const cameras=document.createElement('div');cameras.className='cameras';
-    ['Etage',...list.map(v=>v[0])].forEach((caption,k)=>{
+    [this.t('Etage'),...list.map(v=>v[0])].forEach((caption,k)=>{
       const b=document.createElement('button');b.textContent=caption;
       b.classList.toggle('active',k===i+1);
       if(list[k-1]?.wallKey)b.title=caption;
@@ -2289,6 +2411,17 @@ class House extends HTMLElement {
     const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
     for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
       if(!object.isMesh||!shown(object))continue;
+      const tree=this.treeModel;
+      if(tree&&object.parent===tree.group&&Math.hypot(point.x-tree.pos.x,point.z-tree.pos.z)<=tree.radius+8){
+        const id=this.rooms[tree.room].treeLight;
+        if(id){this.moreInfo(id);return}
+        if(this.h?.user?.is_admin&&this.edits){
+          this.select(tree.room);
+          this.editor.tab='devices';
+          this.editor.open().then(()=>this.$('[data-focus="treeLight"]')?.focus());
+          return
+        }
+      }
       let owner=object;
       while(owner&&!owner.userData.item&&!owner.userData.entity)owner=owner.parent;
       const item=owner?.userData.item;
@@ -2361,8 +2494,8 @@ class House extends HTMLElement {
     this.$('main').classList.toggle('thermal',enabled);
     if(force||this.scaleFahrenheit!==fahrenheit){
       this.scaleFahrenheit=fahrenheit;
-      scale.firstChild.textContent=fahrenheit?'≤ 60,8 °F':'≤ 16 °C';
-      scale.lastChild.textContent=fahrenheit?'≥ 78,8 °F':'≥ 26 °C'
+      scale.firstChild.textContent=fahrenheit?this.t('≤ 60,8 °F'):'≤ 16 °C';
+      scale.lastChild.textContent=fahrenheit?this.t('≥ 78,8 °F'):'≥ 26 °C'
     }
     if(this.site)return true;
     this.parts.forEach((part,i)=>{
@@ -2377,7 +2510,7 @@ class House extends HTMLElement {
       }
       const reading=part.reading;
       reading.textContent=value===null?'–':temperature(this.h,value);
-      reading.setAttribute('aria-label',value===null?'Kein Temperaturwert':reading.textContent);
+      reading.setAttribute('aria-label',value===null?this.t('Kein Temperaturwert'):reading.textContent);
       if(!reading.parentNode)label.append(reading);
       if(value===null)return;
       const tint=thermalColor(fahrenheit?(value-32)/1.8:value);
@@ -2404,6 +2537,7 @@ class House extends HTMLElement {
   }
   // Show or hide the room card and slide the model into the space that remains.
   setCard(open){
+    this.closeDevice();
     this.card=open;this.$('main').classList.toggle('open',open);this.$('#info').setAttribute('aria-expanded',open);
     if(!this.site){
       this.tintFloors();
@@ -2517,7 +2651,7 @@ class House extends HTMLElement {
       const lens=this.lens;lens.aspect=fw/fh;lens.fov=Math.max(40,Math.min(98,(this.site?85:78)/Math.sqrt(lens.aspect)/this.zoom));
       lens.position.copy(this.eye);lens.rotation.set(p,-a,0,'YXZ');lens.setViewOffset(fw,fh,0,-top,w,h);
       this.editor?.preview?.syncSight?.();
-      this.renderInterior(lens);return
+      this.renderInterior(lens);this.positionMarkers(lens,w,h);return
     }
     if(!this.site&&this.garden3d?.userData.clearView(a,p)){
       if(this.motion)this.shadowPending=true;
@@ -2557,6 +2691,7 @@ class House extends HTMLElement {
       label.style.visibility=away||dense&&!free?'hidden':'';
       if(!away&&(free||!dense))used.push([x,y,rw]);label.style.left=x+'px';label.style.top=y+'px'
     }
+    this.positionMarkers(cam,w,h,used)
   }
   // Entities of a room: its HA area (entity area first, device area as fallback) plus the areas or
   // entity IDs listed under "extra" in the plan. The index is built once per registry update.
@@ -2583,6 +2718,7 @@ class House extends HTMLElement {
     // A linked strip may belong to another HA area. Show its light once per room.
     for(const p of this.placed||[])if(p.room===r&&p.entity)ids.add(p.entity);
     if(r.skylight)ids.add(r.skylight);
+    if(r.treeLight)ids.add(r.treeLight);
     if(!all&&r.hide)for(const id of r.hide)ids.delete(id);
     return [...ids].map(id=>h.states[id]).filter(Boolean)
   }
@@ -2703,23 +2839,23 @@ class House extends HTMLElement {
       const items=views.map(v=>this.portableView(v)).filter(Boolean);
       const blob=new Blob([JSON.stringify({format,views:items},null,2)],{type:'application/json'});
       if(!items.length||blob.size>limit){
-        status.textContent=items.length?'Die Datei wäre größer als 1 MB.':'Keine passenden Ansichten gefunden.';return
+        status.textContent=items.length?this.t('Die Datei wäre größer als 1 MB.'):this.t('Keine passenden Ansichten gefunden.');return
       }
       const link=document.createElement('a');
       link.href=URL.createObjectURL(blob);link.download='HArmony-3D-Ansichten.json';
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-      status.textContent=items.length+' von '+views.length+' Ansichten exportiert.'
+      status.textContent=items.length+this.t(' von ')+views.length+this.t(' Ansichten exportiert.')
     };
     choose.onclick=()=>{reset();file.click()};
     file.onchange=async()=>{
       const selected=file.files[0];
       if(!selected)return;
-      if(selected.size>limit){status.textContent='Die Datei darf höchstens 1 MB groß sein.';return}
+      if(selected.size>limit){status.textContent=this.t('Die Datei darf höchstens 1 MB groß sein.');return}
       let data;
       try{data=JSON.parse(await selected.text())}catch{}
       if(!dialog.open||file.files[0]!==selected)return;
       if(data?.format!==format||!Array.isArray(data.views)){
-        status.textContent='Bitte wähle eine HArmony-3D-Datei mit Lieblingsansichten.';return
+        status.textContent=this.t('Bitte wähle eine HArmony-3D-Datei mit Lieblingsansichten.');return
       }
       const names=new Set(views.map(v=>v.name));
       let hasStart=views.some(v=>v.start),duplicates=0,invalid=0;
@@ -2731,9 +2867,9 @@ class House extends HTMLElement {
         view.start=view.start&&!hasStart;hasStart||=view.start;
         pending.push(view);
         const item=document.createElement('li');
-        item.textContent=view.name+(view.start?' (Startansicht)':'');preview.append(item)
+        item.textContent=view.name+(view.start?this.t(' (Startansicht)'):'');preview.append(item)
       }
-      status.textContent=pending.length+' neu · '+duplicates+' schon vorhanden · '+invalid+' ungültig oder unpassend';
+      status.textContent=pending.length+this.t(' neu · ')+duplicates+this.t(' schon vorhanden · ')+invalid+this.t(' ungültig oder unpassend');
       apply.hidden=!pending.length;
       (pending.length?apply:status).scrollIntoView({block:'nearest'})
     };
@@ -2777,32 +2913,32 @@ class House extends HTMLElement {
     };
     section.open=false;reset();
     dialog.onclose=()=>reset();
-    cancel.onclick=()=>reset('Abgebrochen. Die Einrichtung bleibt unverändert.');
+    cancel.onclick=()=>reset(this.t('Abgebrochen. Die Einrichtung bleibt unverändert.'));
     download.onclick=async()=>{
-      reset('Sicherung wird erstellt …');
+      reset(this.t('Sicherung wird erstellt …'));
       const request=token;
       try{
         const {rooms,items}=await this.h.callWS({type:'harmony_3d/edits/get'});
         if(request!==token||!dialog.open)return;
         const blob=new Blob([JSON.stringify({format,version,layout,rooms,items})],{type:'application/json'});
-        if(blob.size>limit){reset('Die Sicherung überschreitet 8 MB.');return}
+        if(blob.size>limit){reset(this.t('Die Sicherung überschreitet 8 MB.'));return}
         const link=document.createElement('a');
         link.href=URL.createObjectURL(blob);link.download='HArmony-3D-Einrichtung.json';
         link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-        reset('Sicherung erstellt. '+items.length+' Einrichtungseinträge.')
-      }catch{if(request===token)reset('Einrichtung konnte nicht geladen werden.')}
+        reset(this.t('Sicherung erstellt. ')+items.length+this.t(' Einrichtungseinträge.'))
+      }catch{if(request===token)reset(this.t('Einrichtung konnte nicht geladen werden.'))}
     };
     choose.onclick=()=>{reset();file.click()};
     file.onchange=async()=>{
       const selected=file.files[0];reset();if(!selected)return;
-      if(selected.size>limit){reset('Die Datei überschreitet 8 MB.');return}
+      if(selected.size>limit){reset(this.t('Die Datei überschreitet 8 MB.'));return}
       const request=token;
-      status.textContent='Sicherung wird geprüft …';
+      status.textContent=this.t('Sicherung wird geprüft …');
       try{
         const data=JSON.parse(await selected.text());
         if(request!==token||!dialog.open)return;
         if(data?.format!==format||data.version!==version){
-          reset('Unbekanntes Sicherungsformat oder nicht unterstützte Version.');return
+          reset(this.t('Unbekanntes Sicherungsformat oder nicht unterstützte Version.'));return
         }
         if(!Array.isArray(data.items)||
            !data.rooms||typeof data.rooms!=='object'||Array.isArray(data.rooms))throw Error();
@@ -2811,9 +2947,9 @@ class House extends HTMLElement {
           if(!this.plan.some(f=>f.key===item.floor))missing.push(item.floor);
           if(typeof item.type!=='string'||!Object.hasOwn(CATALOG,item.type))throw Error()
         }
-        if(missing.length){reset('Fehlende Räume oder Etagen: '+[...new Set(missing)].join(', '));return}
+        if(missing.length){reset(this.t('Fehlende Räume oder Etagen: ')+[...new Set(missing)].join(', '));return}
         if(JSON.stringify(data.layout)!==JSON.stringify(layout)){
-          reset('Die Etagen oder Raumgrenzen passen nicht zum aktuellen Modell.');return
+          reset(this.t('Die Etagen oder Raumgrenzen passen nicht zum aktuellen Modell.'));return
         }
         const {rooms,items,revision,room_count,item_count}=await this.h.callWS({
           type:'harmony_3d/edits/preview',rooms:data.rooms,items:data.items
@@ -2821,35 +2957,35 @@ class House extends HTMLElement {
         if(request!==token||!dialog.open)return;
         const links=new Set();
         for(const room of Object.values(rooms)){
-          for(const id of [room.area,room.skylight,...(room.extra||[]),...(room.hide||[]),...Object.values(room.lights||{})])if(id)links.add(id)
+          for(const id of [room.area,room.treeLight,room.skylight,...(room.extra||[]),...(room.hide||[]),...Object.values(room.lights||{})])if(id)links.add(id)
         }
         for(const item of items)for(const id of [item.entity,item.contact,item.cover,item.status,item.remaining])if(id)links.add(id);
         const unknown=[...links].filter(id=>id.includes('.')?!this.h.states[id]:!this.h.areas?.[id]);
-        status.textContent='Aktuell: '+room_count+' Raumzuordnungen, '+item_count+' Einrichtungseinträge.\n'+
-          'Sicherung: '+Object.keys(rooms).length+' Raumzuordnungen, '+items.length+' Einrichtungseinträge.\n'+
-          (unknown.length?'Fehlende Geräte oder Bereiche bleiben verknüpft: '+unknown.join(', ')+'\n':'')+
-          'Die Sicherung ersetzt die gesamte Einrichtung auf allen Etagen für alle Nutzer.';
+        status.textContent=this.t('Aktuell: ')+room_count+this.t(' Raumzuordnungen, ')+item_count+this.t(' Einrichtungseinträge.\n')+
+          this.t('Sicherung: ')+Object.keys(rooms).length+this.t(' Raumzuordnungen, ')+items.length+this.t(' Einrichtungseinträge.\n')+
+          (unknown.length?this.t('Fehlende Geräte oder Bereiche bleiben verknüpft: ')+unknown.join(', ')+'\n':'')+
+          this.t('Die Sicherung ersetzt die gesamte Einrichtung auf allen Etagen für alle Nutzer.');
         pending={revision,rooms,items};apply.hidden=cancel.hidden=false;
         cancel.focus()
       }catch(error){
-        if(request===token)reset(error?.code==='invalid_storage'?'Gespeicherte Einrichtung nicht lesbar.':
-          'Sicherung ungültig oder Prüfung fehlgeschlagen. Es wurde nichts gespeichert.')
+        if(request===token)reset(error?.code==='invalid_storage'?this.t('Gespeicherte Einrichtung nicht lesbar.'):
+          this.t('Sicherung ungültig oder Prüfung fehlgeschlagen. Es wurde nichts gespeichert.'))
       }
     };
     apply.onclick=async()=>{
       if(!pending||!dialog.open)return;
-      const reviewed=pending;reset('Wiederherstellung läuft …');
+      const reviewed=pending;reset(this.t('Wiederherstellung läuft …'));
       const request=token;
       choose.disabled=download.disabled=true;
       try{
         this.edits=await this.h.callWS({type:'harmony_3d/edits/save',...reviewed})
       }catch(error){
         if(request===token)reset(error?.code==='conflict'?
-          'Die Einrichtung wurde inzwischen geändert. Bitte die Datei erneut prüfen.':
-          'Speichern fehlgeschlagen. Bitte den aktuellen Stand prüfen.');
+          this.t('Die Einrichtung wurde inzwischen geändert. Bitte die Datei erneut prüfen.'):
+          this.t('Speichern fehlgeschlagen. Bitte den aktuellen Stand prüfen.'));
         return
       }
-      if(request===token)reset('Einrichtung wiederhergestellt.');
+      if(request===token)reset(this.t('Einrichtung wiederhergestellt.'));
       if(this.ready&&!this.draft)this.applyEdits()
     }
   }
@@ -2860,13 +2996,13 @@ class House extends HTMLElement {
     const fig=this.$('figure'),width=fig.clientWidth,height=fig.clientHeight,angle=this.angle;
     const results=[],times=[];
     let frame,last;
-    const stop=(message='Test abgebrochen')=>{
+    const stop=(message=this.t('Test abgebrochen'))=>{
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange',abort);
       window.removeEventListener('resize',abort);
       dialog.removeEventListener('close',abort);
       this.stopTest=null;this.angle=angle;
-      dialog.classList.remove('testing');button.textContent='Gerätetest starten';
+      dialog.classList.remove('testing');button.textContent=this.t('Gerätetest starten');
       output.textContent=message;
       if(this.isConnected)this.finishMotion()
     };
@@ -2875,23 +3011,23 @@ class House extends HTMLElement {
     document.addEventListener('visibilitychange',abort);
     window.addEventListener('resize',abort);
     dialog.addEventListener('close',abort);
-    dialog.classList.add('testing');button.textContent='Abbrechen';
+    dialog.classList.add('testing');button.textContent=this.t('Abbrechen');
     const tick=now=>{
       if(!dialog.open||width!==fig.clientWidth||height!==fig.clientHeight)return abort();
       if(last!=null)times.push(now-last);
       if(times.length===60){
         times.sort((a,b)=>a-b);
-        results.push('Lauf '+(results.length+1)+' · Median '+((times[29]+times[30])/2).toFixed(1)+
-          ' ms · P95 '+times[56].toFixed(1)+' ms · über 50 ms '+times.filter(t=>t>50).length+'/60');
+        results.push(this.t('Lauf ')+(results.length+1)+' · Median '+((times[29]+times[30])/2).toFixed(1)+
+          ' ms · P95 '+times[56].toFixed(1)+this.t(' ms · über 50 ms ')+times.filter(t=>t>50).length+'/60');
         if(results.length===3){
           const canvas=this.renderer.domElement;
-          const mode=this.saver?'Sparmodus':'Automatik';
+          const mode=this.saver?this.t('Sparmodus'):this.t('Automatik');
           return stop([width+' × '+height+' · DPR '+devicePixelRatio,
-            mode+' · zuletzt '+canvas.width+' × '+canvas.height+' Pixel',...results].join('\n'))
+            mode+this.t(' · zuletzt ')+canvas.width+' × '+canvas.height+this.t(' Pixel'),...results].join('\n'))
         }
         times.length=0
       }
-      if(!times.length)output.textContent='Durchlauf '+(results.length+1)+' von 3';
+      if(!times.length)output.textContent=this.t('Durchlauf ')+(results.length+1)+this.t(' von 3');
       last=now;
       this.angle=angle+.35*Math.sin((times.length+1)*Math.PI/30);
       this.drawMovingCamera(now,true);frame=requestAnimationFrame(tick)
@@ -2910,8 +3046,8 @@ class House extends HTMLElement {
     const mode=view=>{
       editing=view;replace.checked=false;
       dialog.classList.toggle('modifying',!!view);
-      this.$('#viewsTitle').textContent=view?'Ansicht bearbeiten':'Lieblingsansichten';
-      dialog.querySelector('p').textContent=view?'Zum Umbenennen genügt ein neuer Name.':'Speichere den aktuellen Blickwinkel in diesem Browser.';
+      this.$('#viewsTitle').textContent=view?this.t('Ansicht bearbeiten'):this.t('Lieblingsansichten');
+      dialog.querySelector('p').textContent=view?this.t('Zum Umbenennen genügt ein neuer Name.'):this.t('Speichere den aktuellen Blickwinkel in diesem Browser.');
       cancel.hidden=this.$('#poseLabel').hidden=!view;
       input.value=view?.name??suggested;message.textContent='';
       if(dialog.open){dialog.scrollTop=0;input.select()}
@@ -2919,11 +3055,11 @@ class House extends HTMLElement {
     cancel.onclick=()=>mode(null);
     const persist=next=>{
       if(store(key)!==snapshot){
-        message.textContent='Die Liste wurde geändert. Öffne die Lieblingsansichten erneut.';return false
+        message.textContent=this.t('Die Liste wurde geändert. Öffne die Lieblingsansichten erneut.');return false
       }
       const data=JSON.stringify(next);
       if(store(key,data)===null){
-        message.textContent='Der Browser konnte die Ansichten nicht speichern.';return false
+        message.textContent=this.t('Der Browser konnte die Ansichten nicht speichern.');return false
       }
       snapshot=data;views=next;message.textContent='';return true
     };
@@ -2937,8 +3073,8 @@ class House extends HTMLElement {
         for(const step of [-1,1]){
           const button=document.createElement('button'),target=i+step;
           button.className='viewAction';button.disabled=target<0||target>=order.length;
-          button.title=step<0?'Nach oben':'Nach unten';
-          button.setAttribute('aria-label',v.name+' '+button.title.toLowerCase()+' verschieben, Platz '+(i+1)+' von '+order.length);
+          button.title=step<0?this.t('Nach oben'):this.t('Nach unten');
+          button.setAttribute('aria-label',v.name+' '+button.title.toLowerCase()+this.t(' verschieben, Platz ')+(i+1)+this.t(' von ')+order.length);
           button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 20V8l-5 5-1.5-1.5L12 4l7.5 7.5L18 13l-5-5v12z"/></svg>';
           if(step>0)button.firstChild.style.transform='rotate(180deg)';
           button.onclick=()=>{
@@ -2955,8 +3091,8 @@ class House extends HTMLElement {
     sort.onclick=()=>{
       order=[...views];message.textContent='';
       dialog.classList.add('sorting');actions.hidden=false;
-      this.$('#viewsTitle').textContent='Reihenfolge';
-      dialog.querySelector('p').textContent='Verschiebe deine Ansichten mit den Pfeilen.';
+      this.$('#viewsTitle').textContent=this.t('Reihenfolge');
+      dialog.querySelector('p').textContent=this.t('Verschiebe deine Ansichten mit den Pfeilen.');
       renderOrder();dialog.scrollTop=0;list.querySelector('button:enabled').focus()
     };
     const render=()=>{
@@ -2967,7 +3103,7 @@ class House extends HTMLElement {
         message.scrollIntoView({block:'nearest'});return false
       });
       this.$('#startLabel').hidden=!views.length||!this.h?.user?.id;
-      start.replaceChildren(new Option('Standardübersicht',''));
+      start.replaceChildren(new Option(this.t('Standardübersicht'),''));
       for(const v of views)start.add(new Option(v.name,v.name));
       start.value=views.find(v=>v.start===true)?.name||'';
       list.replaceChildren();
@@ -2976,17 +3112,17 @@ class House extends HTMLElement {
         go.textContent=v.name;
         go.onclick=()=>{
           if(this.restoreView(v))dialog.close();
-          else message.textContent='Diese Ansicht passt nicht mehr zum Modell.'
+          else message.textContent=this.t('Diese Ansicht passt nicht mehr zum Modell.')
         };
         const edit=document.createElement('button');
         edit.className=remove.className='viewAction';
-        edit.title='Bearbeiten';edit.setAttribute('aria-label',v.name+' bearbeiten');
+        edit.title=this.t('Bearbeiten');edit.setAttribute('aria-label',v.name+this.t(' bearbeiten'));
         edit.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.12a1 1 0 0 0 0-1.42l-2.42-2.42a1 1 0 0 0-1.42 0L15 5.16l3.75 3.75z"/></svg>';
         edit.onclick=()=>mode(v);
-        remove.title='Löschen';remove.setAttribute('aria-label',v.name+' löschen');
+        remove.title=this.t('Löschen');remove.setAttribute('aria-label',v.name+this.t(' löschen'));
         remove.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zm13-15h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>';
         remove.onclick=()=>{
-          if(remove.firstElementChild){remove.textContent='Bestätigen';remove.setAttribute('aria-label',v.name+' endgültig löschen');return}
+          if(remove.firstElementChild){remove.textContent=this.t('Bestätigen');remove.setAttribute('aria-label',v.name+this.t(' endgültig löschen'));return}
           if(persist(views.filter(other=>other!==v)))render()
         };
         row.append(go,edit,remove);list.append(row)
@@ -3011,7 +3147,7 @@ class House extends HTMLElement {
       e.preventDefault();
       const name=input.value.trim();
       if(!name||views.some(v=>v!==editing&&v.name===name)){
-        message.textContent='Bitte gib einen neuen Namen ein.';input.select();return
+        message.textContent=this.t('Bitte gib einen neuen Namen ein.');input.select();return
       }
       const f=this.$('figure'),frame=this.frame;
       const view=editing&&!replace.checked?{...editing,name}:{name,start:editing?.start,card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
@@ -3067,11 +3203,11 @@ class House extends HTMLElement {
     const nearby=new Set(this.entitiesOf({extra:this.plan[0].outside}).map(s=>s.entity_id));
     const name=id=>states[id]?.attributes.friendly_name||id;
     const lights=Object.keys(states).filter(id=>id.startsWith('light.')&&!this.h.entities?.[id]?.hidden)
-      .sort((a,b)=>Number(nearby.has(b))-Number(nearby.has(a))||name(a).localeCompare(name(b),'de'));
+      .sort((a,b)=>Number(nearby.has(b))-Number(nearby.has(a))||name(a).localeCompare(name(b),this.t('de-DE')));
     fields.replaceChildren();message.textContent='';
     for(const [key,title] of Object.entries(GARDEN_LIGHTS)){
       const label=document.createElement('label'),select=document.createElement('select');
-      label.textContent=title;select.name=key;select.add(new Option('Ohne Verknüpfung',''));
+      label.textContent=this.t(title);select.name=key;select.add(new Option(this.t('Ohne Verknüpfung'),''));
       for(const id of lights)select.add(new Option(name(id)+' · '+id,id));
       if(current[key]&&!lights.includes(current[key]))select.add(new Option(current[key],current[key]));
       select.value=current[key]||'';label.append(select);fields.append(label)
@@ -3090,9 +3226,9 @@ class House extends HTMLElement {
         dialog.close();this.applyEdits()
       }catch(error){
         if(error?.code==='conflict'){
-          message.textContent='Die Zuordnungen wurden inzwischen geändert. Schließe das Fenster und öffne es erneut.';
+          message.textContent=this.t('Die Zuordnungen wurden inzwischen geändert. Schließe das Fenster und öffne es erneut.');
           await this.loadEdits()
-        }else message.textContent='Speichern fehlgeschlagen. Die Zuordnungen wurden nicht übernommen.'
+        }else message.textContent=this.t('Speichern fehlgeschlagen. Die Zuordnungen wurden nicht übernommen.')
       }finally{cancel.disabled=save.disabled=false}
     };
     dialog.showModal()
@@ -3120,10 +3256,12 @@ class House extends HTMLElement {
   }
   // Mark floors and rooms with active devices and switch the room lamps. Returns true after redrawing.
   activity(force){
+    this.refreshMarkers();
     const temperaturesChanged=this.updateHeatmap(),windowsChanged=this.updateWindows(),changed=this.updateGarden()||windowsChanged;
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
     const lit=new Set((this.placed||[]).filter(p=>p.lights.length||p.wash).map(p=>p.entity));
+    if(this.treeModel)lit.add(this.rooms[this.treeModel.room].treeLight);
     const scan=r=>{
       const found={},lights=[];
       const entities=new Map(this.entitiesOf(r).map(s=>[s.entity_id,s]));
@@ -3170,7 +3308,10 @@ class House extends HTMLElement {
       const id=room.skylight??(ids.length===1?ids[0].entity_id:null);
       return [id,h.states[id]?.state]
     });
-    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,this.night>.5]);
+    const tree=this.treeModel;
+    const litTree=!!tree&&h.states[this.rooms[tree.room].treeLight]?.state==='on';
+    if(tree)tree.bulbs.visible=litTree;
+    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,litTree,this.night>.5]);
     if(!force&&!changed&&key===this.signature){
       // A temperature overlay neither casts shadows nor changes device badges.
       if(temperaturesChanged)this.queueView(false);
@@ -3192,7 +3333,7 @@ class House extends HTMLElement {
         mesh.material.emissive.setHex(active?0x087354:0).multiplyScalar(.55);
       if(!active)return;
       if(!running.has(room))running.set(room,[]);
-      running.get(room).push({name:CATALOG[item.type].name,time})
+      running.get(room).push({name:this.t(CATALOG[item.type].name),time})
     });
     rooms.forEach(({found,lights},j)=>{
       const part=this.parts[j];if(!part?.label)return;
@@ -3208,14 +3349,15 @@ class House extends HTMLElement {
         label.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>');
         label.firstChild.classList.add(kind);label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
       }
-      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt',cooling:'Kühlt',drying:'Entfeuchtet',fan:'Lüfter',presence:'Präsenz',motion:'Bewegung',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
+      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:this.t('Rollladen teilweise oder ganz geschlossen'),light:this.t('Licht an'),media:this.t('Wiedergabe'),climate:this.t('Heizt'),cooling:this.t('Kühlt'),drying:this.t('Entfeuchtet'),fan:this.t('Lüfter'),presence:this.t('Präsenz'),motion:this.t('Bewegung'),open:this.t('Geöffnet'),vacuum:this.t('Saugt')}[k]).join(', ');
       const cycles=running.get(j);
       if(cycles){
         const badge=document.createElement('span');badge.className='cycle';
-        badge.textContent='▶ '+(cycles.length>1?cycles.length+' Geräte':cycles[0].time||cycles[0].name);
-        const info=cycles.map(c=>c.name+' läuft'+(c.time?' · '+c.time:'')).join(', ');
+        badge.textContent='▶ '+(cycles.length>1?cycles.length+this.t(' Geräte'):cycles[0].time||cycles[0].name);
+        const info=cycles.map(c=>c.name+this.t(' läuft')+(c.time?' · '+c.time:'')).join(', ');
         badge.setAttribute('aria-label',info);label.title=[label.title,info].filter(Boolean).join(', ');label.append(badge)
       }
+      label.setAttribute('aria-description',label.title);
       if(lamp){lamp.color.copy(power?color:new T.Color(0xffd29a));lamp.intensity=Math.min(power,3)*1500}
       if(base.material.emissive){
         base.material.emissive.copy(color).multiplyScalar(power?.05+.3*(this.night||0):0);
@@ -3251,7 +3393,7 @@ class House extends HTMLElement {
   }
   summary(found={}){
     const out=this.$('#summary');out.replaceChildren();if(this.site)return;
-    const words={blind:['Rollladen (teilweise) zu','Rollläden (teilweise) zu'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['Thermostat heizt','Thermostate heizen'],cooling:['Gerät kühlt','Geräte kühlen'],drying:['Gerät entfeuchtet','Geräte entfeuchten'],fan:['Lüfter','Lüfter'],presence:['Präsenz','Präsenz'],motion:['Bewegung','Bewegung'],open:['offen','offen'],vacuum:['saugt','saugen']};
+    const words={blind:[this.t('Rollladen (teilweise) zu'),this.t('Rollläden (teilweise) zu')],light:[this.t('Licht an'),this.t('Lichter an')],media:[this.t('Wiedergabe'),this.t('Wiedergaben')],climate:[this.t('Thermostat heizt'),this.t('Thermostate heizen')],cooling:[this.t('Gerät kühlt'),this.t('Geräte kühlen')],drying:[this.t('Gerät entfeuchtet'),this.t('Geräte entfeuchten')],fan:[this.t('Lüfter'),this.t('Lüfter')],presence:[this.t('Präsenz'),this.t('Präsenz')],motion:[this.t('Bewegung'),this.t('Bewegung')],open:[this.t('offen'),this.t('offen')],vacuum:[this.t('saugt'),this.t('saugen')]};
     for(const kind of Object.keys(ICONS).filter(k=>found[k])){
       const n=found[kind],tag=document.createElement('span');
       tag.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>';
@@ -3367,10 +3509,10 @@ class House extends HTMLElement {
     const light=mix(0x3a4864,0xfdfcf8,day).lerp(new T.Color(0xfbe1c4),warm*day*.5),dark=mix(0x161d2b,0xe0e6df,day).lerp(new T.Color(0xdcc3b0),warm*day*.4);
     this.classList.toggle('night',day<.45);
     $('article').style.background='radial-gradient(ellipse,#'+light.getHexString()+',#'+dark.getHexString()+')';
-    const time=date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-    const compass=['N','NO','O','SO','S','SW','W','NW'][Math.round(az/RAD/45)%8];
+    const time=date.toLocaleTimeString(this.t('de-DE'),{hour:'2-digit',minute:'2-digit'});
+    const compass=['N',this.t('NO'),this.t('O'),this.t('SO'),'S','SW','W','NW'][Math.round(az/RAD/45)%8];
     $('#time').textContent=time;this.overview();
-    $('#sky output').textContent=time+' · '+(deg>0?'Sonne '+Math.round(deg)+'° '+compass:'Nacht');
+    $('#sky output').textContent=time+' · '+(deg>0?this.t('Sonne ')+Math.round(deg)+'° '+compass:this.t('Nacht'));
     $('#sky input').value=this.clock??(date.getHours()*60+date.getMinutes());
     this.editor?.preview?.syncClock?.();
     $('#now').classList.toggle('active',this.clock==null);
@@ -3390,18 +3532,18 @@ class House extends HTMLElement {
   devices(){
     this.usage();
     const h=this.h,$=this.$,out=$('#devices');
-    $('#edit').textContent=this.site?'Außenbeleuchtung zuordnen':'Raum bearbeiten';
+    $('#edit').textContent=this.site?this.t('Außenbeleuchtung zuordnen'):this.t('Raum bearbeiten');
     $('#edit').hidden=!this.renderer||!this.edits||!h?.user?.is_admin;
     if(this.site&&!h)return;
-    const r=this.site?{area:'',extra:[...this.plan[0].outside||[],...Object.values(this.edits?.rooms?.['@garden']?.lights||{})],title:'Außenbereich'}:this.rooms[this.index];
-    if(!this.site)$('#status').textContent=h?'':' · Lokale Vorschau';
+    const r=this.site?{area:'',extra:[...this.plan[0].outside||[],...Object.values(this.edits?.rooms?.['@garden']?.lights||{})],title:this.t('Außenbereich')}:this.rooms[this.index];
+    if(!this.site)$('#status').textContent=h?'':this.t(' · Lokale Vorschau');
     if(this.sync&&!this.site){
       const live=$('#live');
       const add=(id,name,state,enabled)=>live.append(this.row(id,name,state,(h?.states||this.snapshot||{})[id]?.state==='on',!!h&&enabled));
       if(this.sync(h?h.states:(this.snapshot||{}),add,live,r.live))this.draw();
-      if(!h&&this.snapshot)$('#status').textContent=' · Momentaufnahme';
+      if(!h&&this.snapshot)$('#status').textContent=this.t(' · Momentaufnahme');
     }
-    if(!h){out.textContent=r.area?'Vorgesehener HA-Bereich · '+r.area:'Noch kein Bereich zugeordnet';return}
+    if(!h){out.textContent=r.area?this.t('Vorgesehener HA-Bereich · ')+r.area:this.t('Noch kein Bereich zugeordnet');return}
     const area=r.area,fixed=new Set(r.live?(this.plan[0].living||[]).map(([id])=>id):[]);
     this.climate(r);
     const linked=this.appliances.filter(a=>a.room===this.index);
@@ -3416,17 +3558,23 @@ class House extends HTMLElement {
     const added=new Set(r.base&&r.extra!==r.base.extra?r.extra.filter(id=>!r.base.extra?.includes(id)):[]);
     const metered=new Set(this.site?[]:this.consumers(r).map(e=>e.id));
     const all=this.entitiesOf(r).filter(s=>!fixed.has(s.entity_id)&&(added.has(s.entity_id)||!metered.has(s.entity_id))).map(s=>({s,rank:added.has(s.entity_id)&&rank(s)<0?20:rank(s),name:s.attributes.friendly_name||s.entity_id}))
-      .sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
+      .sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,this.t('de-DE')));
     const main=all.filter(e=>e.rank>=0),more=all.filter(e=>e.rank<0);
     // Rebuild only when the set of devices changes. Otherwise a sensor update could swallow a tap.
-    const key=JSON.stringify([this.floor,this.index,h.areas?.[area]?.name,links.map(id=>[id,h.states[id]?.attributes.friendly_name,!!h.states[id]]),linked.map(({item})=>[item.type,item.status,!!h.states[item.status]]),main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
+    const key=JSON.stringify([this.floor,this.index,$('#edit').hidden,h.areas?.[area]?.name,links.map(id=>[id,h.states[id]?.attributes.friendly_name,!!h.states[id]]),linked.map(({item})=>[item.type,item.status,!!h.states[item.status]]),main.map(e=>e.s.entity_id),more.map(e=>e.s.entity_id)]);
     if(key!==this.last){
       this.last=key;this.rows=new Map();
-      out.textContent=r.title||(area?(h.areas?.[area]?.name||area):'Kein Bereich zugeordnet');
-      if(area&&!main.length&&!linked.length&&!links.length)out.append(' · Keine steuerbaren Geräte');
+      out.textContent=r.title||(area?(h.areas?.[area]?.name||area):this.t('Kein Bereich zugeordnet'));
+      if(!area&&!all.length&&!linked.length&&!links.length&&!this.site&&!$('#edit').hidden){
+        const hint=document.createElement('div'),title=document.createElement('strong');
+        hint.id='firstLink';title.textContent=this.t('Erstes Gerät verknüpfen');
+        hint.append(title,this.t('Wähle „Raum bearbeiten“ und suche unter „Geräte“ nach einem Namen. Wähle „Hinzufügen“ und dann „Speichern“. Die Zuordnung gilt für alle.'));
+        out.append(hint)
+      }
+      if(area&&!main.length&&!linked.length&&!links.length)out.append(this.t(' · Keine steuerbaren Geräte'));
       const add=(list,target)=>list.forEach(({s:{entity_id:id},name})=>{const row=this.row(id,name,'',false,true);this.rows.set(id,row);target.append(row)});
       this.applianceRows=linked.map(({item})=>{
-        const row=this.row(item.status,CATALOG[item.type].name,'',false,!!h.states[item.status]);
+        const row=this.row(item.status,this.t(CATALOG[item.type].name),'',false,!!h.states[item.status]);
         row.title=h.states[item.status]?.attributes.friendly_name||item.status;
         out.append(row);return row
       });
@@ -3437,13 +3585,13 @@ class House extends HTMLElement {
       add(main,out);
       if(more.length){
         const box=document.createElement('details'),title=document.createElement('summary');
-        title.textContent='Weitere ('+more.length+')';box.append(title);add(more,box);out.append(box)
+        title.textContent=this.t('Weitere (')+more.length+')';box.append(title);add(more,box);out.append(box)
       }
     }
     for(const id of links){
       const s=h.states[id],cover=id.startsWith('cover.'),pos=cover?coverPosition(s):null;
-      const state=offline(s)?(s?.state==='unknown'?'Unbekannt':'Nicht verfügbar'):
-        cover?(pos===null?h.formatEntityState?.(s)??s.state:Math.round(pos)+' % offen'):s.state==='on'?'Offen':'Geschlossen';
+      const state=offline(s)?(s?.state==='unknown'?this.t('Unbekannt'):this.t('Nicht verfügbar')):
+        cover?(pos===null?h.formatEntityState?.(s)??s.state:Math.round(pos)+this.t(' % offen')):s.state==='on'?this.t('Offen'):this.t('Geschlossen');
       this.rows.get(id).update(state,s?.state==='on'||pos!==null&&pos<100)
     }
     linked.forEach(({item},i)=>{
@@ -3456,7 +3604,7 @@ class House extends HTMLElement {
         const [status,reading]=thermostatReading(h,s),action=climateAction(s);
         row.dataset.action=action||'';
         row.update(status,!!action,reading)
-      }else row.update(isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s))
+      }else row.update(isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+this.t(' % offen'):h.formatEntityState?.(s)??s.state,!!activity(s))
     }
   }
   // Room climate: the sensors chosen for the area in Home Assistant first, then the thermostat.
@@ -3480,10 +3628,121 @@ class House extends HTMLElement {
   }
   climate(r){
     const {t,f}=this.roomClimate(r);
-    this.$('#climate').textContent=[t!==null?temperature(this.h,t):'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
+    this.$('#climate').textContent=[t!==null?temperature(this.h,t):'',f!==null?Math.round(f)+this.t(' % Luftfeuchte'):''].filter(Boolean).join(' · ')
   }
   // One device: the name opens the Home Assistant dialog, lights also get a switch.
+  // Only placed objects have reliable coordinates. Keep the buttons outside
+  // the canvas so tapping one never starts a camera drag or issues a command.
+  rebuildMarkers(){
+    this.closeDevice();
+    const layer=this.$('#markers');layer.replaceChildren();this.markers=[];
+    if(!this.renderer||this.draft||this.site)return;
+    const add=(id,kind,room,piece,item)=>{
+      if(!id||room<0)return;
+      const pos=kind==='tree'?this.treeModel.pos.clone():piece.position.clone();
+      if(kind!=='tree')pos.y+=kind==='light'?(item.height??piece.userData.bulb.position.y):
+        kind==='appliance'?new T.Box3().setFromObject(piece).max.y-piece.position.y:95;
+      const button=document.createElement('button'),tip=document.createElement('span');
+      button.type='button';button.className='devicePin';button.hidden=true;
+      button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>';
+      button.append(tip);layer.append(button);
+      const marker={id,kind,room,item,piece,pos,button,tip};
+      button.onclick=()=>this.showDevice(marker);
+      this.markers.push(marker)
+    };
+    if(this.treeModel){
+      const {room,group}=this.treeModel;
+      add(this.rooms[room].treeLight,'tree',room,group)
+    }
+    for(const {entity,bulb,room} of this.placed)add(entity,'light',this.rooms.indexOf(room),bulb.parent,bulb.parent.userData.item);
+    for(const {item,room,piece} of this.openings){
+      add(item.contact,'open',room,piece,item);add(item.cover,'blind',room,piece,item)
+    }
+    for(const {item,room,piece} of this.appliances)add(item.status,'appliance',room,piece,item);
+    this.refreshMarkers()
+  }
+  refreshMarkers(){
+    if(!this.h||(!this.pins&&!this.device))return;
+    for(const m of this.markers||[]){
+      const s=this.h.states[m.id],a=s?.attributes||{},pos=coverPosition(s);
+      const active=m.kind==='appliance'?applianceState(this.h,m.item):null;
+      m.name=a.friendly_name||m.id;
+      m.status=offline(s)?this.t(s?.state==='unknown'?'Unbekannt':'Nicht verfügbar'):
+        active?active.text:m.kind==='open'?this.t(s.state==='on'?'Offen':'Geschlossen'):
+        m.kind==='blind'&&pos!=null?Math.round(pos)+this.t(' % offen'):
+        ['light','tree'].includes(m.kind)?this.t(s.state==='on'?'An':'Aus')+(s.state==='on'&&Number.isFinite(a.brightness)?' · '+Math.round(a.brightness*100/255)+' %':''):
+        this.h.formatEntityState?.(s)??s.state;
+      const text=m.name+' · '+m.status;
+      if(m.tip.textContent!==text){
+        m.tip.textContent=text;m.button.setAttribute('aria-label',text)
+      }
+      m.button.classList.toggle('on',!offline(s)&&(active?.active||s.state==='on'||m.kind==='blind'&&pos!=null&&pos<100));
+      m.button.classList.toggle('unavailable',offline(s));
+      if(m===this.device)this.updateDevice()
+    }
+  }
+  positionMarkers(cam,w,h,used=[]){
+    const layer=this.$('#markers');
+    layer.hidden=!this.pins||this.site||!!this.draft||this.thermalActive||!this.h;
+    if(layer.hidden)return;
+    const taken=[],seen=new Set(),point=new T.Vector3();
+    for(const m of this.markers||[]){
+      const b=m.button;
+      if(!m.piece.visible||((this.eye||this.card||this.frame)&&m.room!==this.index)||seen.has(m.id)){b.hidden=true;continue}
+      point.copy(m.pos).project(cam);
+      const x=(point.x+1)*w/2,y=(1-point.y)*h/2;
+      if(Math.abs(point.z)>1||x<23||x>w-23||y<0||y>h){b.hidden=true;continue}
+      const dy=[-20,28,-68,76].find(d=>y+d>=25&&y+d<h-26&&
+        !used.some(([u,v,r])=>Math.abs(u-x)<r+24&&Math.abs(v-y-d)<44)&&
+        !taken.some(([u,v])=>Math.abs(u-x)<46&&Math.abs(v-y-d)<46));
+      b.hidden=dy==null;if(b.hidden)continue;
+      taken.push([x,y+dy]);seen.add(m.id);
+      b.style.transform='translate3d('+Math.round(x-22)+'px,'+Math.round(y+dy-22)+'px,0)';
+      b.style.setProperty('--tip-x',Math.max(-100,Math.min(100,Math.max(120,Math.min(w-120,x))-x))+'px');
+      b.classList.toggle('below',y+dy<70)
+    }
+  }
+  closeDevice(){
+    this.device=null;this.$?.('aside')?.classList.remove('deviceOpen')
+  }
+  showDevice(m){
+    if(this.draft||this.site||!this.h)return;
+    if(m.room!==this.index)this.select(m.room);
+    else this.setCard(true);
+    this.device=m;this.refreshMarkers();
+    const aside=this.$('aside');
+    aside.classList.add('deviceOpen');aside.scrollTop=0;
+    this.$('#deviceError').textContent='';
+    this.$('#backRoom').focus({preventScroll:true})
+  }
+  updateDevice(){
+    const m=this.device,s=this.h.states[m.id],a=s?.attributes||{},$=this.$;
+    const disabled=this.connectionState!=='live'||offline(s)||!!m.pending;
+    $('#deviceName').textContent=m.name;
+    $('#deviceStatus').textContent=m.status;
+    $('#deviceRoom').textContent=this.rooms[m.room].label;
+    const light=m.kind==='light'||m.kind==='tree',toggle=$('#deviceToggle');
+    toggle.hidden=!light;toggle.disabled=disabled;
+    toggle.textContent=this.t(s?.state==='on'?'Ausschalten':'Einschalten');
+    const dim=$('#deviceDim');
+    dim.hidden=!light||!m.id.startsWith('light.')||!(Number.isFinite(a.brightness)||a.supported_color_modes?.some(mode=>!['onoff','unknown'].includes(mode)));
+    const range=$('#brightness');range.disabled=disabled;
+    if(this.shadowRoot.activeElement!==range)range.value=Math.max(1,Math.round((a.brightness??255)*100/255));
+    for(const b of this.shadowRoot.querySelectorAll('[data-cover]')){
+      b.hidden=m.kind!=='blind'||!(a.supported_features&Number(b.dataset.cover));b.disabled=disabled
+    }
+  }
+  async deviceAction(service,data={}){
+    const m=this.device;
+    if(!m||m.pending||this.connectionState!=='live'||offline(this.h.states[m.id]))return;
+    m.pending=true;this.updateDevice();this.$('#deviceError').textContent='';
+    try{await this.h.callService(m.id.split('.')[0],service,{entity_id:m.id,...data})}
+    catch{if(this.device===m)this.$('#deviceError').textContent=this.t('Aktion fehlgeschlagen. Prüfe die Verbindung und deine Berechtigungen.')}
+    finally{m.pending=false;if(this.device===m)this.updateDevice()}
+  }
   moreInfo(id){
+    const marker=this.markers?.find(m=>m.id===id&&m.room===this.index)||this.markers?.find(m=>m.id===id);
+    if(marker&&!this.draft){this.showDevice(marker);return}
     this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}))
   }
   row(id,name,state,on,enabled){
@@ -3516,11 +3775,11 @@ class House extends HTMLElement {
       const id=s.entity_id;
       if(!id.startsWith('person.')||this.h.entities?.[id]?.hidden||this.h.entities?.[id]?.hidden_by)continue;
       people.push({id,name:s.attributes.friendly_name||id.slice(7),
-        status:offline(s)?'Unbekannt':s.state==='home'?'Zu Hause':'Abwesend'})
+        status:offline(s)?this.t('Unbekannt'):s.state==='home'?this.t('Zu Hause'):this.t('Abwesend')})
     }
-    const home=people.filter(p=>p.status==='Zu Hause'),unknown=people.filter(p=>p.status==='Unbekannt');
-    const title=home.length?home.length+' zu Hause':unknown.length?'Anwesenheit unklar':'Niemand zu Hause';
-    const detail=active.length?(active.length===1?'1 Raum aktiv':active.length+' Räume aktiv'):'Keine Raummeldungen';
+    const home=people.filter(p=>p.status===this.t('Zu Hause')),unknown=people.filter(p=>p.status===this.t('Unbekannt'));
+    const title=home.length?home.length+this.t(' zu Hause'):unknown.length?this.t('Anwesenheit unklar'):this.t('Niemand zu Hause');
+    const detail=active.length?(active.length===1?this.t('1 Raum aktiv'):active.length+this.t(' Räume aktiv')):this.t('Keine Raummeldungen');
     const dialog=this.$('#presence'),list=this.$('#presenceList');
     const key=JSON.stringify([people,active]);
     if(this.presenceKey!==key||!list.childElementCount){
@@ -3534,22 +3793,22 @@ class House extends HTMLElement {
         b.append(label,value);b.onclick=()=>{dialog.close();action()};list.append(b)
       };
       if(people.length){
-        heading('Personen');
-        for(const p of people.sort((a,b)=>a.name.localeCompare(b.name,'de')))
-          row(p.id,p.name,p.status,p.status==='Zu Hause'?'home':'',()=>this.moreInfo(p.id))
+        heading(this.t('Personen'));
+        for(const p of people.sort((a,b)=>a.name.localeCompare(b.name,this.t('de-DE'))))
+          row(p.id,p.name,p.status,p.status===this.t('Zu Hause')?'home':'',()=>this.moreInfo(p.id))
       }
-      heading('Raumaktivität');
+      heading(this.t('Raumaktivität'));
       for(const {i,j,kind} of active){
         const f=this.plan[i];
-        row(i+'-'+j,f.rooms[j].label+' · '+f.name,kind==='presence'?'Präsenz':'Bewegung',kind,()=>{
+        row(i+'-'+j,f.rooms[j].label+' · '+f.name,kind==='presence'?this.t('Präsenz'):this.t('Bewegung'),kind,()=>{
           if(this.site||this.floor!==i)this.build(i);else if(this.eye)this.leave();
           this.open(j)
         })
       }
-      if(!active.length)list.append('Keine aktive Präsenz- oder Bewegungsmeldung.');
+      if(!active.length)list.append(this.t('Keine aktive Präsenz- oder Bewegungsmeldung.'));
       if(dialog.open&&focus)([...list.querySelectorAll('button')].find(b=>b.dataset.key===focus)||this.$('#presenceClose')).focus({preventScroll:true})
     }
-    return people.length||active.length?[people.length?title:detail,people.length?detail:'Präsenz und Bewegung','presence',{}]:null
+    return people.length||active.length?[people.length?title:detail,people.length?detail:this.t('Präsenz und Bewegung'),'presence',{}]:null
   }
   overview(){
     const h=this.h;if(!h||!this.ready)return;
@@ -3570,19 +3829,19 @@ class House extends HTMLElement {
     }));
     const names=list=>[...new Set(list.map(e=>e.room))].join(', '),cards=[];
     const presence=this.presenceCard(active);if(presence)cards.push(presence);
-    if(lights.length)cards.push([names(lights).includes(',')?'Licht in '+new Set(lights.map(e=>e.room)).size+' Räumen':'Licht an',names(lights),'light',lights[0]]);
+    if(lights.length)cards.push([names(lights).includes(',')?this.t('Licht in ')+new Set(lights.map(e=>e.room)).size+this.t(' Räumen'):this.t('Licht an'),names(lights),'light',lights[0]]);
     if(heating.size){
       const heated=[...heating.values()];
-      cards.push([heated.length===1?'Heizung aktiv':'Heizung in '+heated.length+' Räumen',names(heated),'climate',heated[0]])
+      cards.push([heated.length===1?this.t('Heizung aktiv'):this.t('Heizung in ')+heated.length+this.t(' Räumen'),names(heated),'climate',heated[0]])
     }
-    if(media.length){const {s,room}=media[0],a=s.attributes;cards.push([a.media_title||'Wiedergabe',[a.media_artist,room].filter(Boolean).join(' · '),'media',media[0],a.entity_picture])}
-    if(open.length)cards.push([open.length===1?'Fenster/Tür offen':open.length+' Fenster/Türen offen',names(open),'open',open[0]]);
+    if(media.length){const {s,room}=media[0],a=s.attributes;cards.push([a.media_title||this.t('Wiedergabe'),[a.media_artist,room].filter(Boolean).join(' · '),'media',media[0],a.entity_picture])}
+    if(open.length)cards.push([open.length===1?this.t('Fenster/Tür offen'):open.length+this.t(' Fenster/Türen offen'),names(open),'open',open[0]]);
     const {rooms,sum}=this.house(),grid=(this.energy?.meters||[]).filter(m=>m.type==='grid').map(m=>watts(h.states[m.rate])).filter(v=>v!==null);
     const draw=grid.length?grid.reduce((a,b)=>a+b):sum.w;
     let usage='';
     if(rooms.length&&draw>=1){
       // The watts change constantly. They are written into the existing card further down.
-      usage=showPower(draw)+(grid.length?' Netzbezug':' gemessen');
+      usage=showPower(this.h,draw)+(grid.length?this.t(' Netzbezug'):this.t(' gemessen'));
       cards.push(['',rooms.filter(r=>r.w>=1).slice(0,2).map(r=>r.room).join(', '),'power',{i:rooms[0].i,j:rooms[0].j}])
     }
     const label=()=>{const e=this.$('#cards [data-usage] strong');if(e&&e.textContent!==usage)e.textContent=usage};

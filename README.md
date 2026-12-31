@@ -63,6 +63,16 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Languages, device bubbles and keyboard control · 0.80.0
+
+The panel and the furniture editor follow the language of your Home Assistant profile. German profiles see German, all others see English. Names of rooms, devices and saved views stay as you entered them.
+
+Open **Favorite views** (star, **Lieblingsansichten**) and enable **Device bubbles on the model** (**Geräteblasen im Modell**) to show a round symbol on linked lamps, windows, roller shutters and appliances. Tapping a bubble opens that device in the side panel and does not switch anything. Lights and shutters have their controls there. The setting is off by default and saved in this browser.
+
+If your model contains a Christmas tree, an administrator can link its lights to a plug or light: tap the tree, or open **Edit room → Devices** and choose the entity under **Christmas tree**. The lights on the tree then follow that entity.
+
+Focus the model with Tab, rotate it with the arrow keys and press Home to reset the view. Without WebGL 2, a message points to **Rooms and devices**, where the room controls remain available. If no device is linked yet, the room card leads administrators to the first link.
+
 ## Glass and kiosk refinements · 0.78.1
 
 Kiosk mode keeps the toolbar controls (`#tools`) visible while still hiding the Home Assistant sidebar. Glass styling now applies consistently to room labels, landmarks and camera buttons while preserving active accent highlights (including the temperature map toggle) and presence rings. Reduced transparency disables backdrop blur explicitly.

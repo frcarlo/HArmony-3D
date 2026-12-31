@@ -521,13 +521,14 @@ button.item{width:100%;background:none;text-align:left}button.item[aria-pressed=
 }
 .finish{position:sticky;bottom:-18px;margin:16px -18px -18px;padding:12px 18px 16px;background:linear-gradient(var(--card),var(--card)),var(--card);border-top:1px solid var(--line);z-index:1}
 .finish button{min-height:44px;border-radius:14px;background:var(--fill);font-weight:600}.finish .save{background:var(--accent);color:#fff}.finish button:disabled{opacity:.5;cursor:default}
-.finish p{margin:0 0 8px;color:var(--ink)}figure:focus{outline:none}
+.finish p{margin:0 0 8px;color:var(--ink)}figure:focus:not(:focus-visible){outline:none}
 @container (max-width:559.98px) or ((max-width:759.98px) and (min-height:500px)){.editing #tools{display:flex!important;bottom:calc(46% + 12px)}.catalog{grid-template-columns:repeat(4,1fr)}}
 `;
 
 const FULL='Mehr als 500 eigene oder geänderte Möbelstücke sind nicht möglich.';
 export class Editor{
   constructor(house,helpers){this.house=house;Object.assign(this,helpers);this.tab='devices'}
+  t(text){return this.house.t(text)}
   get room(){return this.house.rooms[this.index]}
   get part(){return this.house.parts[this.index]}
   get draft(){return this.house.draft}
@@ -575,18 +576,18 @@ export class Editor{
   sameRun(item,run){
     const current=this.stripRun(item);
     if(current.length===run.length&&current.every(segment=>run.includes(segment)))return true;
-    this.message='Die verbundenen Abschnitte haben sich geändert. Bitte prüfe die Auswahl.';
+    this.message=this.t('Die verbundenen Abschnitte haben sich geändert. Bitte prüfe die Auswahl.');
     this.render();return false
   }
   stripHeightControls(box,item,run){
     if(run.length<2)return;
     if(run.some(i=>i.locked)){
-      box.append(el('p',{textContent:'Für gemeinsame Änderungen zuerst alle Abschnitte entsperren.'}));return
+      box.append(el('p',{textContent:this.t('Für gemeinsame Änderungen zuerst alle Abschnitte entsperren.')}));return
     }
-    const label='Höhe für alle '+run.length+' Abschnitte (cm)';
+    const label=this.t('Höhe für alle ')+run.length+this.t(' Abschnitte (cm)');
     const input=el('input',{type:'number',min:3,max:300,step:1,required:true,value:item.height});
     input.dataset.focus='runHeight';input.setAttribute('aria-label',label);
-    const apply=el('button',{type:'button',className:'small',textContent:'Übernehmen'});
+    const apply=el('button',{type:'button',className:'small',textContent:this.t('Übernehmen')});
     const update=()=>{apply.disabled=run.every(segment=>segment.height===input.valueAsNumber)};
     input.oninput=update;update();
     apply.onclick=()=>{
@@ -606,7 +607,7 @@ export class Editor{
   stripLightControls(box,item,run){
     if(run.length<2||run.some(i=>i.locked))return;
     const group=el('details',{className:'runLight'},
-      el('summary',{textContent:'Leuchte für alle '+run.length+' Abschnitte'}));
+      el('summary',{textContent:this.t('Leuchte für alle ')+run.length+this.t(' Abschnitte')}));
     const setLight=id=>{
       if(!this.sameRun(item,run))return;
       for(const segment of run){
@@ -616,8 +617,8 @@ export class Editor{
       if(this.preview)this.preview.mode=id?'live':'color';
       this.refresh()
     };
-    this.entityField(group,item,'entity',item.entity?'Andere Leuchte suchen':'Gemeinsame Leuchte suchen',setLight);
-    if(item.entity)group.append(el('button',{className:'plain',textContent:'Alle '+run.length+' Verknüpfungen lösen',onclick:()=>setLight('')}));
+    this.entityField(group,item,'entity',item.entity?this.t('Andere Leuchte suchen'):this.t('Gemeinsame Leuchte suchen'),setLight);
+    if(item.entity)group.append(el('button',{className:'plain',textContent:this.t('Alle ')+run.length+this.t(' Verknüpfungen lösen'),onclick:()=>setLight('')}));
     box.append(group)
   }
   previewTargets(){
@@ -633,12 +634,12 @@ export class Editor{
     const strip=item.type==='strip';
     const bed=!strip&&h.beds(this.index).sort((a,b)=>distance(a)-distance(b))[0];
     if(!strip&&!bed)return;
-    const title=strip?'Streifen ansehen':'Vorschau vom Fußende';
-    const toggle=el('button',{className:'plain',textContent:this.preview?'Zurück zum Grundriss':title,onclick:()=>{
+    const title=strip?this.t('Streifen ansehen'):this.t('Vorschau vom Fußende');
+    const toggle=el('button',{className:'plain',textContent:this.preview?this.t('Zurück zum Grundriss'):title,onclick:()=>{
       if(this.preview)this.endPreview();
       else{
         if(strip&&!h.stripView(item,this.index)){
-          this.message='Kein freier Blick auf den Streifen. Verschiebe ihn ein Stück in den Raum.';this.footer();return
+          this.message=this.t('Kein freier Blick auf den Streifen. Verschiebe ihn ein Stück in den Raum.');this.footer();return
         }
         this.message='';
         this.preview={item,bed,pose:h.cameraPose(),clock:h.clock,color:strip?'#ffca87':'#ce5aff',brightness:100,mode:item.entity?'live':'color'};
@@ -656,11 +657,11 @@ export class Editor{
       group.onchange=()=>{
         preview.single=!group.checked;this.previewTargets();this.previewCamera();this.render();h.activity(true)
       };
-      box.append(el('label',{className:'item'},group,'Alle '+preview.run.length+' Abschnitte testen ('+total+' cm)'));
+      box.append(el('label',{className:'item'},group,this.t('Alle ')+preview.run.length+this.t(' Abschnitte testen (')+total+' cm)'));
       if(!preview.single){
         const camera=el('select');
         preview.run.forEach((segment,i)=>{
-          const option=new Option((i?'Abschnitt '+(i+1):'Auswahl')+' · '+segment.w+' cm',String(i));
+          const option=new Option((i?this.t('Abschnitt ')+(i+1):this.t('Auswahl'))+' · '+segment.w+' cm',String(i));
           camera.add(option)
         });
         camera.value=String(preview.run.indexOf(preview.camera));camera.dataset.focus='previewCamera';
@@ -668,44 +669,44 @@ export class Editor{
           const next=preview.run[Number(camera.value)];
           if(!h.stripView(next,this.index)){
             camera.value=String(preview.run.indexOf(preview.camera));
-            this.message='Kein freier Blick auf diesen Abschnitt.';this.footer();return
+            this.message=this.t('Kein freier Blick auf diesen Abschnitt.');this.footer();return
           }
           this.message='';this.footer();preview.camera=next;this.previewCamera()
         };
-        box.append(el('label',{className:'field'},'Kamerablick',camera),
-          el('p',{textContent:'Der Kamerablick ändert die Auswahl nicht.'}))
+        box.append(el('label',{className:'field'},this.t('Kamerablick'),camera),
+          el('p',{textContent:this.t('Der Kamerablick ändert die Auswahl nicht.')}))
       }
     }
-    const mode=el('select',{},new Option('Testfarbe','color'),new Option('Aus','off'));
+    const mode=el('select',{},new Option(this.t('Testfarbe'),'color'),new Option(this.t('Aus'),'off'));
     if(item.entity)mode.add(new Option('Home Assistant','live'));
     if(!item.entity&&preview.mode==='live')preview.mode='color';
     mode.value=preview.mode;mode.dataset.focus='previewMode';
     mode.onchange=()=>{preview.mode=mode.value;this.render();h.activity(true)};
-    box.append(el('label',{className:'field'},'Lichtvorschau',mode));
+    box.append(el('label',{className:'field'},this.t('Lichtvorschau'),mode));
     if(preview.mode==='color'){
       const color=el('input',{type:'color',value:preview.color});
       const presets=el('div',{className:'testColors',role:'group'});
-      presets.setAttribute('aria-label','Farbvorlagen');
+      presets.setAttribute('aria-label',this.t('Farbvorlagen'));
       const highlight=()=>{
         for(const b of presets.children)b.setAttribute('aria-pressed',String(b.value===preview.color))
       };
       color.oninput=()=>{preview.color=color.value;highlight();h.activity(true)};
-      for(const [title,value] of [['Warmweiß','#ffca87'],['Neutralweiß','#fff4e6'],['Violett','#ce5aff'],['Türkis','#32e0ed']]){
+      for(const [title,value] of [[this.t('Warmweiß'),'#ffca87'],[this.t('Neutralweiß'),'#fff4e6'],[this.t('Violett'),'#ce5aff'],[this.t('Türkis'),'#32e0ed']]){
         const b=el('button',{type:'button',title,value,onclick:()=>{color.value=value;color.oninput()}});
         b.style.setProperty('--swatch',value);b.setAttribute('aria-label',title);presets.append(b)
       }
       highlight();
       const level=el('span',{className:'testLevel'}),slider=el('input',{type:'range',min:0,max:100,step:1,value:preview.brightness});
-      slider.setAttribute('aria-label','Testhelligkeit');
+      slider.setAttribute('aria-label',this.t('Testhelligkeit'));
       const showLevel=()=>{
         level.textContent=preview.brightness+' %';slider.setAttribute('aria-valuetext',level.textContent)
       };
       slider.oninput=()=>{preview.brightness=Number(slider.value);showLevel();h.activity(true)};
       showLevel();
-      box.append(el('label',{className:'field'},'Testfarbe',color),presets,
-        el('label',{className:'field'},'Helligkeit',level,slider))
+      box.append(el('label',{className:'field'},this.t('Testfarbe'),color),presets,
+        el('label',{className:'field'},this.t('Helligkeit'),level,slider))
     }
-    box.append(el('p',{textContent:'Die Vorschau schaltet keine Geräte. Testfarbe und Helligkeit werden nicht gespeichert.'}))
+    box.append(el('p',{textContent:this.t('Die Vorschau schaltet keine Geräte. Testfarbe und Helligkeit werden nicht gespeichert.')}))
   }
   previewCamera(){
     const h=this.house,{bed,camera:item}=this.preview;
@@ -753,9 +754,9 @@ export class Editor{
       this.busy=false;if(h.draft)this.close()
     }catch(error){
       this.busy=false;if(!h.draft)return;
-      this.message={conflict:'Auf einem anderen Gerät wurde inzwischen gespeichert. Bitte abbrechen und die Änderung erneut vornehmen.',
-        storage_failed:'Speichern nicht bestätigt. Bitte Speicher und Protokoll in Home Assistant prüfen.',
-        unauthorized:'Nur Administratoren können speichern.',invalid_format:'Home Assistant hat die Änderungen abgelehnt.'}[error?.code]||'Speichern fehlgeschlagen. Die Änderungen sind noch nicht gesichert.';
+      this.message={conflict:this.t('Auf einem anderen Gerät wurde inzwischen gespeichert. Bitte abbrechen und die Änderung erneut vornehmen.'),
+        storage_failed:this.t('Speichern nicht bestätigt. Bitte Speicher und Protokoll in Home Assistant prüfen.'),
+        unauthorized:this.t('Nur Administratoren können speichern.'),invalid_format:this.t('Home Assistant hat die Änderungen abgelehnt.')}[error?.code]||this.t('Speichern fehlgeschlagen. Die Änderungen sind noch nicht gesichert.');
       this.footer()
     }
   }
@@ -808,7 +809,7 @@ export class Editor{
     const top=this.house.$('aside').scrollTop,active=this.root.getRootNode().activeElement?.dataset?.focus;
     this.filterFurniture=null;
     this.body=el('div');this.foot=el('div',{className:'finish'});
-    const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices','Geräte'],['furniture','Einrichtung'],['room','Raum']].map(([id,name])=>{
+    const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices',this.t('Geräte')],['furniture',this.t('Einrichtung')],['room',this.t('Raum')]].map(([id,name])=>{
       const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.picking=null;this.tab=id;this.selected=null;this.mark();this.render()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
@@ -816,8 +817,8 @@ export class Editor{
       const b=el('button',{type:'button',title,textContent:icon,onclick:()=>this.travel(step)});
       b.setAttribute('aria-label',title);return b
     };
-    this.undo=action('Rückgängig','↶',-1);this.redo=action('Wiederholen','↷',1);
-    this.root.replaceChildren(el('div',{className:'history'},this.undo,this.redo),el('small',{textContent:'Raum bearbeiten'}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
+    this.undo=action(this.t('Rückgängig'),'↶',-1);this.redo=action(this.t('Wiederholen'),'↷',1);
+    this.root.replaceChildren(el('div',{className:'history'},this.undo,this.redo),el('small',{textContent:this.t('Raum bearbeiten')}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
     if(this.tab==='devices')this.devices();
     else if(this.tab==='room')this.roomStyle();
     else this.furniture();
@@ -828,8 +829,8 @@ export class Editor{
     this.commit();this.syncPosition();this.checkpoint();
     const dirty=this.dirty;if(!dirty)this.armed=false;
     this.foot.replaceChildren(...(this.message?[el('p',{textContent:this.message,role:'alert'})]:[]),el('div',{className:'pair'},
-      el('button',{textContent:this.armed?'Wirklich verwerfen?':'Abbrechen',onclick:()=>this.cancel(),disabled:!!this.busy}),
-      el('button',{className:'save',textContent:this.busy?'Speichert …':'Speichern',onclick:()=>this.save(),disabled:!dirty||!!this.busy})))
+      el('button',{textContent:this.armed?this.t('Wirklich verwerfen?'):this.t('Abbrechen'),onclick:()=>this.cancel(),disabled:!!this.busy}),
+      el('button',{className:'save',textContent:this.busy?this.t('Speichert …'):this.t('Speichern'),onclick:()=>this.save(),disabled:!dirty||!!this.busy})))
   }
   selectWall(key){
     this.wall=key;
@@ -843,7 +844,7 @@ export class Editor{
   }
   wallSelector(walls){
     const {pts}=this.part;
-    const select=el('select',{onchange:()=>this.selectWall(select.value)},new Option('Alle Wände · Grundfarbe',''));
+    const select=el('select',{onchange:()=>this.selectWall(select.value)},new Option(this.t('Alle Wände · Grundfarbe'),''));
     select.dataset.focus='wall';
     const svg=(tag,attrs)=>{
       const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -856,10 +857,10 @@ export class Editor{
     const map=svg('svg',{class:'wallPlan',viewBox:'0 0 220 130','aria-hidden':true,width:'100%',height:130});
     map.append(svg('polygon',{points:pts.map(([x,z])=>X(x)+','+Z(z)).join(' '),fill:'currentColor','fill-opacity':.06}));
     walls.forEach(({x,z,a,b,key,nx,nz,len},i)=>{
-      const side=nx===0?nz>0?'Oben':'Unten':nz===0?nx>0?'Links':'Rechts':'Schräg';
+      const side=nx===0?nz>0?this.t('Oben'):this.t('Unten'):nz===0?nx>0?this.t('Links'):this.t('Rechts'):this.t('Schräg');
       const accent=this.room.accents?.[key];
       const option=new Option('',key);
-      option.dataset.detail=side+' · '+Math.round(len)+' cm'+(accent?' · Akzent':'');
+      option.dataset.detail=side+' · '+Math.round(len)+' cm'+(accent?this.t(' · Akzent'):'');
       const name=this.room.wallNames?.[key];
       option.textContent=(i+1)+' · '+(name?name+' · ':'')+option.dataset.detail;
       select.add(option);
@@ -878,9 +879,9 @@ export class Editor{
       map.append(group)
     });
     select.value=this.wall;
-    this.body.append(el('label',{className:'field'},'Wand im Grundriss',select),map);
+    this.body.append(el('label',{className:'field'},this.t('Wand im Grundriss'),select),map);
     if(!this.wall)return;
-    const key=this.wall,number=select.selectedIndex,fallback='Wand '+number;
+    const key=this.wall,number=select.selectedIndex,fallback=this.t('Wand ')+number;
     const input=this.nameInput('wall-name',fallback,32,()=>this.room.wallNames?.[key]||'',name=>{
       const names={...this.room.wallNames};
       if(name)names[key]=name;else delete names[key];
@@ -893,18 +894,18 @@ export class Editor{
       }
       this.checkpoint()
     });
-    this.body.append(el('label',{className:'field'},'Wandname',input))
+    this.body.append(el('label',{className:'field'},this.t('Wandname'),input))
   }
   cameraHeight(){
     const h=this.house,p=this.preview;
     const value=el('span',{className:'testLevel'});
     const slider=el('input',{type:'range',min:5,max:200,step:1});
     slider.dataset.focus='camera-height';
-    slider.setAttribute('aria-label','Kamerahöhe');
+    slider.setAttribute('aria-label',this.t('Kamerahöhe'));
     const choices=el('div',{className:'pair'});
     const change=y=>{h.eye.y=y;p.syncHeight();h.draw()};
     slider.oninput=()=>change(Number(slider.value));
-    for(const [label,height] of [['Sitzen',120],['Stehen',165],['Original',null]]){
+    for(const [label,height] of [[this.t('Sitzen'),120],[this.t('Stehen'),165],['Original',null]]){
       const button=el('button',{className:'small',type:'button',textContent:label,
         onclick:()=>change(height??p.views[p.roomView][2])});
       choices.append(button)
@@ -941,20 +942,20 @@ export class Editor{
       }
       warning.hidden=!inside&&!ahead;
       const reasons={
-        roof:'Die Kamera liegt an oder über der Dachschräge.',
-        ceiling:'Die Kamera liegt an oder über der Decke.',
-        wall:'Die Kamera berührt möglicherweise eine Wand.',
-        interior:'Die Kamera berührt möglicherweise ein Bauteil.',
-        furniture:'Die Kamera liegt möglicherweise in einem Möbelstück.'
+        roof:this.t('Die Kamera liegt an oder über der Dachschräge.'),
+        ceiling:this.t('Die Kamera liegt an oder über der Decke.'),
+        wall:this.t('Die Kamera berührt möglicherweise eine Wand.'),
+        interior:this.t('Die Kamera berührt möglicherweise ein Bauteil.'),
+        furniture:this.t('Die Kamera liegt möglicherweise in einem Möbelstück.')
       };
-      const obstacle=ahead?.building?'Ein Bauteil':'Ein Möbelstück';
-      const location=ahead?.side?' '+ahead.side:'';
-      warning.textContent=ahead?obstacle+' liegt'+location+' etwa '+Math.round(ahead.distance)+' cm vor der Kamera.'+
-        (free==null?' Drehe die Kamera oder wähle eine andere Ansicht.':''):inside?reasons[inside[2]]+
-        (free!=null?'':clearPosition?' Der Blick bleibt versperrt. Drehe die Kamera.':
-          ' Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.'):'';
+      const obstacle=ahead?.building?this.t('Ein Bauteil'):this.t('Ein Möbelstück');
+      const location=ahead?.side?' '+this.t(ahead.side):'';
+      warning.textContent=ahead?obstacle+this.t(' liegt')+location+this.t(' etwa ')+Math.round(ahead.distance)+this.t(' cm vor der Kamera.')+
+        (free==null?this.t(' Drehe die Kamera oder wähle eine andere Ansicht.'):''):inside?reasons[inside[2]]+
+        (free!=null?'':clearPosition?this.t(' Der Blick bleibt versperrt. Drehe die Kamera.'):
+          this.t(' Hier ist keine freie Höhe erkennbar. Wähle eine andere Kamera.')):'';
       suggest.hidden=free==null;
-      suggest.textContent=free==null?'':'Auf '+free+' cm wechseln';
+      suggest.textContent=free==null?'':this.t('Auf ')+free+this.t(' cm wechseln');
       slider.value=String(y);
       value.textContent=Math.round(y)+' cm';
       slider.setAttribute('aria-valuetext',value.textContent)
@@ -963,20 +964,20 @@ export class Editor{
       if(column.angle!==h.angle||column.pitch!==h.pitch||column.fov!==h.lens.fov||column.aspect!==h.lens.aspect)p.syncHeight()
     };
     p.syncHeight();
-    this.body.append(el('label',{className:'field'},'Kamerahöhe',value,slider),choices,warning,suggest)
+    this.body.append(el('label',{className:'field'},this.t('Kamerahöhe'),value,slider),choices,warning,suggest)
   }
   roomPreview(){
     const h=this.house;
     if(!h.model||!h.renderer)return;
     const views=h.tourViews(),preferred=this.room.entryView;
     if(!views.length&&!preferred)return;
-    const entry=el('select',{},new Option('Automatisch',''));
+    const entry=el('select',{},new Option(this.t('Automatisch'),''));
     entry.dataset.focus='room-entry';
     entry.onchange=()=>{
       this.setRoomValue('entryFrame',undefined);
       this.assign('entryView',entry.value||undefined)
     };
-    const camera=el('select',{},new Option('Grundriss',''));
+    const camera=el('select',{},new Option(this.t('Grundriss'),''));
     views.forEach(([name],i)=>{
       const option=new Option(name,String(i)),view=views[i];
       const choice=new Option(name,h.entryKey(view));
@@ -984,7 +985,7 @@ export class Editor{
       camera.add(option);entry.add(choice)
     });
     if(preferred&&![...entry.options].some(o=>o.value===preferred)){
-      const missing=new Option('Nicht verfügbar · Automatisch',preferred);
+      const missing=new Option(this.t('Nicht verfügbar · Automatisch'),preferred);
       missing.disabled=true;entry.add(missing)
     }
     entry.value=preferred||'';
@@ -1003,10 +1004,10 @@ export class Editor{
       }
       this.render()
     };
-    if(views.length)this.body.append(el('label',{className:'field'},'Raumvorschau',camera));
-    this.body.append(el('label',{className:'field'},'Beim Betreten für alle',entry));
+    if(views.length)this.body.append(el('label',{className:'field'},this.t('Raumvorschau'),camera));
+    this.body.append(el('label',{className:'field'},this.t('Beim Betreten für alle'),entry));
     if(this.room.entryFrame){
-      const reset=el('button',{className:'plain',textContent:'Ausschnitt zurücksetzen',onclick:()=>{
+      const reset=el('button',{className:'plain',textContent:this.t('Ausschnitt zurücksetzen'),onclick:()=>{
         this.assign('entryFrame',undefined);
         if(this.preview&&h.entryKey(views[this.preview.roomView])===preferred)this.previewCamera()
       }});
@@ -1014,7 +1015,7 @@ export class Editor{
     }
     if(!this.preview)return;
     this.cameraHeight();
-    const use=el('button',{className:'plain',textContent:'Ausschnitt beim Betreten zeigen',onclick:()=>{
+    const use=el('button',{className:'plain',textContent:this.t('Ausschnitt beim Betreten zeigen'),onclick:()=>{
       const key=h.entryKey(views[this.preview.roomView]);
       const angle=Math.atan2(Math.sin(h.angle),Math.cos(h.angle));
       this.setRoomValue('entryView',key);
@@ -1024,20 +1025,20 @@ export class Editor{
       this.assign('entryFrame',frame)
     }});
     use.dataset.focus='entry-frame';
-    this.body.append(use,el('p',{textContent:'Kamerahöhe, Blickrichtung und Zoom für alle übernehmen. Die Uhrzeit bleibt unverändert.'}));
-    const light=el('select',{},new Option('Aktuelle Uhrzeit',''),new Option('Morgens · 08:00','480'),
-      new Option('Mittags · 12:00','720'),new Option('Abends · 18:00','1080'),new Option('Nachts · 23:00','1380'));
+    this.body.append(use,el('p',{textContent:this.t('Kamerahöhe, Blickrichtung und Zoom für alle übernehmen. Die Uhrzeit bleibt unverändert.')}));
+    const light=el('select',{},new Option(this.t('Aktuelle Uhrzeit'),''),new Option(this.t('Morgens · 08:00'),'480'),
+      new Option(this.t('Mittags · 12:00'),'720'),new Option(this.t('Abends · 18:00'),'1080'),new Option(this.t('Nachts · 23:00'),'1380'));
     light.dataset.focus='room-light';
     this.preview.syncClock=()=>{
       if(light.options.length>5)light.remove(5);
       if(h.clock!=null&&![...light.options].some(o=>o.value===String(h.clock)))
-        light.add(new Option('Eingestellt · '+h.$('#time').textContent,String(h.clock)));
+        light.add(new Option(this.t('Eingestellt · ')+h.$('#time').textContent,String(h.clock)));
       light.value=String(h.clock??'')
     };
     this.preview.syncClock();
     light.onchange=()=>{h.clock=light.value===''?null:Number(light.value);h.sunlight()};
-    this.body.append(el('label',{className:'field'},'Tageslicht testen',light),
-      el('button',{className:'plain',textContent:'Zurück zum Grundriss',onclick:()=>{this.endPreview();this.render()}}))
+    this.body.append(el('label',{className:'field'},this.t('Tageslicht testen'),light),
+      el('button',{className:'plain',textContent:this.t('Zurück zum Grundriss'),onclick:()=>{this.endPreview();this.render()}}))
   }
   roomStyle(){
     this.roomPreview();
@@ -1055,42 +1056,52 @@ export class Editor{
     const picker=el('input',{type:'color',value:current||'#efece3',onchange:()=>change(picker.value)});
     picker.dataset.focus='wall-color';
     const swatches=el('div',{className:'testColors',role:'group'});
-    swatches.setAttribute('aria-label','Wandfarben');
-    for(const [title,value] of [['Creme','#efece3'],['Sand','#c6ab8e'],['Salbei','#92a595'],['Blaugrau','#7c94a7'],['Terrakotta','#bf785f'],['Anthrazit','#494e55']]){
+    swatches.setAttribute('aria-label',this.t('Wandfarben'));
+    for(const [title,value] of [[this.t('Creme'),'#efece3'],['Sand','#c6ab8e'],[this.t('Salbei'),'#92a595'],[this.t('Blaugrau'),'#7c94a7'],[this.t('Terrakotta'),'#bf785f'],[this.t('Anthrazit'),'#494e55']]){
       const b=el('button',{type:'button',title,value,onclick:()=>change(value)});
       b.style.setProperty('--swatch',value);b.setAttribute('aria-label',title);
       b.setAttribute('aria-pressed',String(current===value));swatches.append(b)
     }
-    if(walls.length)this.body.append(el('h3',{textContent:this.wall?'Akzentfarbe':'Wandfarbe'}),swatches,
-      el('label',{className:'field'},'Eigene Farbe',picker),
-      el('button',{className:'plain',disabled:!own,textContent:this.wall?'Akzent entfernen':'Wandfarbe zurücksetzen',onclick:()=>change(undefined)}));
+    if(walls.length)this.body.append(el('h3',{textContent:this.wall?this.t('Akzentfarbe'):this.t('Wandfarbe')}),swatches,
+      el('label',{className:'field'},this.t('Eigene Farbe'),picker),
+      el('button',{className:'plain',disabled:!own,textContent:this.wall?this.t('Akzent entfernen'):this.t('Wandfarbe zurücksetzen'),onclick:()=>change(undefined)}));
     if(r.hideBase)return;
     const floor=el('select',{onchange:()=>this.assign('flooring',floor.value||undefined)},
-      ...[['','Wie im Modell'],['oak','Eiche'],['ash','Esche'],['tile','Fliesen'],['stone','Stein']].map(([value,label])=>new Option(label,value)));
+      ...[['',this.t('Wie im Modell')],['oak',this.t('Eiche')],['ash',this.t('Esche')],['tile',this.t('Fliesen')],['stone',this.t('Stein')]].map(([value,label])=>new Option(label,value)));
     floor.value=r.flooring||'';floor.dataset.focus='flooring';
-    this.body.append(el('label',{className:'field'},'Bodenbelag',floor))
+    this.body.append(el('label',{className:'field'},this.t('Bodenbelag'),floor))
   }
   // ---- Devices
   name(id){return this.house.h.states[id]?.attributes.friendly_name||id}
   areaName(id){return this.house.h.areas?.[id]?.name||id}
   devices(){
-    const h=this.house,r=this.room,areas=Object.values(h.h.areas||{}).sort((a,b)=>a.name.localeCompare(b.name,'de'));
-    const select=el('select',{onchange:()=>this.assign('area',select.value)},new Option('Kein Bereich',''),...areas.map(a=>new Option(a.name,a.area_id)));
-    if(r.area&&!areas.some(a=>a.area_id===r.area))select.append(new Option(r.area+' (nicht vorhanden)',r.area));
+    const h=this.house,r=this.room,areas=Object.values(h.h.areas||{}).sort((a,b)=>a.name.localeCompare(b.name,this.t('de-DE')));
+    const select=el('select',{onchange:()=>this.assign('area',select.value)},new Option(this.t('Kein Bereich'),''),...areas.map(a=>new Option(a.name,a.area_id)));
+    if(r.area&&!areas.some(a=>a.area_id===r.area))select.append(new Option(r.area+this.t(' (nicht vorhanden)'),r.area));
     select.value=r.area||'';select.dataset.focus='area';
     const extra=r.extra||[],fixed=new Set(r.live?(h.plan[0].living||[]).map(([id])=>id):[]);
-    this.body.append(el('label',{className:'field'},'Bereich in Home Assistant',select));
+    this.body.append(el('label',{className:'field'},this.t('Bereich in Home Assistant'),select));
+    if(h.treeModel?.room===this.index||r.treeLight){
+      const plug=el('select',{onchange:()=>this.assign('treeLight',plug.value||undefined)},new Option(this.t('Ohne Verknüpfung'),''));
+      const ids=Object.keys(h.h.states).filter(id=>/^(light|switch)\./.test(id));
+      if(r.treeLight&&!ids.includes(r.treeLight))ids.push(r.treeLight);
+      for(const id of ids.sort((a,b)=>this.name(a).localeCompare(this.name(b),this.t('de-DE')))){
+        plug.add(new Option(this.name(id)+' · '+id,id))
+      }
+      plug.dataset.focus='treeLight';plug.value=r.treeLight||'';
+      this.body.append(el('label',{className:'field'},this.t('Tannenbaum · Steckdose oder Licht'),plug))
+    }
     if(h.roofs?.some(roof=>roof.room===r)){
-      const sensor=el('select',{onchange:()=>this.assign('skylight',sensor.value)},new Option('Automatisch erkennen','auto'),new Option('Kein Kontakt',''));
+      const sensor=el('select',{onchange:()=>this.assign('skylight',sensor.value)},new Option(this.t('Automatisch erkennen'),'auto'),new Option(this.t('Kein Kontakt'),''));
       for(const [id,s] of Object.entries(h.h.states)){
         if(id===r.skylight||id.startsWith('binary_sensor.')&&['window','opening',undefined].includes(s.attributes.device_class))sensor.add(new Option(this.name(id)+' · '+id,id))
       }
       if(r.skylight&&!h.h.states[r.skylight])sensor.add(new Option(r.skylight,r.skylight));
       sensor.value=r.skylight??'auto';sensor.dataset.focus='skylight';
-      this.body.append(el('label',{className:'field'},'Dachfensterkontakt',sensor))
+      this.body.append(el('label',{className:'field'},this.t('Dachfensterkontakt'),sensor))
     }
     const list=h.entitiesOf(r,true).filter(s=>!fixed.has(s.entity_id)&&!extra.includes(s.entity_id))
-      .map(s=>({id:s.entity_id,name:this.name(s.entity_id),rank:this.rank(s)})).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de'));
+      .map(s=>({id:s.entity_id,name:this.name(s.entity_id),rank:this.rank(s)})).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,this.t('de-DE')));
     const row=({id,name})=>{
       const box=el('input',{type:'checkbox',checked:!r.hide.has(id),onchange:()=>{
         const hide=new Set(r.hide);box.checked?hide.delete(id):hide.add(id);this.assign('hide',[...hide])
@@ -1099,22 +1110,22 @@ export class Editor{
     };
     if(list.length){
       const main=list.filter(e=>e.rank>=0),more=list.filter(e=>e.rank<0);
-      this.body.append(el('h3',{textContent:'Im Raum anzeigen'}),...main.map(row));
+      this.body.append(el('h3',{textContent:this.t('Im Raum anzeigen')}),...main.map(row));
       if(more.length){
-        const box=el('details',{open:!!this.more,ontoggle:()=>this.more=box.open},el('summary',{textContent:'Weitere ('+more.length+')'}),...more.map(row));this.body.append(box)
+        const box=el('details',{open:!!this.more,ontoggle:()=>this.more=box.open},el('summary',{textContent:this.t('Weitere (')+more.length+')'}),...more.map(row));this.body.append(box)
       }
-    }else this.body.append(el('p',{textContent:r.area?'In diesem Bereich liegen keine passenden Geräte.':'Noch kein Bereich gewählt.'}));
-    if(fixed.size)this.body.append(el('p',{textContent:'Die fest im Modell eingebauten Wohnzimmergeräte bleiben immer sichtbar.'}));
-    if(extra.length)this.body.append(el('h3',{textContent:'Zusätzlich zugeordnet'}),...extra.map(id=>{
-      const area=!id.includes('.'),name=area?'Bereich '+this.areaName(id):this.name(id);
-      const b=el('button',{className:'small',textContent:'Entfernen',onclick:()=>this.assign('extra',extra.filter(e=>e!==id))});b.setAttribute('aria-label',name+' entfernen');
+    }else this.body.append(el('p',{textContent:r.area?this.t('In diesem Bereich liegen keine passenden Geräte.'):this.t('Noch kein Bereich gewählt.')}));
+    if(fixed.size)this.body.append(el('p',{textContent:this.t('Die fest im Modell eingebauten Wohnzimmergeräte bleiben immer sichtbar.')}));
+    if(extra.length)this.body.append(el('h3',{textContent:this.t('Zusätzlich zugeordnet')}),...extra.map(id=>{
+      const area=!id.includes('.'),name=area?this.t('Bereich ')+this.areaName(id):this.name(id);
+      const b=el('button',{className:'small',textContent:this.t('Entfernen'),onclick:()=>this.assign('extra',extra.filter(e=>e!==id))});b.setAttribute('aria-label',name+this.t(' entfernen'));
       return el('div',{className:'item',title:id},el('span',{textContent:name}),b)
     }));
-    const results=el('div'),search=el('input',{type:'search',placeholder:'Name oder Entitäts-ID',value:this.query,oninput:()=>{this.query=search.value;this.results(results)}});
+    const results=el('div',{'ariaLive':'polite'}),search=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID'),value:this.query,oninput:()=>{this.query=search.value;this.results(results)}});
     search.dataset.focus='search';search.onfocus=()=>search.scrollIntoView({block:'start'});
-    this.body.append(el('h3',{textContent:'Gerät aus einem anderen Bereich'}),search,results);search.setAttribute('aria-label','Gerät suchen');this.results(results);
-    const settings=this.draft.rooms[r.key],keys=['area','extra','hide','skylight'];
-    if(settings&&keys.some(key=>key in settings))this.body.append(el('button',{className:'plain',textContent:'Gerätezuordnung zurücksetzen',onclick:()=>{
+    this.body.append(el('h3',{textContent:this.t('Gerät aus einem anderen Bereich')}),search,results);search.setAttribute('aria-label',this.t('Gerät suchen'));this.results(results);
+    const settings=this.draft.rooms[r.key],keys=['area','extra','hide','skylight','treeLight'];
+    if(settings&&keys.some(key=>key in settings))this.body.append(el('button',{className:'plain',textContent:this.t('Gerätezuordnung zurücksetzen'),onclick:()=>{
       for(const key of keys)delete settings[key];
       if(!Object.keys(settings).length)delete this.draft.rooms[r.key];
       h.applyEdits();this.render()
@@ -1124,22 +1135,22 @@ export class Editor{
     const h=this.house.h,r=this.room,q=this.query.trim().toLowerCase();out.replaceChildren();if(q.length<2)return;
     const known=new Set([...this.house.entitiesOf(r,true).map(s=>s.entity_id),...(r.extra||[]),r.area,...(r.live?(this.house.plan[0].living||[]).map(([id])=>id):[])]);
     const found=[
-      ...Object.values(h.areas||{}).map(a=>({id:a.area_id,name:'Bereich '+a.name,text:a.name})),
+      ...Object.values(h.areas||{}).map(a=>({id:a.area_id,name:this.t('Bereich ')+a.name,text:a.name})),
       ...Object.values(h.entities||{}).filter(e=>h.states[e.entity_id]&&this.isDevice(e,h.states[e.entity_id])).map(e=>{
         const area=e.area_id||h.devices?.[e.device_id]?.area_id,name=this.name(e.entity_id);
-        return {id:e.entity_id,name,text:name+' '+e.entity_id,note:area?this.areaName(area):'Ohne Bereich',rank:this.rank(h.states[e.entity_id])}
+        return {id:e.entity_id,name,text:name+' '+e.entity_id,note:area?this.areaName(area):this.t('Ohne Bereich'),rank:this.rank(h.states[e.entity_id])}
       })
     ].filter(e=>!known.has(e.id)&&q.split(/\s+/).every(w=>e.text.toLowerCase().includes(w)))
-      .sort((a,b)=>((b.rank??0)>=0)-((a.rank??0)>=0)||a.name.localeCompare(b.name,'de'));
+      .sort((a,b)=>((b.rank??0)>=0)-((a.rank??0)>=0)||a.name.localeCompare(b.name,this.t('de-DE')));
     for(const e of found.slice(0,8)){
-      const b=el('button',{className:'small',textContent:'Hinzufügen',onclick:()=>{
+      const b=el('button',{className:'small',textContent:this.t('Hinzufügen'),onclick:()=>{
         this.query='';if(r.hide.has(e.id)){const hide=[...r.hide].filter(id=>id!==e.id);if(hide.length)this.draft.rooms[r.key].hide=hide;else delete this.draft.rooms[r.key].hide}
         this.assign('extra',[...(r.extra||[]),e.id])
-      }});b.setAttribute('aria-label',e.name+' hinzufügen');
+      }});b.setAttribute('aria-label',e.name+this.t(' hinzufügen'));
       out.append(el('div',{className:'item',title:e.id},el('span',{},e.name,e.note?el('small',{textContent:e.note}):null),b))
     }
-    if(!found.length)out.append(el('p',{textContent:'Nichts gefunden.'}));
-    else if(found.length>8)out.append(el('p',{textContent:(found.length-8)+' weitere Treffer, bitte genauer suchen.'}))
+    if(!found.length)out.append(el('p',{textContent:this.t('Nichts gefunden.')}));
+    else if(found.length>8)out.append(el('p',{textContent:(found.length-8)+this.t(' weitere Treffer, bitte genauer suchen.')}))
   }
   // ---- Furniture
   get pieces(){
@@ -1160,26 +1171,26 @@ export class Editor{
     if(same&&k>=0){items.splice(k,1);this.originals.set(piece,item)}
     else if(!same&&k<0){
       if(items.length<500)items.push(item);
-      else{this.message=FULL;Object.assign(item,h.original(piece));delete item.gone;h.place(piece);if(this.stand)this.movePiece(this.stand);h.draw()}
+      else{this.message=this.t(FULL);Object.assign(item,h.original(piece));delete item.gone;h.place(piece);if(this.stand)this.movePiece(this.stand);h.draw()}
     }
   }
-  defaultLabel(item){return item.type==='model'?this.house.fixedOf(item).name:CATALOG[item.type].name}
+  defaultLabel(item){return this.t(item.type==='model'?this.house.fixedOf(item).name:CATALOG[item.type].name)}
   label(item){return item.name||this.defaultLabel(item)}
-  groupLabel(item){return item.groupName||'Gruppe '+item.group}
+  groupLabel(item){return item.groupName||this.t('Gruppe ')+item.group}
   surfaceControls(box,item){
     const model=this.house.fixedOf(item);
     const bases=[...new Set(model?model.parts.filter(p=>!p.shade&&!p.mesh.material.transparent).map(p=>originalTint(this.T,p)):
       CATALOG[item.type].make(item.w,item.d,item).filter(p=>p[0]!=='r'&&surfaceLook(p)!=='glass').map(p=>color(p[7])))];
     if(!bases.length)return;
-    const field=el('details',{className:'runLight surfaces',open:!!this.surfaceOpen},el('summary',{textContent:'Farbe & Material'}));
+    const field=el('details',{className:'runLight surfaces',open:!!this.surfaceOpen},el('summary',{textContent:this.t('Farbe & Material')}));
     field.ontoggle=()=>{if(field.isConnected)this.surfaceOpen=field.open};
     const swatches=el('div',{className:'testColors',role:'group'});
-    swatches.setAttribute('aria-label','Fläche nach Originalfarbe wählen');
+    swatches.setAttribute('aria-label',this.t('Fläche nach Originalfarbe wählen'));
     const picker=el('input',{type:'color'}),look=el('select',{},...[
-      ['original','Original'],['plain','Matt'],['smooth','Glänzend'],['wood','Holz'],['fabric','Stoff'],['metal','Metall']
+      ['original','Original'],['plain',this.t('Matt')],['smooth',this.t('Glänzend')],['wood',this.t('Holz')],['fabric',this.t('Stoff')],['metal',this.t('Metall')]
     ].map(([id,title])=>new Option(title,id)));
     picker.dataset.focus='surface-color';look.dataset.focus='surface-look';
-    const reset=el('button',{className:'plain',textContent:'Fläche zurücksetzen',onclick:()=>change(true)});
+    const reset=el('button',{className:'plain',textContent:this.t('Fläche zurücksetzen'),onclick:()=>change(true)});
     let base=bases.includes(this.surfaceBase)?this.surfaceBase:bases[0];
     const select=value=>{
       base=this.surfaceBase=value;
@@ -1188,23 +1199,23 @@ export class Editor{
       for(const b of swatches.children)b.setAttribute('aria-pressed',String(b.value===base))
     };
     const change=clear=>{
-      if(model&&!this.draft.items.includes(item)&&this.draft.items.length>=500){this.message=FULL;this.footer();select(base);return}
+      if(model&&!this.draft.items.includes(item)&&this.draft.items.length>=500){this.message=this.t(FULL);this.footer();select(base);return}
       const styles={...item.surfaces};
       if(clear||picker.value===base&&look.value==='original')delete styles[base];
       else styles[base]=[picker.value,look.value];
-      if(Object.keys(styles).length>32){this.message='Maximal 32 angepasste Flächen pro Objekt.';this.footer();select(base);return}
+      if(Object.keys(styles).length>32){this.message=this.t('Maximal 32 angepasste Flächen pro Objekt.');this.footer();select(base);return}
       if(Object.keys(styles).length)item.surfaces=styles;else delete item.surfaces;
       this.surfaceOpen=true;this.message='';this.refresh()
     };
     for(const [index,value] of bases.entries()){
-      const title='Fläche '+(index+1)+' · '+value;
+      const title=this.t('Fläche ')+(index+1)+' · '+value;
       const b=el('button',{type:'button',value,title,onclick:()=>select(value)});
       b.style.setProperty('--swatch',item.surfaces?.[value]?.[0]||value);b.setAttribute('aria-label',title);swatches.append(b)
     }
     picker.onchange=look.onchange=()=>change(false);
     select(base);
-    field.append(el('small',{textContent:'Teile mit derselben Originalfarbe ändern sich gemeinsam.'}),swatches,
-      el('div',{className:'pair'},el('label',{className:'field'},'Farbe',picker),el('label',{className:'field'},'Material',look)),reset);
+    field.append(el('small',{textContent:this.t('Teile mit derselben Originalfarbe ändern sich gemeinsam.')}),swatches,
+      el('div',{className:'pair'},el('label',{className:'field'},this.t('Farbe'),picker),el('label',{className:'field'},'Material',look)),reset);
     box.append(field)
   }
   nameInput(key,fallback,maxLength,read,change){
@@ -1229,17 +1240,17 @@ export class Editor{
     return input
   }
   nameField(item){
-    const key=item.group?'groupName':'name',fallback=item.group?'Gruppe '+item.group:this.defaultLabel(item);
+    const key=item.group?'groupName':'name',fallback=item.group?this.t('Gruppe ')+item.group:this.defaultLabel(item);
     const input=this.nameInput(key,fallback,60,()=>item[key]||'',name=>{
       if(item.type==='model'&&!this.draft.items.includes(item)&&this.draft.items.length>=500){
-        input.value=item[key]||'';this.message=FULL;this.footer();return
+        input.value=item[key]||'';this.message=this.t(FULL);this.footer();return
       }
       const targets=item.group?this.draft.items.filter(i=>i.group===item.group&&i.floor===item.floor):[item];
       for(const i of targets){if(name)i[key]=name;else delete i[key]}
       // Preserve the button receiving the click when the field loses focus.
       this.commit();this.checkpoint();
       const title=this.body.querySelector('.selected strong');
-      title.textContent=item.group?this.groupLabel(item)+' · '+this.members(item).length+' Objekte':this.label(item);
+      title.textContent=item.group?this.groupLabel(item)+' · '+this.members(item).length+this.t(' Objekte'):this.label(item);
       for(const row of this.body.querySelectorAll('button.item[aria-pressed=true]')){
         if(item.group)row.querySelector('.group-name').textContent=this.groupLabel(item);
         else{
@@ -1249,7 +1260,7 @@ export class Editor{
       }
       this.filterFurniture?.()
     });
-    return el('label',{className:'field'},item.group?'Gruppenname':'Eigener Name',input)
+    return el('label',{className:'field'},item.group?this.t('Gruppenname'):this.t('Eigener Name'),input)
   }
   lights(){
     const h=this.house,fixed=new Set((h.plan[0].living||[]).map(([id])=>id));
@@ -1265,12 +1276,12 @@ export class Editor{
       this.refresh()
     };
     if(current&&!applyToRun){
-      const unlink=el('button',{className:'small',textContent:'Lösen',onclick:()=>set('')});
-      unlink.setAttribute('aria-label',title+' lösen');
+      const unlink=el('button',{className:'small',textContent:this.t('Lösen'),onclick:()=>set('')});
+      unlink.setAttribute('aria-label',title+this.t(' lösen'));
       box.append(el('h3',{textContent:title}),el('div',{className:'item'},el('span',{},this.name(current),el('small',{textContent:current})),unlink));
       return
     }
-    const input=el('input',{type:'search',placeholder:'Name oder Entitäts-ID'}),results=el('div');
+    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div');
     input.dataset.focus=applyToRun?'runLight':key;
     box.append(el('label',{className:'field'},title,input),results);
     const device=ha.entities?.[item.status]?.device_id;
@@ -1294,10 +1305,10 @@ export class Editor{
         if(score||words[0])matches.push({id,name,score})
       }
       results.replaceChildren();
-      for(const {id,name} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'de')).slice(0,6)){
+      for(const {id,name} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,6)){
         results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:id}))))
       }
-      if(!matches.length&&words[0])results.append(el('small',{textContent:'Keine Treffer'}))
+      if(!matches.length&&words[0])results.append(el('small',{textContent:this.t('Keine Treffer')}))
     };
     input.onfocus=input.oninput=search
   }
@@ -1343,14 +1354,14 @@ export class Editor{
   paste(source){
     if(source?.group)return this.duplicateGroup(source);
     const h=this.house,fail=message=>{this.message=message;this.footer()};
-    if(this.draft.items.length>=500)return fail(FULL);
+    if(this.draft.items.length>=500)return fail(this.t(FULL));
     const item=source?this.template(source):structuredClone(this.clipboard.item);
     if(this.tooManyParts([item]))
-      return fail('Zu viele Einzelteile für eine Modellkopie.');
+      return fail(this.t('Zu viele Einzelteile für eine Modellkopie.'));
     item.floor=h.plan[h.floor].key;
     item.x=source?.x??this.room.x;item.z=source?.z??this.room.y;
     const mounted=CATALOG[item.type].wall&&this.againstWall(item,true);
-    if(!mounted&&!this.settle(item,true,true))return fail('Kein freier Platz für die Kopie. Verschiebe zuerst ein Möbelstück.');
+    if(!mounted&&!this.settle(item,true,true))return fail(this.t('Kein freier Platz für die Kopie. Verschiebe zuerst ein Möbelstück.'));
     this.message='';this.draft.items.push(item);this.selected=item;this.refresh();h.$('aside').scrollTop=0
   }
   positionControls(item){
@@ -1363,7 +1374,7 @@ export class Editor{
         const next={...item,[axis]:round(origin[axis]+value)};
         this.message='';
         if(this.placementCheck(item)(next.x,next.z))this.moveTo(item,next.x,next.z);
-        else this.message='Diese Position liegt außerhalb des Raums.';
+        else this.message=this.t('Diese Position liegt außerhalb des Raums.');
         this.footer()
       },onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}}});
       input.dataset.focus='position-'+axis;
@@ -1372,14 +1383,14 @@ export class Editor{
     const arrows=el('div',{className:'pair'});
     for(const [icon,label,x,z] of [['←','links',-1,0],['↑','oben',0,-1],['↓','unten',0,1],['→','rechts',1,0]]){
       const button=el('button',{type:'button',className:'small',textContent:icon,onclick:()=>this.nudge(item,x,z,1)});
-      button.setAttribute('aria-label','1 cm nach '+label);arrows.append(button)
+      button.setAttribute('aria-label',this.t('1 cm nach ')+this.t(label));arrows.append(button)
     }
     const box=el('details',{className:'runLight position',open:!!this.positionOpen},
       el('summary',{textContent:'Position (cm)'}),
-      el('p',{textContent:'Objektmitte im Grundriss'}),
-      el('div',{className:'pair'},field('x','Von links'),field('z','Von oben')),
-      el('p',{textContent:'Schrittweite 1 cm'}),arrows,
-      el('label',{className:'item'},el('span',{textContent:'Beim Ziehen einrasten'}),
+      el('p',{textContent:this.t('Objektmitte im Grundriss')}),
+      el('div',{className:'pair'},field('x',this.t('Von links')),field('z',this.t('Von oben'))),
+      el('p',{textContent:this.t('Schrittweite 1 cm')}),arrows,
+      el('label',{className:'item'},el('span',{textContent:this.t('Beim Ziehen einrasten')}),
         el('input',{type:'checkbox',checked:this.snapping!==false,onchange:e=>this.snapping=e.target.checked})));
     box.ontoggle=()=>{
       if(!box.isConnected)return;
@@ -1403,7 +1414,7 @@ export class Editor{
     const k=Math.round(this.house.angle/(Math.PI/2))*Math.PI/2,c=Math.round(Math.cos(k)),s=Math.round(Math.sin(k));
     const u=item.x+(x*c+z*s)*n,v=item.z+(z*c-x*s)*n;
     this.message='';
-    if(n===1&&!this.placementCheck(item)(u,v))this.message='In dieser Richtung ist kein ganzer Zentimeter mehr frei.';
+    if(n===1&&!this.placementCheck(item)(u,v))this.message=this.t('In dieser Richtung ist kein ganzer Zentimeter mehr frei.');
     else this.moveTo(item,u,v);
     this.footer()
   }
@@ -1423,14 +1434,14 @@ export class Editor{
     return id
   }
   lockButton(item){
-    const textContent=item.group?(item.locked?'Gruppe entsperren':'Gruppe sperren'):(item.locked?'Entsperren':'Sperren');
+    const textContent=item.group?(item.locked?this.t('Gruppe entsperren'):this.t('Gruppe sperren')):(item.locked?this.t('Entsperren'):this.t('Sperren'));
     const button=el('button',{className:'plain',textContent,onclick:()=>this.toggleLock(item)});
     button.dataset.focus='lock';return button
   }
   toggleLock(item){
     if(this.grab||this.busy)return;
     const items=this.draft.items,lock=!item.locked;
-    if(lock&&items.length>=500&&!items.includes(item)){this.message=FULL;this.footer();return}
+    if(lock&&items.length>=500&&!items.includes(item)){this.message=this.t(FULL);this.footer();return}
     // Include group members even if the source model has changed since the last save.
     const targets=item.group?items.filter(i=>i.floor===item.floor&&i.group===item.group):[item];
     for(const i of targets){
@@ -1440,10 +1451,10 @@ export class Editor{
     this.message='';this.mark();this.render()
   }
   copyControls(item){
-    const duplicate=el('button',{className:item.group?'plain':'small',textContent:item.group?'Gruppe duplizieren':'Duplizieren',onclick:()=>this.paste(item)});
+    const duplicate=el('button',{className:item.group?'plain':'small',textContent:item.group?this.t('Gruppe duplizieren'):this.t('Duplizieren'),onclick:()=>this.paste(item)});
     duplicate.dataset.focus='duplicate';
     if(item.group)return duplicate;
-    const copy=el('button',{className:'small',textContent:'Kopieren',onclick:()=>this.copy()});
+    const copy=el('button',{className:'small',textContent:this.t('Kopieren'),onclick:()=>this.copy()});
     copy.dataset.focus='copy';
     return el('div',{className:'pair copy-actions'},duplicate,copy)
   }
@@ -1455,16 +1466,16 @@ export class Editor{
     const next=members.map(i=>({...i,turn:(i.turn+by+360)%360,
       x:round(x+(i.x-x)*c-(i.z-z)*s),z:round(z+(i.x-x)*s+(i.z-z)*c)}));
     if(!next.every(i=>this.fits(i,i.x,i.z))){
-      this.message='Die gedrehte Gruppe passt hier nicht in den Raum. Verschiebe sie zuerst.';this.footer();return
+      this.message=this.t('Die gedrehte Gruppe passt hier nicht in den Raum. Verschiebe sie zuerst.');this.footer();return
     }
     members.forEach((i,k)=>Object.assign(i,next[k]));
     this.message='';this.refresh()
   }
   duplicateGroup(item){
     const members=this.members(item),fail=message=>{this.message=message;this.footer()};
-    if(this.draft.items.length+members.length>500)return fail(FULL);
+    if(this.draft.items.length+members.length>500)return fail(this.t(FULL));
     const group=this.nextGroup(),copies=members.map(i=>({...this.template(i),floor:i.floor,group,x:i.x,z:i.z}));
-    if(this.tooManyParts(copies))return fail('Zu viele Einzelteile für die Modellkopien.');
+    if(this.tooManyParts(copies))return fail(this.t('Zu viele Einzelteile für die Modellkopien.'));
     // Find one translation for the entire arrangement. Internal overlaps (a rug
     // under a table, for example) are intentional and must survive the copy.
     const pieces=this.pieces,others=pieces.flatMap(i=>this.space(i)),round=n=>Math.round(n*10)/10;
@@ -1480,13 +1491,13 @@ export class Editor{
       this.draft.items.push(...copies);this.selected=copies[members.indexOf(item)];
       this.message='';this.refresh();this.house.$('aside').scrollTop=0;return
     }
-    fail('Kein freier Platz für die ganze Gruppe. Verschiebe zuerst ein Möbelstück.')
+    fail(this.t('Kein freier Platz für die ganze Gruppe. Verschiebe zuerst ein Möbelstück.'))
   }
   groupSelection(){
     const items=[...this.picking];
     if(items.length<2||items.some(i=>i.locked))return;
     if(this.draft.items.length+items.filter(i=>!this.draft.items.includes(i)).length>500){
-      this.message=FULL;this.footer();return
+      this.message=this.t(FULL);this.footer();return
     }
     const id=this.nextGroup();
     for(const i of items){i.group=id;this.commit(i)}
@@ -1508,26 +1519,26 @@ export class Editor{
         const next={...item,turn:(item.turn+by+360)%360};
         this.message='';
         if(item.type!=='strip'){item.turn=next.turn;this.settle(item)}
-        else if(!this.settle(next))this.message='In dieser Richtung ist der Streifen zu lang.';
+        else if(!this.settle(next))this.message=this.t('In dieser Richtung ist der Streifen zu lang.');
         else Object.assign(item,next);
         this.refresh()
       }});
       b.setAttribute('aria-label',label);b.dataset.focus='turn'+by;return b
     };
-    const row=el('div',{className:'pair'},turn(-15,'↺ 15°','15 Grad nach links drehen'),turn(15,'↻ 15°','15 Grad nach rechts drehen'),turn(90,'↻ 90°','90 Grad drehen'));row.style.marginTop='10px';
+    const row=el('div',{className:'pair'},turn(-15,'↺ 15°',this.t('15 Grad nach links drehen')),turn(15,'↻ 15°',this.t('15 Grad nach rechts drehen')),turn(90,'↻ 90°',this.t('90 Grad drehen')));row.style.marginTop='10px';
     return row
   }
   furnitureSearch(sections){
     const normalize=value=>value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
       .replace(/ß/g,'ss').replace(/[-_.\s]+/g,' ').trim();
-    const search=el('input',{type:'search',placeholder:this.picking?'Im Raum suchen':'Raum und Katalog durchsuchen',value:this.furnitureQuery});
-    search.dataset.focus='furniture-search';search.setAttribute('aria-label','Einrichtung durchsuchen');
+    const search=el('input',{type:'search',placeholder:this.picking?this.t('Im Raum suchen'):this.t('Raum und Katalog durchsuchen'),value:this.furnitureQuery});
+    search.dataset.focus='furniture-search';search.setAttribute('aria-label',this.t('Einrichtung durchsuchen'));
     const scope=el('select',{},...[
-      ['all','Alles'],['room','Im Raum'],['catalog','Katalog'],['linked','Verknüpft'],['group','Gruppiert'],['locked','Gesperrt']
+      ['all',this.t('Alles')],['room',this.t('Im Raum')],['catalog',this.t('Katalog')],['linked',this.t('Verknüpft')],['group',this.t('Gruppiert')],['locked',this.t('Gesperrt')]
     ].map(([key,title])=>new Option(title,key)));
     scope.value=this.furnitureScope;scope.dataset.focus='furniture-scope';
-    scope.setAttribute('aria-label','Einrichtung filtern');scope.hidden=!!this.picking;
-    const status=el('small',{role:'status'}),reset=el('button',{className:'small',textContent:'Zurücksetzen'});
+    scope.setAttribute('aria-label',this.t('Einrichtung filtern'));scope.hidden=!!this.picking;
+    const status=el('small',{role:'status'}),reset=el('button',{className:'small',textContent:this.t('Zurücksetzen')});
     const filter=this.filterFurniture=()=>{
       const mode=this.picking?'room':scope.value,query=normalize(search.value),words=query.split(' ');
       const active=!!query||(!this.picking&&mode!=='all');
@@ -1547,12 +1558,12 @@ export class Editor{
         heading.hidden=!matches;
         if(container)container.hidden=!matches;
         if(heading.tagName==='DETAILS'){
-          heading.querySelector('summary').textContent='Aus dem Modell ('+matches+')';
+          heading.querySelector('summary').textContent=this.t('Aus dem Modell (')+matches+')';
           heading.open=!!matches&&(active||!!this.given||this.selected?.type==='model')
         }
         count+=matches
       }
-      status.textContent=count?count+' Treffer':'Keine Treffer';
+      status.textContent=count?count+this.t(' Treffer'):this.t('Keine Treffer');
       status.parentElement.hidden=!active&&count>0;
       reset.hidden=!active
     };
@@ -1571,36 +1582,36 @@ export class Editor{
       if(stack.length>1){
         const select=el('select',{onchange:()=>this.choose(stack[select.selectedIndex],stack)});
         stack.forEach((piece,i)=>select.add(new Option((i+1)+' · '+this.label(piece)+' ('+piece.w+' × '+piece.d+' cm)',i,false,piece===item)));
-        this.body.append(el('label',{className:'overlap'},'Objekte an dieser Stelle',select))
+        this.body.append(el('label',{className:'overlap'},this.t('Objekte an dieser Stelle'),select))
       }
     }
     if(this.picking){
       const count=this.picking.size;
-      this.body.append(el('strong',{textContent:count+' ausgewählt'}),
-        el('p',{textContent:'Im Modell oder in der Liste antippen. Gesperrte Objekte zuerst entsperren und Gruppen auflösen.'}),
+      this.body.append(el('strong',{textContent:count+this.t(' ausgewählt')}),
+        el('p',{textContent:this.t('Im Modell oder in der Liste antippen. Gesperrte Objekte zuerst entsperren und Gruppen auflösen.')}),
         el('div',{className:'pair'},
-          el('button',{className:'plain',textContent:'Zurück',onclick:()=>{this.picking=null;this.choose(null)}}),
-          el('button',{className:'plain',textContent:'Gruppieren',disabled:count<2,onclick:()=>this.groupSelection()})))
+          el('button',{className:'plain',textContent:this.t('Zurück'),onclick:()=>{this.picking=null;this.choose(null)}}),
+          el('button',{className:'plain',textContent:this.t('Gruppieren'),disabled:count<2,onclick:()=>this.groupSelection()})))
     }else if(!this.preview&&!item?.group&&!item?.locked&&all.filter(i=>!i.group&&!i.locked).length>1){
-      this.body.append(el('button',{className:'plain',textContent:'Mehrere auswählen',onclick:()=>{
+      this.body.append(el('button',{className:'plain',textContent:this.t('Mehrere auswählen'),onclick:()=>{
         this.picking=new Set(item?[item]:[]);this.choose(null)
       }}))
     }
     if(this.clipboard&&!this.preview&&!this.picking){
-      const paste=el('button',{className:'plain',textContent:this.label(this.clipboard.item)+' einfügen',onclick:()=>this.paste()});
+      const paste=el('button',{className:'plain',textContent:this.label(this.clipboard.item)+this.t(' einfügen'),onclick:()=>this.paste()});
       paste.dataset.focus='paste';this.body.append(paste)
     }
     if(item?.locked){
       this.body.append(el('div',{className:'selected'},
-        el('strong',{textContent:(item.group?this.groupLabel(item):this.label(item))+' · Gesperrt'}),
+        el('strong',{textContent:(item.group?this.groupLabel(item):this.label(item))+this.t(' · Gesperrt')}),
         this.lockButton(item),this.copyControls(item)))
     }else if(item?.group){
       const members=this.members(item);
       this.body.append(el('div',{className:'selected'},
-        el('strong',{textContent:this.groupLabel(item)+' · '+members.length+' Objekte'}),this.nameField(item),
-        el('p',{textContent:'Position bezogen auf „'+this.label(item)+'“. Zum Verschieben ein Gruppenmitglied ziehen.'}),
+        el('strong',{textContent:this.groupLabel(item)+' · '+members.length+this.t(' Objekte')}),this.nameField(item),
+        el('p',{textContent:this.t('Position bezogen auf „')+this.label(item)+this.t('“. Zum Verschieben ein Gruppenmitglied ziehen.')}),
         this.lockButton(item),this.positionControls(item),this.turnControls(item),this.copyControls(item),
-        el('button',{className:'plain',textContent:'Gruppe auflösen',onclick:()=>this.ungroup()})))
+        el('button',{className:'plain',textContent:this.t('Gruppe auflösen'),onclick:()=>this.ungroup()})))
     }else if(item){
       const type=CATALOG[item.type],box=el('div',{className:'selected'},el('strong',{textContent:this.label(item)}));
       if(!this.preview)box.append(this.nameField(item),this.lockButton(item),this.copyControls(item),this.positionControls(item));
@@ -1623,8 +1634,8 @@ export class Editor{
           input.dataset.focus=key;return el('label',{className:'field'},label,input)
         };
         const {mask,square,tiles,radius,height}=mosaicLayout(item),tall=mask.length===10;
-        box.append(el('div',{className:'pair'},dimension('w','Breite (cm)',30,tall?90:180),dimension('height','Mitte (cm)',60,220)));
-        const shape=el('select',{},new Option('Waben','13'),new Option('Quadrate','15'),new Option('S-Form · 10 Waben','10'));
+        box.append(el('div',{className:'pair'},dimension('w',this.t('Breite (cm)'),30,tall?90:180),dimension('height',this.t('Mitte (cm)'),60,220)));
+        const shape=el('select',{},new Option(this.t('Waben'),'13'),new Option(this.t('Quadrate'),'15'),new Option(this.t('S-Form · 10 Waben'),'10'));
         shape.value=String(mask.length);shape.dataset.focus='shape';
         shape.onchange=()=>{
           item.pattern='1'.repeat(Number(shape.value));
@@ -1640,16 +1651,16 @@ export class Editor{
             item.pattern=next;this.refresh()
           }});
           button.dataset.focus='tile'+i;
-          button.setAttribute('aria-label','Lichtfeld '+(i+1));button.setAttribute('aria-pressed',String(on));
+          button.setAttribute('aria-label',this.t('Lichtfeld ')+(i+1));button.setAttribute('aria-pressed',String(on));
           button.disabled=on&&mask.indexOf('1')===mask.lastIndexOf('1');
           Object.assign(button.style,{width:192*radius/item.w+'%',left:50+100*x/item.w+'%',top:50-100*y/height+'%'});
           map.append(button)
         });
-        box.append(el('label',{className:'field'},'Form',shape),el('h3',{textContent:mask.split('1').length-1+' von '+mask.length+' Feldern · '+Math.round(height)+' cm hoch'}),
-          el('p',{textContent:'Felder antippen, um das Muster zu ändern. Beim Formwechsel werden alle Felder eingeblendet.'}),map);
-        this.entityField(box,item,'entity','Leuchtet mit');
-        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
-        h.beds(this.index).forEach((bed,n)=>box.append(el('button',{className:'plain',textContent:'Über dem Kopfende'+(n?' '+(n+1):''),onclick:()=>this.alignWall(item,bed)})))
+        box.append(el('label',{className:'field'},this.t('Form'),shape),el('h3',{textContent:mask.split('1').length-1+this.t(' von ')+mask.length+this.t(' Feldern · ')+Math.round(height)+this.t(' cm hoch')}),
+          el('p',{textContent:this.t('Felder antippen, um das Muster zu ändern. Beim Formwechsel werden alle Felder eingeblendet.')}),map);
+        this.entityField(box,item,'entity',this.t('Leuchtet mit'));
+        box.append(el('button',{className:'plain',textContent:this.t('An der nächsten Wand ausrichten'),onclick:()=>this.alignWall(item)}));
+        h.beds(this.index).forEach((bed,n)=>box.append(el('button',{className:'plain',textContent:this.t('Über dem Kopfende')+(n?' '+(n+1):''),onclick:()=>this.alignWall(item,bed)})))
       }else if(item.type==='strip'){
         this.previewControls(box,item);
         const dimension=(key,label,min,max)=>{
@@ -1662,56 +1673,56 @@ export class Editor{
               // Keep the start anchored when extending a run around a corner.
               const next=this.stripAt(item,item.turn,(value-item.w)/2,value);
               if(this.fits(next,next.x,next.z))Object.assign(item,next);
-              else this.message='Zu wenig Platz am Ende. Verschiebe oder drehe den Streifen.'
+              else this.message=this.t('Zu wenig Platz am Ende. Verschiebe oder drehe den Streifen.')
             }
             this.refresh()
           }});
           input.dataset.focus=key;return el('label',{className:'field'},label,input)
         };
-        box.append(el('div',{className:'pair'},dimension('w','Länge (cm)',10,600),dimension('height','Höhe (cm)',3,300)));
+        box.append(el('div',{className:'pair'},dimension('w',this.t('Länge (cm)'),10,600),dimension('height',this.t('Höhe (cm)'),3,300)));
         const run=this.stripRun(item);
         this.stripHeightControls(box,item,run);
-        this.entityField(box,item,'entity',run.length>1?'Leuchte dieses Abschnitts':'Leuchtet mit');
+        this.entityField(box,item,'entity',run.length>1?this.t('Leuchte dieses Abschnitts'):this.t('Leuchtet mit'));
         this.stripLightControls(box,item,run);
-        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}));
+        box.append(el('button',{className:'plain',textContent:this.t('An der nächsten Wand ausrichten'),onclick:()=>this.alignWall(item)}));
         if(!this.preview)box.append(
-          el('h3',{textContent:'Am markierten Ende weiterführen'}),
-          el('div',{className:'pair'},...[-90,90].map(by=>el('button',{className:'small',textContent:by<0?'↰ Links':'↱ Rechts',onclick:()=>this.extendStrip(item,by)}))),
-          el('button',{className:'plain',textContent:'Anderes Ende wählen',onclick:()=>{item.turn=(item.turn+180)%360;this.refresh()}}))
-      }else box.append(el('div',{className:'pair'},size('w','Breite (cm)'),size('d','Tiefe (cm)')));
+          el('h3',{textContent:this.t('Am markierten Ende weiterführen')}),
+          el('div',{className:'pair'},...[-90,90].map(by=>el('button',{className:'small',textContent:by<0?this.t('↰ Links'):this.t('↱ Rechts'),onclick:()=>this.extendStrip(item,by)}))),
+          el('button',{className:'plain',textContent:this.t('Anderes Ende wählen'),onclick:()=>{item.turn=(item.turn+180)%360;this.refresh()}}))
+      }else box.append(el('div',{className:'pair'},size('w',this.t('Breite (cm)')),size('d',this.t('Tiefe (cm)'))));
       if(type.opening){
         if(item.type!=='blind'){
-          this.entityField(box,item,'contact',item.type==='door'?'Türkontakt':'Fensterkontakt');
+          this.entityField(box,item,'contact',item.type==='door'?this.t('Türkontakt'):this.t('Fensterkontakt'));
           const hinge=el('input',{type:'checkbox',checked:!!item.right,onchange:()=>{
             if(hinge.checked)item.right=true;else delete item.right;this.refresh()
           }});
-          box.append(el('label',{className:'item'},hinge,'Anschlag rechts'))
+          box.append(el('label',{className:'item'},hinge,this.t('Anschlag rechts')))
         }
-        if(item.type!=='door')this.entityField(box,item,'cover','Rollladen');
-        box.append(el('button',{className:'plain',textContent:'An der nächsten Wand ausrichten',onclick:()=>this.alignWall(item)}))
+        if(item.type!=='door')this.entityField(box,item,'cover',this.t('Rollladen'));
+        box.append(el('button',{className:'plain',textContent:this.t('An der nächsten Wand ausrichten'),onclick:()=>this.alignWall(item)}))
       }
       if(APPLIANCES.has(item.type)){
-        this.entityField(box,item,'status','Betriebszustand');
-        if(item.status)this.entityField(box,item,'remaining','Restlaufzeit oder Endzeit (optional)')
+        this.entityField(box,item,'status',this.t('Betriebszustand'));
+        if(item.status)this.entityField(box,item,'remaining',this.t('Restlaufzeit oder Endzeit (optional)'))
       }
       if(type.lamp&&item.type!=='strip'&&item.type!=='mosaic'){
         const ids=this.lights();if(item.entity&&!ids.includes(item.entity))ids.push(item.entity);
-        const select=el('select',{onchange:()=>{if(select.value)item.entity=select.value;else delete item.entity;this.refresh()}},new Option('Ohne Verknüpfung',''),...ids.map(id=>new Option(this.name(id),id)));
-        select.value=item.entity||'';select.dataset.focus='entity';box.append(el('label',{className:'field'},'Leuchtet mit',select))
+        const select=el('select',{onchange:()=>{if(select.value)item.entity=select.value;else delete item.entity;this.refresh()}},new Option(this.t('Ohne Verknüpfung'),''),...ids.map(id=>new Option(this.name(id),id)));
+        select.value=item.entity||'';select.dataset.focus='entity';box.append(el('label',{className:'field'},this.t('Leuchtet mit'),select))
       }
-      const remove=el('button',{className:'plain',textContent:'Entfernen',onclick:()=>this.remove(item)});
+      const remove=el('button',{className:'plain',textContent:this.t('Entfernen'),onclick:()=>this.remove(item)});
       box.append(this.turnControls(item),remove);
-      if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:'Wie im Modell',onclick:()=>{delete item.surfaces;Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
+      if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:this.t('Wie im Modell'),onclick:()=>{delete item.surfaces;Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
       this.body.append(box)
     }
     if(this.preview)return;
-    if(!this.picking&&!item?.locked)this.body.append(el('p',{textContent:all.length?'Zum Verschieben ziehen. Bei überlappenden Objekten antippen und oben auswählen. Mit zwei Fingern zoomen.':'Ein Möbelstück antippen, um es in den Raum zu stellen.'}));
+    if(!this.picking&&!item?.locked)this.body.append(el('p',{textContent:all.length?this.t('Zum Verschieben ziehen. Bei überlappenden Objekten antippen und oben auswählen. Mit zwei Fingern zoomen.'):this.t('Ein Möbelstück antippen, um es in den Raum zu stellen.')}));
     const sections=[];this.furnitureSearch(sections);
     const row=(i,k)=>{
-      const b=el('button',{className:'item',onclick:()=>this.picking?this.pick(i):this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+' cm · Höhe '+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?' · geändert':'')})));
+      const b=el('button',{className:'item',onclick:()=>this.picking?this.pick(i):this.choose(i===this.selected?null:i)},el('span',{},this.label(i),el('small',{textContent:(i.type==='strip'?i.w+this.t(' cm · Höhe ')+i.height+' cm':i.w+' × '+i.d+' cm')+[i.entity,i.status,i.contact,i.cover].filter(Boolean).map(id=>' · '+this.name(id)).join('')+(i.type==='model'&&this.draft.items.includes(i)?this.t(' · geändert'):'')})));
       b.firstChild.append(el('small',{className:'kind',hidden:!i.name,textContent:this.defaultLabel(i)}));
       if(i.group)b.firstChild.append(el('small',{className:'group-name',textContent:this.groupLabel(i)}));
-      if(i.locked)b.firstChild.append(el('small',{textContent:'Gesperrt'}));
+      if(i.locked)b.firstChild.append(el('small',{textContent:this.t('Gesperrt')}));
       b.disabled=!!(this.picking&&(i.group||i.locked));
       b.setAttribute('aria-pressed',this.picking?this.picking.has(i):i===item||!!i.group&&i.group===item?.group);b.dataset.focus=i.type+k;return b
     };
@@ -1722,7 +1733,7 @@ export class Editor{
       if(heading.tagName==='DETAILS'){heading.append(...nodes);this.body.append(heading)}
       else this.body.append(heading,...nodes)
     };
-    if(pieces.length)list(pieces,el('h3',{textContent:'Eigene Einrichtung in diesem Raum'}),'room',row);
+    if(pieces.length)list(pieces,el('h3',{textContent:this.t('Eigene Einrichtung in diesem Raum')}),'room',row);
     if(given.length){
       const box=el('details',{},el('summary'));
       box.ontoggle=()=>{if(box.isConnected&&!this.furnitureQuery&&(this.picking||this.furnitureScope==='all'))this.given=box.open};
@@ -1730,25 +1741,25 @@ export class Editor{
     }
     if(this.picking){this.filterFurniture();return}
     const gone=this.draft.items.filter(i=>i.gone&&h.fixedOf(i)&&this.containsPoint(this.part.pts,...i.from));
-    if(gone.length)list(gone,el('h3',{textContent:'Entfernt'}),'removed',i=>{
-      const b=el('button',{className:'small',textContent:'Zurückholen',onclick:()=>{delete i.gone;Object.assign(i,h.original(h.fixedOf(i)));this.selected=i;this.refresh()}});
-      b.setAttribute('aria-label',this.label(i)+' '+i.w+' × '+i.d+' cm zurückholen');
+    if(gone.length)list(gone,el('h3',{textContent:this.t('Entfernt')}),'removed',i=>{
+      const b=el('button',{className:'small',textContent:this.t('Zurückholen'),onclick:()=>{delete i.gone;Object.assign(i,h.original(h.fixedOf(i)));this.selected=i;this.refresh()}});
+      b.setAttribute('aria-label',this.label(i)+' '+i.w+' × '+i.d+this.t(' cm zurückholen'));
       return el('div',{className:'item'},el('span',{},this.label(i),el('small',{textContent:i.w+' × '+i.d+' cm'})),b)
     });
     for(const [title,ids] of GROUPS){
-      const heading=el('h3',{textContent:title}),container=el('div',{className:'catalog',lang:'de'});
+      const heading=el('h3',{textContent:this.t(title)}),container=el('div',{className:'catalog'});
       const entries=ids.map(id=>{
         const type=CATALOG[id],node=el('button',{onclick:()=>this.add(id)});node.innerHTML=thumbnail(type);
-        node.append(type.name.replace(/^(Doppel|Handtuch|Kaffee|Gefrier|Saug|Spül(?=m)|Dunst)|(tisch|schrank|maschine|lampe|körper)$/g,(part,start)=>start?part+'\u00ad':'\u00ad'+part));
+        node.append(this.t(type.name).replace(/^(Doppel|Handtuch|Kaffee|Gefrier|Saug|Spül(?=m)|Dunst)|(tisch|schrank|maschine|lampe|körper)$/g,(part,start)=>start?part+'\u00ad':'\u00ad'+part));
         node.dataset.focus='add-'+id;container.append(node);
-        return {node,description:title+' '+type.name}
+        return {node,description:this.t(title)+' '+this.t(type.name)}
       });
       sections.push({heading,container,entries,kind:'catalog'});this.body.append(heading,container)
     }
     this.filterFurniture()
   }
   add(id){
-    if(this.draft.items.length>=500){this.message=FULL;this.footer();return}
+    if(this.draft.items.length>=500){this.message=this.t(FULL);this.footer();return}
     this.message='';
     const {w,d,lamp}=CATALOG[id],h=this.house,r=this.room,item={floor:h.plan[h.floor].key,type:id,x:Math.round(r.x),z:Math.round(r.y),turn:0,w,d};
     if(id==='strip'||id==='mosaic')item.height=lamp;
@@ -1759,8 +1770,8 @@ export class Editor{
     if(id==='mosaic'&&h.beds(this.index).length){
       this.draft.items.push(item);this.selected=item;this.alignWall(item,h.beds(this.index)[0]);h.$('aside').scrollTop=0;return
     }
-    if(CATALOG[id].on){if(!this.onTop(item)){this.settle(item,true);this.message='Keine freie Abstellfläche gefunden. Das Stück steht auf dem Boden und lässt sich auf ein Möbel ziehen.'}}
-    else if((CATALOG[id].free||!this.againstWall(item))&&!this.settle(item,true))this.message='Kein freier Platz in diesem Raum. Das Stück überschneidet sich mit anderen Möbeln.';
+    if(CATALOG[id].on){if(!this.onTop(item)){this.settle(item,true);this.message=this.t('Keine freie Abstellfläche gefunden. Das Stück steht auf dem Boden und lässt sich auf ein Möbel ziehen.')}}
+    else if((CATALOG[id].free||!this.againstWall(item))&&!this.settle(item,true))this.message=this.t('Kein freier Platz in diesem Raum. Das Stück überschneidet sich mit anderen Möbeln.');
     this.draft.items.push(item);this.selected=item;this.refresh();h.$('aside').scrollTop=0
   }
   stripAt(item,turn,offset,w){
@@ -1768,14 +1779,14 @@ export class Editor{
     return {...item,turn,w,x:round(item.x+offset*Math.cos(turn*RAD)),z:round(item.z+offset*Math.sin(turn*RAD))}
   }
   extendStrip(item,by){
-    if(this.draft.items.length>=500){this.message=FULL;this.footer();return}
+    if(this.draft.items.length>=500){this.message=this.t(FULL);this.footer();return}
     const end=this.stripAt(item,item.turn,item.w/2,item.w),turn=(item.turn+by+360)%360;
     for(let w=Math.min(120,item.w);w>=10;w--){
       const next=this.stripAt(end,turn,w/2,w);
       if(!this.fits(next,next.x,next.z))continue;
       this.message='';this.draft.items.push(next);this.selected=next;this.refresh();return
     }
-    this.message='Hier ist kein Platz für die Ecke. Wähle die andere Richtung oder das andere Ende.';this.footer()
+    this.message=this.t('Hier ist kein Platz für die Ecke. Wähle die andere Richtung oder das andere Ende.');this.footer()
   }
   remove(item){
     if(item.locked)return;
@@ -1790,7 +1801,7 @@ export class Editor{
       if(this.house.stripView(this.preview.camera,this.index))this.previewCamera();
       else{
         this.endPreview();
-        this.message='Kein freier Blick auf den Streifen. Die Änderung bleibt im Entwurf.'
+        this.message=this.t('Kein freier Blick auf den Streifen. Die Änderung bleibt im Entwurf.')
       }
     }
     this.mark();this.render();this.house.activity(true)
@@ -1868,7 +1879,7 @@ export class Editor{
         if((!best||distance<best.distance)&&this.fits({...item,...spot},spot.x,spot.z))best={spot,distance}
       }
     });
-    this.message=best?'':'Keine passende Wand gefunden.';
+    this.message=best?'':this.t('Keine passende Wand gefunden.');
     if(best)Object.assign(item,best.spot);
     this.refresh()
   }

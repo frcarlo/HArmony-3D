@@ -23,7 +23,7 @@ test('public demo with simulated Home Assistant states', async t => {
     if (url.origin === 'http://demo.test') {
       if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body:
         '<style>body{margin:0}</style><script type="module" src="/panel.js"></script>'});
-      if (['/panel.js', '/three.js', '/editor.js'].includes(url.pathname)) {
+      if (['/panel.js', '/three.js', '/editor.js', '/language.js'].includes(url.pathname)) {
         if (url.pathname !== '/panel.js' && url.searchParams.get('v') !== version) errors.push(url.href);
         return route.fulfill({contentType: 'text/javascript', body:
           await readFile(new URL('frontend' + url.pathname, component))});
@@ -498,6 +498,103 @@ test('public demo with simulated Home Assistant states', async t => {
     assert.deepEqual(await page.evaluate(() => [writes,h.edits.rooms,h.edits.items]), [1,backup.rooms,backup.items]);
     await page.evaluate(() => { h.$('#favorites').close(); h.h.user.is_admin = false; h.favorites(); });
     assert.equal(await page.locator('#furnishingTransfer').isVisible(), false);
+  });
+  for(const lang of ['en','de'])await t.test('first device link and keyboard navigation in '+lang,async()=>{
+    const en=lang==='en';
+    await page.evaluate(async ({floors,lang})=>{
+      document.body.replaceChildren();
+      window.h=document.createElement('harmony-house');
+      document.body.append(h);
+      const id='light.demo';
+      window.db={rooms:{},items:[],revision:1};
+      h.hass={language:lang,user:{is_admin:true},config:{},areas:{},devices:{},
+        entities:{[id]:{entity_id:id}},states:{[id]:{entity_id:id,state:'on',attributes:{friendly_name:'Schatten'}}},
+        callWS:async data=>{
+          if(data.type==='harmony_3d/edits/save')window.db={...data,revision:2};
+          return data.type.startsWith('harmony_3d/')?structuredClone(window.db):{}
+        }};
+      h.panel={config:{floors}};await h.loading;
+    },{floors,lang});
+    const fig=page.locator('figure');
+    await fig.focus();
+    const angle=await page.evaluate(()=>h.angle);
+    await fig.press('ArrowRight');
+    assert.ok(await page.evaluate(()=>h.angle)>angle);
+    await fig.press('Home');
+    assert.equal(await page.evaluate(()=>h.flight),null);
+    assert.equal(await page.locator('#info').getAttribute('aria-label'),en?'Rooms and devices':'Räume und Geräte');
+    await page.locator('#info').press('Enter');
+    assert.equal(await page.locator('#firstLink strong').textContent(),en?'Link your first device':'Erstes Gerät verknüpfen');
+    await page.locator('#edit').click({timeout:3000});
+    assert.equal(await page.locator('[data-focus="tab-devices"]').textContent(),en?'Devices':'Geräte');
+    await page.locator('[data-focus="tab-furniture"]').click({timeout:3000});
+    assert.equal(await page.locator('[data-focus="add-bed"]').textContent().then(s=>s.replaceAll('\u00ad','')),en?'Double bed':'Doppelbett');
+    await page.locator('[data-focus="tab-devices"]').click();
+    await page.locator('[data-focus="search"]').fill('light.demo');
+    await page.getByRole('button',{name:en?'Schatten add':'Schatten hinzufügen',exact:true}).click({timeout:3000});
+    await page.locator('#editor .save').click({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>Object.values(db.rooms)[0].extra),['light.demo']);
+    assert.equal(await page.locator('#firstLink').count(),0);
+    assert.equal(await page.locator('#devices .switch').getAttribute('aria-label'),'Schatten');
+    await page.evaluate(()=>{h.hass={...h.h,language:h.h.language==='en'?'de':'en'}});
+    assert.equal(await page.locator('#info').getAttribute('aria-label'),en?'Räume und Geräte':'Rooms and devices');
+  });
+  await t.test('device bubbles open a local panel and only explicit actions call HA',async()=>{
+    await page.evaluate(async data=>{
+      document.body.replaceChildren();window.h=await makeDemo(data);
+      window.sent=[];window.popups=0;
+      h.addEventListener('hass-more-info',()=>window.popups++);
+      h.h.callService=async(...args)=>sent.push(args);
+      h.h.states['cover.studio'].attributes.supported_features=11;
+      h.hass={...h.h,language:'en'};
+    },floors);
+    assert.equal(await page.locator('#markers').isVisible(),false);
+    await page.locator('#bookmark').click();
+    await page.locator('#pins').check();
+    await page.locator('#viewsClose').click();
+    const lamp=page.locator('.devicePin[aria-label^="light.studio"]');
+    await lamp.click({timeout:3000});
+    assert.equal(await page.locator('#deviceName').textContent(),'light.studio');
+    assert.equal(await page.locator('#deviceStatus').textContent(),'On · 63 %');
+    assert.deepEqual(await page.evaluate(()=>[popups,sent]),[0,[]]);
+    await page.locator('#deviceToggle').click({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>sent),[['light','toggle',{entity_id:'light.studio'}]]);
+    await page.evaluate(()=>{h.h.states['light.studio'].state='off';h.update()});
+    assert.equal(await page.locator('#deviceStatus').textContent(),'Off');
+    await page.evaluate(()=>h.hass={...h.h,connected:false});
+    assert.ok(await page.locator('#deviceToggle').isDisabled());
+    await page.evaluate(()=>h.hass={...h.h,connected:true,states:{...h.h.states}});
+    await page.locator('#backRoom').click({timeout:3000});
+    assert.ok(await page.locator('#devices').isVisible());
+    await page.locator('#close').click();
+    await page.locator('.devicePin[aria-label^="cover.studio"]').click({timeout:3000});
+    await page.locator('[data-cover="8"]').click({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>sent[1]),['cover','stop_cover',{entity_id:'cover.studio'}]);
+    await page.locator('#close').click();
+    await page.locator('.devicePin[aria-label^="binary_sensor.window"]').click({timeout:3000});
+    assert.equal(await page.locator('#deviceStatus').textContent(),'Closed');
+    assert.equal(await page.locator('#deviceToggle').isVisible(),false);
+    await page.locator('#close').click();
+    await page.evaluate(()=>{h.$('#pins').click()});
+  });
+  await t.test('missing WebGL explains how to reach room controls',async()=>{
+    const fallback=await page.evaluate(async data=>{
+      document.body.replaceChildren();
+      const get=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        return type.startsWith('webgl')?null:get.call(this,type,...args)
+      };
+      try{
+        window.h=document.createElement('harmony-house');document.body.append(h);
+        h.hass={language:'en',states:{},entities:{},areas:{},devices:{},user:{}};
+        h.panel={config:{floors:data}};await h.loading;
+        h.$('#info').click();
+        return [h.$('#webglError').textContent,h.$('aside').classList.contains('deviceOpen'),h.card,h.$('#edit').hidden];
+      }finally{HTMLCanvasElement.prototype.getContext=get}
+    },floors);
+    assert.match(fallback[0],/WebGL 2.*Rooms and devices/);
+    assert.deepEqual(fallback.slice(1),[false,true,true]);
+    if(errors.at(-1)?.includes('Error creating WebGL context'))errors.pop();
   });
   assert.deepEqual(errors, []);
 });

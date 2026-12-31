@@ -6,6 +6,7 @@ const data = {
   floors: JSON.parse(read('example.json')),
   version: JSON.parse(read('manifest.json')).version,
   three: read('frontend/three.js'),
+  language: read('frontend/language.js'),
   editor: read('frontend/editor.js'),
   panel: read('frontend/panel.js')
 };
@@ -25,8 +26,8 @@ async function run(data) {
       output.textContent += '\nZurück im Vordergrund. Ansicht prüfen.';
     }
   });
-  const urls = {three:source(data.three), editor:source(data.editor)};
-  const code = data.panel.replace(/'\.\/(three|editor)\.js[^']*'/g, (_,name) => "'"+urls[name]+"'");
+  const urls = {three:source(data.three), editor:source(data.editor), language:source(data.language)};
+  const code = data.panel.replace(/'\.\/(three|editor|language)\.js[^']*'/g, (_,name) => "'"+urls[name]+"'");
   await import(source(code));
   button.disabled = false;
   button.onclick = async () => {

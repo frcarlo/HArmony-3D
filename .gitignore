@@ -29,3 +29,4 @@
 !/tests/fixture.js
 !/tests/benchmark.mjs
 !/tests/README.md
+!/tests/test_backup.py

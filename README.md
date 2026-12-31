@@ -63,6 +63,14 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Back up and restore furnishings · 0.72.0
+
+As a Home Assistant administrator, open the star menu and expand **Einrichtung sichern und wiederherstellen**. Choose **Sichern** to download a versioned JSON file with saved furniture, materials, room settings and device assignments across all floors. Keep it private because it includes room boundaries and entity IDs. Keep the original house model separately and use the separate favorites export for saved views.
+
+Before restoring, save a copy of the current furnishings. Choose **Datei prüfen** to validate a backup of up to 8 MB against the current floor layout. Review the counts and missing devices or areas. Missing links are preserved. Incompatible room layouts and invalid entries block restoration.
+
+**Einrichtung ersetzen** replaces all saved edits for every user. **Abbrechen** leaves the current setup untouched. If another user saves after the preview, review the file again before restoring. Reload other open panels after a successful restore.
+
 ## Reproducible browser tests · 0.71.0
 
 The [test guide](tests/README.md) covers camera redraws, heatmap updates, simulated device changes and toolbar layout. It also explains how to build a standalone phone and tablet benchmark from the public two-room example. The tests run separately from the Home Assistant integration.

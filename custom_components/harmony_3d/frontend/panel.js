@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.71.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.71.0';
+import * as T from './three.js?v=0.72.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.72.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1440,6 +1440,13 @@ class House extends HTMLElement {
     #favorites.modifying :is(#viewSettings,#savedViews),#favorites.sorting :is(form,#viewSettings){display:none}
     #favorites #sortViews{width:100%;color:var(--accent);font-weight:600}
     #favorites:is(.sorting,.modifying) #viewTransfer{display:none}
+    #favorites:is(.sorting,.modifying) #furnishingTransfer{display:none}
+    #furnishingTransfer summary{font-weight:600;color:var(--ink)}
+    #furnishingTransfer p,#furnishingStatus{font-size:13px;line-height:1.45}
+    #furnishingStatus{white-space:pre-line;overflow-wrap:anywhere;margin:10px 0}
+    #furnishingTransfer>div:first-of-type{display:flex;gap:6px}
+    #furnishingTransfer>div button{flex:1}
+    #favorites #restoreFurnishing{background:#a3382c;color:white;margin-top:6px}
     #viewTransfer{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
     #viewTransfer summary{line-height:36px;color:var(--ink);font-weight:600;justify-content:space-between}
     #viewTransfer summary::after{content:"";width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -1490,7 +1497,14 @@ class House extends HTMLElement {
     <div><button id="exportViews">Exportieren</button><button id="importViews">Datei wählen</button></div>
     <input id="viewFile" type="file" accept=".json,application/json" hidden>
     <div id="transferStatus" role="status"></div><ul id="transferList"></ul>
-    <button id="applyViews" hidden>Ansichten hinzufügen</button></details></dialog>
+    <button id="applyViews" hidden>Ansichten hinzufügen</button></details>
+    <details id="furnishingTransfer" hidden><summary>Einrichtung sichern und wiederherstellen</summary>
+    <p>Enthält Möbel, Raumgrenzen und Gerätezuordnungen aller Etagen. Datei privat aufbewahren. Hausmodell und Lieblingsansichten separat sichern.</p>
+    <div><button id="exportFurnishing">Sichern</button><button id="importFurnishing">Datei prüfen</button></div>
+    <input id="furnishingFile" type="file" accept=".json,application/json" hidden>
+    <div id="furnishingStatus" role="status"></div>
+    <button id="cancelFurnishing" hidden>Abbrechen</button>
+    <button id="restoreFurnishing" hidden>Einrichtung ersetzen</button></details></dialog>
     <dialog id="gardenLights" aria-labelledby="gardenTitle"><h2 id="gardenTitle">Außenbeleuchtung</h2>
     <p>Wähle die Lichtquelle für jeden Bereich. Die Zuordnung schaltet keine Leuchten.</p>
     <div id="gardenFields"></div><div role="alert"></div>
@@ -2500,6 +2514,99 @@ class House extends HTMLElement {
     const view=this.savedViews().views.find(v=>v.start===true);
     if(view&&!this.draft)this.restoreView(view,true)
   }
+  furnishingTransfer(dialog){
+    const $=this.$,section=$('#furnishingTransfer'),file=$('#furnishingFile');
+    const status=$('#furnishingStatus'),apply=$('#restoreFurnishing'),cancel=$('#cancelFurnishing');
+    const download=$('#exportFurnishing'),choose=$('#importFurnishing');
+    section.hidden=!this.h?.user?.is_admin||!this.h.callWS||!this.edits;
+    if(section.hidden)return;
+    const format='harmony-3d-furnishing',version=1,limit=8*1024*1024;
+    const layout=this.plan.map(f=>[f.key,f.rooms.map(r=>[r.key,r.points])]);
+    const roomsByKey=new Set(this.plan.flatMap(f=>f.rooms.map(r=>r.key)));
+    if(this.plan[0].site)roomsByKey.add('@garden');
+    let pending=null,token=0;
+    const reset=(message='')=>{
+      token++;pending=null;file.value='';status.textContent=message;
+      apply.hidden=cancel.hidden=true;choose.disabled=download.disabled=false
+    };
+    section.open=false;reset();
+    dialog.onclose=()=>reset();
+    cancel.onclick=()=>reset('Abgebrochen. Die Einrichtung bleibt unverändert.');
+    download.onclick=async()=>{
+      reset('Sicherung wird erstellt …');
+      const request=token;
+      try{
+        const {rooms,items}=await this.h.callWS({type:'harmony_3d/edits/get'});
+        if(request!==token||!dialog.open)return;
+        const blob=new Blob([JSON.stringify({format,version,layout,rooms,items})],{type:'application/json'});
+        if(blob.size>limit){reset('Die Sicherung überschreitet 8 MB.');return}
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);link.download='HArmony-3D-Einrichtung.json';
+        link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        reset('Sicherung erstellt. '+items.length+' Einrichtungseinträge.')
+      }catch{if(request===token)reset('Einrichtung konnte nicht geladen werden.')}
+    };
+    choose.onclick=()=>{reset();file.click()};
+    file.onchange=async()=>{
+      const selected=file.files[0];reset();if(!selected)return;
+      if(selected.size>limit){reset('Die Datei überschreitet 8 MB.');return}
+      const request=token;
+      status.textContent='Sicherung wird geprüft …';
+      try{
+        const data=JSON.parse(await selected.text());
+        if(request!==token||!dialog.open)return;
+        if(data?.format!==format||data.version!==version){
+          reset('Unbekanntes Sicherungsformat oder nicht unterstützte Version.');return
+        }
+        if(!Array.isArray(data.items)||
+           !data.rooms||typeof data.rooms!=='object'||Array.isArray(data.rooms))throw Error();
+        const missing=Object.keys(data.rooms).filter(k=>!roomsByKey.has(k));
+        for(const item of data.items){
+          if(!this.plan.some(f=>f.key===item.floor))missing.push(item.floor);
+          if(typeof item.type!=='string'||!Object.hasOwn(CATALOG,item.type))throw Error()
+        }
+        if(missing.length){reset('Fehlende Räume oder Etagen: '+[...new Set(missing)].join(', '));return}
+        if(JSON.stringify(data.layout)!==JSON.stringify(layout)){
+          reset('Die Etagen oder Raumgrenzen passen nicht zum aktuellen Modell.');return
+        }
+        const {rooms,items,revision,room_count,item_count}=await this.h.callWS({
+          type:'harmony_3d/edits/preview',rooms:data.rooms,items:data.items
+        });
+        if(request!==token||!dialog.open)return;
+        const links=new Set();
+        for(const room of Object.values(rooms)){
+          for(const id of [room.area,room.skylight,...(room.extra||[]),...(room.hide||[]),...Object.values(room.lights||{})])if(id)links.add(id)
+        }
+        for(const item of items)for(const id of [item.entity,item.contact,item.cover,item.status,item.remaining])if(id)links.add(id);
+        const unknown=[...links].filter(id=>id.includes('.')?!this.h.states[id]:!this.h.areas?.[id]);
+        status.textContent='Aktuell: '+room_count+' Raumzuordnungen, '+item_count+' Einrichtungseinträge.\n'+
+          'Sicherung: '+Object.keys(rooms).length+' Raumzuordnungen, '+items.length+' Einrichtungseinträge.\n'+
+          (unknown.length?'Fehlende Geräte oder Bereiche bleiben verknüpft: '+unknown.join(', ')+'\n':'')+
+          'Die Sicherung ersetzt die gesamte Einrichtung auf allen Etagen für alle Nutzer.';
+        pending={revision,rooms,items};apply.hidden=cancel.hidden=false;
+        cancel.focus()
+      }catch(error){
+        if(request===token)reset(error?.code==='invalid_storage'?'Gespeicherte Einrichtung nicht lesbar.':
+          'Sicherung ungültig oder Prüfung fehlgeschlagen. Es wurde nichts gespeichert.')
+      }
+    };
+    apply.onclick=async()=>{
+      if(!pending||!dialog.open)return;
+      const reviewed=pending;reset('Wiederherstellung läuft …');
+      const request=token;
+      choose.disabled=download.disabled=true;
+      try{
+        this.edits=await this.h.callWS({type:'harmony_3d/edits/save',...reviewed})
+      }catch(error){
+        if(request===token)reset(error?.code==='conflict'?
+          'Die Einrichtung wurde inzwischen geändert. Bitte die Datei erneut prüfen.':
+          'Speichern fehlgeschlagen. Bitte den aktuellen Stand prüfen.');
+        return
+      }
+      if(request===token)reset('Einrichtung wiederhergestellt.');
+      if(this.ready&&!this.draft)this.applyEdits()
+    }
+  }
   favorites(){
     if(!this.renderer||this.draft)return;
     cancelAnimationFrame(this.flight);
@@ -2606,7 +2713,7 @@ class House extends HTMLElement {
       persist(views.map(v=>({...v,start:start.value===v.name})));
       render()
     };
-    mode(null);render();
+    mode(null);render();this.furnishingTransfer(dialog);
     dialog.onkeydown=e=>e.stopPropagation();
     this.$('#viewsClose').onclick=()=>dialog.close();
     dialog.querySelector('form').onsubmit=e=>{

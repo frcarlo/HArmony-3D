@@ -292,6 +292,33 @@ def async_register(hass):
         connection.send_result(msg["id"], data)
 
     @websocket_api.websocket_command({
+        vol.Required("type"): "harmony_3d/edits/preview",
+        vol.Required("rooms"): dict,
+        vol.Required("items"): list,
+    })
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def preview(hass, connection, msg):
+        """Check an import without writing. Bind confirmation to the reviewed revision."""
+        try:
+            clean = validate_edits(msg["rooms"], msg["items"])
+        except (ValueError, TypeError, OverflowError):
+            connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Invalid edits")
+            return
+        async with edits.lock:
+            try:
+                current = await edits.load()
+            except (ValueError, KeyError, TypeError):
+                connection.send_error(msg["id"], "invalid_storage", "Stored edits cannot be read")
+                return
+            connection.send_result(msg["id"], {
+                "revision": current["revision"],
+                "room_count": len(current["rooms"]),
+                "item_count": len(current["items"]),
+                **clean,
+            })
+
+    @websocket_api.websocket_command({
         vol.Required("type"): "harmony_3d/edits/save",
         vol.Required("revision"): int,
         vol.Required("rooms"): dict,
@@ -320,4 +347,5 @@ def async_register(hass):
         connection.send_result(msg["id"], data)
 
     websocket_api.async_register_command(hass, get)
+    websocket_api.async_register_command(hass, preview)
     websocket_api.async_register_command(hass, save)

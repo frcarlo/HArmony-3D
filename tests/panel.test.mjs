@@ -112,5 +112,68 @@ test('public demo with simulated Home Assistant states', async t => {
       }
     }
   });
+  await t.test('furnishing export, preview, cancel, conflict and restore', async () => {
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(() => {
+      h.edits.rooms['Demo|Studio'] = {flooring:'oak', extra:['sensor.missing']};
+      h.edits.items[1].surfaces = {'#8397a0':['#baba00','fabric']};
+      window.saved = structuredClone(h.edits);
+      window.writes = 0;
+      h.h.callWS = async msg => {
+        if (msg.type === 'harmony_3d/edits/get') return structuredClone(saved);
+        const {rooms, items, revision} = msg;
+        if (msg.type === 'harmony_3d/edits/preview') {
+          if (items.some(item => item.w < 5)) throw {code:'invalid_format'};
+          return {revision:saved.revision, room_count:Object.keys(saved.rooms).length,
+            item_count:saved.items.length, rooms, items};
+        }
+        if (msg.type === 'harmony_3d/edits/save') {
+          if (revision !== saved.revision) throw {code:'conflict'};
+          writes++;
+          saved = {revision:revision+1, rooms, items};
+          return structuredClone(saved);
+        }
+        return {};
+      };
+      h.favorites();
+    });
+    await page.locator('#furnishingTransfer summary').click();
+    const download = page.waitForEvent('download');
+    await page.locator('#exportFurnishing').click();
+    const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    assert.equal(backup.version, 1);
+    assert.ok(!('revision' in backup));
+    await page.evaluate(() => { saved.items = []; saved.rooms = {}; saved.revision++; });
+    const restore = page.locator('#restoreFurnishing');
+    const status = page.locator('#furnishingStatus');
+    const load = async data => {
+      await page.locator('#furnishingFile').setInputFiles({
+        name: 'test.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(data))
+      });
+    };
+    for (const bad of [{...backup,version:2}, {...backup,layout:[]},
+      {...backup,rooms:{'Demo|Missing':{}}}, {...backup,items:[{...backup.items[0],w:-1}]}]) {
+      await load(bad);
+      await page.locator('#furnishingStatus').filter({hasText:/ungültig|passen nicht|Fehlende Räume|Sicherungsformat/}).waitFor();
+      assert.equal(await restore.isVisible(), false);
+    }
+    await load(backup);
+    await restore.waitFor();
+    assert.match(await status.textContent(), /sensor.missing/);
+    await page.locator('#cancelFurnishing').click();
+    assert.equal(await page.evaluate(() => writes), 0);
+    await load(backup);
+    await restore.waitFor();
+    await page.evaluate(() => saved.revision++);
+    await restore.click();
+    assert.match(await status.textContent(), /inzwischen geändert/);
+    assert.equal(await page.evaluate(() => writes), 0);
+    await load(backup);
+    await restore.click();
+    assert.match(await status.textContent(), /wiederhergestellt/);
+    assert.deepEqual(await page.evaluate(() => [writes,h.edits.rooms,h.edits.items]), [1,backup.rooms,backup.items]);
+    await page.evaluate(() => { h.$('#favorites').close(); h.h.user.is_admin = false; h.favorites(); });
+    assert.equal(await page.locator('#furnishingTransfer').isVisible(), false);
+  });
   assert.deepEqual(errors, []);
 });

@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.67.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.67.0';
+import * as T from './three.js?v=0.68.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.68.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -19,6 +19,8 @@ const ICONS={
   light:'<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2M9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9z"/>',
   media:'<path d="M8 5v14l11-7z"/>',
   climate:'<path d="M12 2c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.6 1.4-4.2 2.6-5.3.2 2 1.1 3.2 2.4 3.6C11 8 11 5 12 2z"/>',
+  cooling:'<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4M17 19l-1-4 4-1M4 14l4 1-1 4M17 5l-1 4 4 1"/>',
+  drying:'<path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13zm-4 13h8v2H8z"/>',
   fan:'<g id="b"><path d="M12 10.5c-1.2-2.4-1.4-6 1.2-7.4 2.5-1.3 4.2 2 2 4.6z"/></g><use href="#b" transform="rotate(120 12 12)"/><use href="#b" transform="rotate(240 12 12)"/><circle cx="12" cy="12" r="2"/>',
   motion:'<path d="M3 5a13 13 0 0 1 13 13h-2A11 11 0 0 0 3 7zm0 5a8 8 0 0 1 8 8H9a6 6 0 0 0-6-6zm0 5a3 3 0 0 1 3 3H3zM3 1a17 17 0 0 1 17 17h-2A15 15 0 0 0 3 3z"/>',
   presence:'<circle cx="12" cy="6" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2z"/>',
@@ -86,13 +88,42 @@ function applianceState(h,item){
   return {text:time?label+' · '+time:label,active,time}
 }
 
+// A selected HVAC mode is not evidence that the thermostat is delivering heat.
+function climateAction(s){
+  if(offline(s)||s.state==='off')return null;
+  switch(s.attributes.hvac_action){
+    case 'heating':return 'climate';
+    case 'cooling':return 'cooling';
+    case 'drying':return 'drying';
+    default:return null
+  }
+}
+function temperature(h,value){
+  return value.toLocaleString('de-DE',{maximumFractionDigits:1})+' '+(h.config?.unit_system?.temperature||'°C')
+}
+function thermostatReading(h,s){
+  if(offline(s))return [s.state==='unknown'?'Unbekannt':'Nicht verfügbar',''];
+  const a=s.attributes,action=climateAction(s);
+  const status=action==='climate'?'Heizt':action==='cooling'?'Kühlt':action==='drying'?'Entfeuchtet':
+    s.state==='off'||a.hvac_action==='off'?'Aus':a.hvac_action==='idle'?'Bereit':
+    s.state==='heat'?'Heizmodus':h.formatEntityState?.(s)??s.state;
+  const readings=[];
+  if(Number.isFinite(a.current_temperature))readings.push('Ist '+temperature(h,a.current_temperature));
+  if(s.state!=='off'){
+    if(Number.isFinite(a.temperature))readings.push('Soll '+temperature(h,a.temperature));
+    else if(Number.isFinite(a.target_temp_low)&&Number.isFinite(a.target_temp_high))
+      readings.push('Soll '+temperature(h,a.target_temp_low)+' – '+temperature(h,a.target_temp_high))
+  }
+  return [status,readings.join(' · ')]
+}
+
 // Which entity states count as an active device, and under which badge.
 function activity(s){
   const [domain]=s.entity_id.split('.'),a=s.attributes||{},on=s.state==='on';
   if(isBlind(s)&&coverPosition(s)!==null&&coverPosition(s)<100)return 'blind';
   if(domain==='light')return on&&'light';
   if(domain==='media_player')return s.state==='playing'&&'media';
-  if(domain==='climate')return ['heating','cooling','drying'].includes(a.hvac_action)&&'climate';
+  if(domain==='climate')return climateAction(s);
   if(domain==='fan'||domain==='humidifier')return on&&'fan';
   if(domain==='vacuum')return s.state==='cleaning'&&'vacuum';
   if(domain==='binary_sensor'&&on){
@@ -1324,6 +1355,11 @@ class House extends HTMLElement {
     .row{display:flex;align-items:center;gap:10px;min-height:46px;border-top:1px solid var(--line);color:var(--ink);font-size:14px}
     .row>button:first-child{flex:1;min-width:0;min-height:46px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0;background:none;text-align:left;overflow-wrap:anywhere}
     .row button:disabled{cursor:default}.row b{font-weight:500;color:var(--soft);text-align:right;flex:none;max-width:55%}.row.on b{color:var(--on)}
+    .row.thermostat>button:first-child{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:9px 0}
+    .thermostat b{max-width:none}.thermostat small{grid-column:1/-1;font-variant-numeric:tabular-nums}
+    .thermostat small:empty{display:none}
+    figure svg.cooling,figure svg.drying,.thermostat[data-action=cooling] b,.thermostat[data-action=drying] b{color:#3281af;fill:currentColor!important}
+    figure .active svg.cooling,figure .active svg.drying{color:white}
     .switch{flex:none;width:46px;height:28px;border-radius:14px;background:var(--line);padding:3px;transition:background .2s}
     .switch::before{content:'';display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .2s}
     .switch[aria-checked=true]{background:#e0a02a}.switch[aria-checked=true]::before{transform:translateX(18px)}.switch:disabled{opacity:.4}
@@ -2678,7 +2714,7 @@ class House extends HTMLElement {
         label.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>');
         label.firstChild.classList.add(kind);label.firstChild.style.fill=kind==='light'?'var(--on)':kind==='climate'?'#d0612b':'var(--soft)'
       }
-      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt/kühlt',fan:'Lüfter',presence:'Präsenz',motion:'Bewegung',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
+      label.title=Object.entries(found).map(([k,n])=>n+'× '+{blind:'Rollladen teilweise oder ganz geschlossen',light:'Licht an',media:'Wiedergabe',climate:'Heizt',cooling:'Kühlt',drying:'Entfeuchtet',fan:'Lüfter',presence:'Präsenz',motion:'Bewegung',open:'Geöffnet',vacuum:'Saugt'}[k]).join(', ');
       const cycles=running.get(j);
       if(cycles){
         const badge=document.createElement('span');badge.className='cycle';
@@ -2721,10 +2757,11 @@ class House extends HTMLElement {
   }
   summary(found={}){
     const out=this.$('#summary');out.replaceChildren();if(this.site)return;
-    const words={blind:['Rollladen (teilweise) zu','Rollläden (teilweise) zu'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['heizt','heizen'],fan:['Lüfter','Lüfter'],presence:['Präsenz','Präsenz'],motion:['Bewegung','Bewegung'],open:['offen','offen'],vacuum:['saugt','saugen']};
+    const words={blind:['Rollladen (teilweise) zu','Rollläden (teilweise) zu'],light:['Licht an','Lichter an'],media:['Wiedergabe','Wiedergaben'],climate:['Thermostat heizt','Thermostate heizen'],cooling:['Gerät kühlt','Geräte kühlen'],drying:['Gerät entfeuchtet','Geräte entfeuchten'],fan:['Lüfter','Lüfter'],presence:['Präsenz','Präsenz'],motion:['Bewegung','Bewegung'],open:['offen','offen'],vacuum:['saugt','saugen']};
     for(const kind of Object.keys(ICONS).filter(k=>found[k])){
       const n=found[kind],tag=document.createElement('span');
       tag.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[kind]+'</svg>';
+      if(kind==='cooling'||kind==='drying')tag.style.color='var(--soft)';
       tag.append((kind==='presence'||kind==='motion'?'':n+' ')+words[kind][n>1?1:0]);out.append(tag)
     }
   }
@@ -2919,7 +2956,14 @@ class House extends HTMLElement {
       const {text,active}=applianceState(h,item);
       this.applianceRows[i].update(text,active)
     });
-    for(const {s} of all)this.rows.get(s.entity_id).update(isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s))
+    for(const {s} of all){
+      const row=this.rows.get(s.entity_id);
+      if(s.entity_id.startsWith('climate.')){
+        const [status,reading]=thermostatReading(h,s),action=climateAction(s);
+        row.dataset.action=action||'';
+        row.update(status,!!action,reading)
+      }else row.update(isBlind(s)&&coverPosition(s)!==null?Math.round(coverPosition(s))+' % offen':h.formatEntityState?.(s)??s.state,!!activity(s))
+    }
   }
   // Room climate: the sensors chosen for the area in Home Assistant first, then the thermostat.
   climate(r){
@@ -2929,7 +2973,7 @@ class House extends HTMLElement {
     // Without either, a single temperature sensor in the room is unambiguous.
     const only=this.entitiesOf(r).filter(s=>s.attributes.device_class==='temperature'&&!offline(s));
     const t=pick(a?.temperature_entity_id,'current_temperature')??(only.length===1?read(only[0].entity_id):null),f=pick(a?.humidity_entity_id,'current_humidity');
-    this.$('#climate').textContent=[t!==null?t.toLocaleString('de-DE',{maximumFractionDigits:1})+' °C':'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
+    this.$('#climate').textContent=[t!==null?temperature(h,t):'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
   }
   // One device: the name opens the Home Assistant dialog, lights also get a switch.
   moreInfo(id){
@@ -2945,7 +2989,12 @@ class House extends HTMLElement {
       t.setAttribute('aria-label',name);
       t.onclick=()=>this.h.callService('light','toggle',{entity_id:id});row.append(t)
     }
-    row.update=(state,on)=>{
+    let reading;
+    if(id.startsWith('climate.')){
+      row.classList.add('thermostat');reading=document.createElement('small');b.append(reading)
+    }
+    row.update=(state,on,detail='')=>{
+      if(reading&&reading.textContent!==detail)reading.textContent=detail;
       row.classList.toggle('on',on);if(v.textContent!==state)v.textContent=state;
       t?.setAttribute('aria-checked',on);if(t)t.disabled=!enabled||!['on','off'].includes(this.h?.states[id]?.state)
     };
@@ -2999,7 +3048,7 @@ class House extends HTMLElement {
     const h=this.h;if(!h||!this.ready)return;
     const w=h.states['weather.forecast_home']||Object.values(h.states).find(s=>s.entity_id.startsWith('weather.'));
     const temp=w?.attributes.temperature,dark=this.night>.55,living=(this.plan[0].living||[]).map(([id])=>id);
-    const seen=new Set(),lights=[],open=[],media=[],active=[];
+    const seen=new Set(),lights=[],open=[],media=[],active=[],heating=new Map();
     this.plan.forEach((f,i)=>f.rooms.forEach((r,j)=>{
       let signal;
       const extra=r.live?living.map(id=>h.states[id]).filter(Boolean):[];
@@ -3007,6 +3056,7 @@ class House extends HTMLElement {
         if(seen.has(s.entity_id))continue;seen.add(s.entity_id);
         const kind=activity(s),list={light:lights,open,media}[kind];
         if(kind==='presence'||kind==='motion'&&!signal)signal=kind;
+        if(kind==='climate'&&!heating.has(r))heating.set(r,{i,j,room:r.label});
         if(list)list.push({s,i,j,room:r.label})
       }
       if(signal)active.push({i,j,kind:signal})
@@ -3014,6 +3064,10 @@ class House extends HTMLElement {
     const names=list=>[...new Set(list.map(e=>e.room))].join(', '),cards=[];
     const presence=this.presenceCard(active);if(presence)cards.push(presence);
     if(lights.length)cards.push([names(lights).includes(',')?'Licht in '+new Set(lights.map(e=>e.room)).size+' Räumen':'Licht an',names(lights),'light',lights[0]]);
+    if(heating.size){
+      const heated=[...heating.values()];
+      cards.push([heated.length===1?'Heizung aktiv':'Heizung in '+heated.length+' Räumen',names(heated),'climate',heated[0]])
+    }
     if(media.length){const {s,room}=media[0],a=s.attributes;cards.push([a.media_title||'Wiedergabe',[a.media_artist,room].filter(Boolean).join(' · '),'media',media[0],a.entity_picture])}
     if(open.length)cards.push([open.length===1?'Fenster/Tür offen':open.length+' Fenster/Türen offen',names(open),'open',open[0]]);
     const {rooms,sum}=this.house(),grid=(this.energy?.meters||[]).filter(m=>m.type==='grid').map(m=>watts(h.states[m.rate])).filter(v=>v!==null);

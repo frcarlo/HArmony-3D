@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Heating status · 0.68.0
+
+The heating card lists rooms where a thermostat reports active heating. Tap it to open the first heated room. Multiple thermostats in the same room count once on the card. Room labels distinguish heating, cooling and drying.
+
+Open a room to see each thermostat’s current temperature, target or target range and operating status. Tap the thermostat for its Home Assistant controls. A device in heat mode without an `hvac_action` reading shows its mode and does not count as actively heating.
+
 ## Moving windows, doors and blinds · 0.67.0
 
 In room view, linked doors, windows and skylights swing or tilt as their contacts change. Blinds glide to the position reported by Home Assistant. If a new reading arrives mid-motion, the transition continues from the current position. Device status labels update immediately.

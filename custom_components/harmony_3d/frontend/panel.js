@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.69.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.69.0';
+import * as T from './three.js?v=0.70.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.70.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1283,6 +1283,7 @@ class House extends HTMLElement {
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
   clearScene(){
+    cancelAnimationFrame(this.viewFrame);this.viewFrame=null;
     this.finishOpenings();
     this.reflection?.target.dispose();this.reflection?.material.dispose();this.reflection=null;
     this.floorMaps?.forEach(map=>map.dispose());this.floorMaps=null;cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
@@ -1554,7 +1555,7 @@ class House extends HTMLElement {
       cancelAnimationFrame(this.flight);
       const old=this.zoom;this.zoom=Math.max(.65,Math.min(3,old*f));f=this.zoom/old;
       const pan=this.pan,mid=this.middle||[0,0],limit=[this.width/2,this.height/2];
-      this.pan=pan.map((v,i)=>{const n=at?to[i]-mid[i]-(at[i]-mid[i]-v)*f:v*f,m=limit[i]*this.zoom;return Math.max(-m,Math.min(m,n))});this.redraw()
+      this.pan=pan.map((v,i)=>{const n=at?to[i]-mid[i]-(at[i]-mid[i]-v)*f:v*f,m=limit[i]*this.zoom;return Math.max(-m,Math.min(m,n))});this.queueView()
     };
     // Two fingers zoom and move the model.
     const fingers=new Map(),span=()=>{
@@ -1578,8 +1579,8 @@ class House extends HTMLElement {
     });
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
     fig.onpointerdown=e=>{if(e.target.closest('button'))return;cancelAnimationFrame(this.flight);fig.setPointerCapture(e.pointerId);if(this.draft&&e.button===0&&this.editor.down(e))return;this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
-    fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.redraw()};
-    fig.onpointerup=e=>{if(this.draft)return;const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6)this.pick(e)};
+    fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.queueView()};
+    fig.onpointerup=e=>{if(this.draft)return;const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6){if(this.viewFrame!=null)this.redraw();this.pick(e)}};
     fig.onlostpointercapture=()=>{this.drag=null;if(this.draft)this.editor.up()};
     fig.tabIndex=-1;
     this.observer=new ResizeObserver(()=>this.resized());this.observer.observe(fig);
@@ -2129,11 +2130,16 @@ class House extends HTMLElement {
     this.thermalKey=key;this.thermalActive=enabled;
     button.setAttribute('aria-pressed',String(enabled));scale.hidden=!enabled;
     this.$('main').classList.toggle('thermal',enabled);
-    scale.firstChild.textContent=fahrenheit?'≤ 60,8 °F':'≤ 16 °C';
-    scale.lastChild.textContent=fahrenheit?'≥ 78,8 °F':'≥ 26 °C';
+    if(force||this.scaleFahrenheit!==fahrenheit){
+      this.scaleFahrenheit=fahrenheit;
+      scale.firstChild.textContent=fahrenheit?'≤ 60,8 °F':'≤ 16 °C';
+      scale.lastChild.textContent=fahrenheit?'≥ 78,8 °F':'≥ 26 °C'
+    }
     if(this.site)return true;
     this.parts.forEach((part,i)=>{
       const {label,pts}=part,value=values[i];
+      if(!force&&part.temperature===value&&part.fahrenheit===fahrenheit)return;
+      part.temperature=value;part.fahrenheit=fahrenheit;
       if(part.overlay)part.overlay.visible=false;
       label.style.removeProperty('--temperature');
       if(!enabled){part.reading?.remove();return}
@@ -2143,7 +2149,7 @@ class House extends HTMLElement {
       const reading=part.reading;
       reading.textContent=value===null?'–':temperature(this.h,value);
       reading.setAttribute('aria-label',value===null?'Kein Temperaturwert':reading.textContent);
-      label.append(reading);
+      if(!reading.parentNode)label.append(reading);
       if(value===null)return;
       const tint=thermalColor(fahrenheit?(value-32)/1.8:value);
       label.style.setProperty('--temperature','#'+tint.getHexString());
@@ -2225,9 +2231,18 @@ class House extends HTMLElement {
       face.material=material;renderer.render(scene,lens)
     }finally{face.material=original}
   }
-  // Camera moves keep the existing shadow map, every other change renders it again.
+  // Apply every input delta, but present only the latest camera pose per frame.
+  // Editor picking needs the camera matrices synchronously.
+  queueView(){
+    if(this.draft){this.redraw();return}
+    this.viewFrame??=requestAnimationFrame(()=>{
+      this.viewFrame=null;this.redraw()
+    })
+  }
   redraw(){this.draw(false)}
   draw(shadows=true){
+    // A synchronous scene update also presents any queued camera changes.
+    if(this.viewFrame!=null){cancelAnimationFrame(this.viewFrame);this.viewFrame=null}
     if(!this.renderer||!this.parts)return;
     if(!this.site&&this.contacts){
       this.contacts.visible=this.shadows;
@@ -2265,11 +2280,15 @@ class House extends HTMLElement {
     // the room still opens with a tap on its floor and the label returns when zooming in.
     const used=[],dense=(small||flat)&&!this.site,upper=dense?(small?top-14:0):0,lower=dense?h-bottom+(small?8:0):h,size=p=>p.area?(p.area.max.x-p.area.min.x)*(p.area.max.z-p.area.min.z):0;
     const parts=dense?[...this.parts].sort((a,b)=>b.label.classList.contains('active')-a.label.classList.contains('active')||size(b)-size(a)):this.parts;
-    for(const {pos,label} of parts){
+    // Read every label before positioning any of them to avoid forcing a
+    // fresh layout for each room during a drag.
+    for(const part of parts){
+      part.halfWidth=part.label.offsetWidth/2+2;part.halfHeight=part.label.offsetHeight/2+2
+    }
+    for(const {pos,label,halfWidth:rw,halfHeight:rh} of parts){
       let v=pos.clone().project(cam),x=(v.x+1)*w/2,y=(1-v.y)*h/2;
       // While zoomed in, labels of rooms outside the view are hidden instead of piling up at the edges.
       const away=(this.frame||this.zoom>1.02)&&(Math.abs(v.x)>1.02||Math.abs(v.y)>1.02||y<upper||y>lower);
-      const rw=label.offsetWidth/2+2,rh=label.offsetHeight/2+2;
       x=Math.max(rw,Math.min(w-rw,x));let free=false;
       if(!away)for(let step of dense?[0,.5,-.5,1,-1]:[0,1,-1,2,-2,3,-3,4,-4]){
         const cy=y+step*rh*2;
@@ -2703,7 +2722,7 @@ class House extends HTMLElement {
   }
   // Mark floors and rooms with active devices and switch the room lamps. Returns true after redrawing.
   activity(force){
-    const temperaturesChanged=this.updateHeatmap(),windowsChanged=this.updateWindows(),changed=this.updateGarden()||windowsChanged||temperaturesChanged;
+    const temperaturesChanged=this.updateHeatmap(),windowsChanged=this.updateWindows(),changed=this.updateGarden()||windowsChanged;
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
     const lit=new Set((this.placed||[]).filter(p=>p.lights.length||p.wash).map(p=>p.entity));
@@ -2718,8 +2737,9 @@ class House extends HTMLElement {
       }
       return {found,lights}
     };
-    const floors=this.plan.map(f=>f.rooms.some(r=>(r.area||r.extra)&&scan(r).found.light));
     const rooms=this.rooms&&!this.site?this.rooms.map(scan):[];
+    const floors=this.plan.map(f=>f.rooms.some((r,i)=>(r.area||r.extra)&&
+      (f.rooms===this.rooms?rooms[i]:scan(r)).found.light));
     // Explicit links also work for sensors outside the assigned HA area.
     for(const {room,item} of this.openings){
       const found=rooms[room]?.found;if(!found)continue;
@@ -2753,7 +2773,12 @@ class House extends HTMLElement {
       return [id,h.states[id]?.state]
     });
     const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,this.night>.5]);
-    if(!force&&!changed&&key===this.signature)return false;this.signature=key;
+    if(!force&&!changed&&key===this.signature){
+      // A temperature overlay neither casts shadows nor changes device badges.
+      if(temperaturesChanged)this.queueView();
+      return temperaturesChanged
+    }
+    this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
     for(const {piece} of this.openings)renderOpening(piece,h.states,this.inRoom,!!this.draft,this);
     this.roofs.forEach(({frame,sash,marker},i)=>{

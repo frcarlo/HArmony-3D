@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Rendering performance · 0.70.0
+
+Dragging, pinching and zooming now combine rapid input events into one camera update per display frame. The floor view measures room labels together before positioning them. When only a temperature reading changes, the map updates the affected rooms without recalculating shadows or rebuilding device badges.
+
 ## Temperature map · 0.69.0
 
 Select the thermometer in the floor overview to show measured room temperatures. The scale stays fixed from blue at 16 °C or below to red at 26 °C or above. Labels show actual readings, including values outside the scale. Rooms without an available reading keep their original floor and show a dash.

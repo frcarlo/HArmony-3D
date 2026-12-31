@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.68.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.68.0';
+import * as T from './three.js?v=0.69.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.69.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -100,6 +100,12 @@ function climateAction(s){
 }
 function temperature(h,value){
   return value.toLocaleString('de-DE',{maximumFractionDigits:1})+' '+(h.config?.unit_system?.temperature||'°C')
+}
+// Keep the scale fixed across floors, even when only one sensor reports.
+const thermalColors=[0x3985d5,0x43b9b1,0xf2c65c,0xe56b42,0xbd3244];
+function thermalColor(celsius){
+  const step=T.MathUtils.clamp((celsius-16)/2.5,0,4),i=Math.min(3,Math.floor(step));
+  return new T.Color(thermalColors[i]).lerp(new T.Color(thermalColors[i+1]),step-i)
 }
 function thermostatReading(h,s){
   if(offline(s))return [s.state==='unknown'?'Unbekannt':'Nicht verfügbar',''];
@@ -1312,6 +1318,16 @@ class House extends HTMLElement {
     #tools{position:absolute;z-index:2;left:22px;bottom:20px;display:flex;flex-direction:column;gap:8px}
     #tools button,#close{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;box-shadow:var(--shade)}
     #tools button[aria-expanded=true]{background:var(--accent);color:#fff}
+    #heatmap[aria-pressed=true]{background:var(--accent);color:white}
+    #scale{position:absolute;z-index:2;right:22px;top:22px;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:20px;background:var(--card);box-shadow:var(--shade);font-size:13px;font-weight:600;pointer-events:none}
+    #scale i{width:96px;height:9px;border-radius:6px;background:linear-gradient(to right,${thermalColors.map(c=>'#'+c.toString(16)).join(',')})}
+    .thermal #cards,.open #scale,.thermal figure button :is(svg,.cycle){display:none}
+    .thermal figure button{gap:4px;padding:4px 9px;flex-direction:column;line-height:1.05;border-bottom:3px solid var(--temperature,var(--line))}
+    .thermal figure button .reading{font-size:12px;font-variant-numeric:tabular-nums}
+    @container (max-width:559.98px) or ((max-width:759.98px) and (min-height:500px)){
+      #scale{top:calc(var(--top) + 70px);left:50%;right:auto;transform:translateX(-50%);white-space:nowrap}
+    }
+    @container (max-height:499.98px) and (min-width:560px){#scale{right:12px;top:8px}#scale i{width:68px}}
     #north span{position:absolute;width:0;height:32px}#north{position:relative;font-size:12px;font-weight:700}#north i{position:absolute;top:-6px;left:-4px;font:normal 9px/1 sans-serif;color:#c4583a}
     #sky{position:absolute;z-index:4;left:76px;bottom:20px;width:290px;padding:14px 16px;border-radius:18px;background:var(--card);box-shadow:var(--shade)}
     #sky input{width:100%;accent-color:var(--accent);margin:12px 0}#sky output{font-weight:600}
@@ -1396,6 +1412,15 @@ class House extends HTMLElement {
       aside{top:8px;right:var(--right);width:300px;max-height:calc(100% - 16px)}
       figure button{min-height:26px;padding:0 9px;font-size:12px;gap:4px}figure button svg{width:13px;height:13px}figure button svg.blind{display:none}
     }
+    /* Eight controls, including the compass, must fit on narrow displays. */
+    @media not (pointer:coarse){
+      @container (max-width:439px){
+        #tools{gap:4px}#tools button{width:min(44px,calc(12.5cqw - 5px));height:min(44px,calc(12.5cqw - 5px))}
+      }
+      @container (min-width:560px) and (max-height:439px){
+        #tools{gap:3px}#tools button{width:min(40px,calc(12.5cqh - 11px));height:min(40px,calc(12.5cqh - 11px))}
+      }
+    }
     @media(pointer:coarse){@container (max-width:559.98px) or (max-height:499.98px) or ((max-width:759.98px) and (min-height:500px)){#tools :is(#plus,#minus){display:none}}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     #bookmark{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:-5px 0;border-radius:50%;color:var(--accent)}
@@ -1442,8 +1467,8 @@ class House extends HTMLElement {
     #edit{text-align:center!important}
     ${EDITOR_CSS}</style><main><article><figure></figure></article>
     <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
-    <div id="cards"></div><div id="angles" hidden></div>
-    <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
+    <div id="scale" hidden aria-label="Temperaturskala"><span></span><i></i><span></span></div><div id="cards"></div><div id="angles" hidden></div>
+    <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="heatmap" aria-label="Temperaturkarte" title="Temperaturkarte" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v9m6-12h2m-2 4h1"/><circle cx="12" cy="18" r="1"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
     <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button></aside>
     <nav aria-label="Etagen"></nav>
@@ -1514,6 +1539,9 @@ class House extends HTMLElement {
     $('#info').onclick=()=>this.setCard(!this.card);
     $('#close').onclick=()=>{if(this.eye&&!this.site)this.leave();else if(this.frame)this.fly(this.whole(),()=>this.frame=null);this.setCard(false)};
     const sky=open=>{$('#sky').hidden=!open;$('#sun').setAttribute('aria-expanded',open)};
+    $('#heatmap').onclick=()=>{
+      sky(false);this.heatmap=!this.heatmap;this.updateHeatmap(true);this.redraw()
+    };
     $('#sun').onclick=()=>sky($('#sky').hidden);
     fig.addEventListener('pointerdown',()=>sky(false));
     fig.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001))},{passive:false});
@@ -1588,7 +1616,7 @@ class House extends HTMLElement {
     this.site.cameras.push(['Beete',...world(700,100,-585),...world(445,40,-365)]);
     this.scene=this.site.scene;this.camera=new T.OrthographicCamera(-1,1,1,-1,1,10000);
     this.sun=this.hemi=null;this.scene.traverse(o=>{if(o.isDirectionalLight)this.sun??=o;if(o.isHemisphereLight)this.hemi??=o});
-    this.rooms=null;this.inRoom=false;$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
+    this.rooms=null;this.inRoom=false;this.updateHeatmap(true);$('#summary').replaceChildren();$('#climate').textContent='';this.shade();
     $('figure').querySelectorAll('button').forEach(b=>b.remove());
     $('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('active',k===this.plan.length));
     const bar=$('#angles');bar.replaceChildren();bar.hidden=false;
@@ -2089,7 +2117,50 @@ class House extends HTMLElement {
     const glow=part.base.material.emissive.copy(part.floorLight);
     if(!this.inRoom&&!this.draft&&part.signal)glow.add(new T.Color(part.signal).multiplyScalar(.16))
   }
+  updateHeatmap(force=false){
+    const button=this.$('#heatmap'),scale=this.$('#scale');
+    button.hidden=!!(this.site||this.inRoom||this.draft||!this.renderer);
+    const enabled=!!this.heatmap&&!button.hidden;
+    if(!enabled&&!this.thermalActive)return false;
+    const values=enabled?this.rooms.map(r=>this.roomClimate(r).t):[];
+    const fahrenheit=this.h?.config?.unit_system?.temperature==='°F';
+    const key=JSON.stringify([fahrenheit,values]);
+    if(!force&&key===this.thermalKey)return false;
+    this.thermalKey=key;this.thermalActive=enabled;
+    button.setAttribute('aria-pressed',String(enabled));scale.hidden=!enabled;
+    this.$('main').classList.toggle('thermal',enabled);
+    scale.firstChild.textContent=fahrenheit?'≤ 60,8 °F':'≤ 16 °C';
+    scale.lastChild.textContent=fahrenheit?'≥ 78,8 °F':'≥ 26 °C';
+    if(this.site)return true;
+    this.parts.forEach((part,i)=>{
+      const {label,pts}=part,value=values[i];
+      if(part.overlay)part.overlay.visible=false;
+      label.style.removeProperty('--temperature');
+      if(!enabled){part.reading?.remove();return}
+      if(!part.reading){
+        part.reading=document.createElement('span');part.reading.className='reading'
+      }
+      const reading=part.reading;
+      reading.textContent=value===null?'–':temperature(this.h,value);
+      reading.setAttribute('aria-label',value===null?'Kein Temperaturwert':reading.textContent);
+      label.append(reading);
+      if(value===null)return;
+      const tint=thermalColor(fahrenheit?(value-32)/1.8:value);
+      label.style.setProperty('--temperature','#'+tint.getHexString());
+      // An independent surface keeps imported floors, textures and lighting intact.
+      if(!part.overlay){
+        const shape=new T.Shape(pts.map(([x,z])=>new T.Vector2(x,-z)));
+        const overlay=part.overlay=new T.Mesh(new T.ShapeGeometry(shape),
+          new T.MeshBasicMaterial({transparent:true,opacity:.64,depthWrite:false,toneMapped:false}));
+        overlay.rotation.x=-Math.PI/2;overlay.position.y=3;overlay.raycast=()=>{};
+        this.scene.add(overlay)
+      }
+      part.overlay.material.color.copy(tint);part.overlay.visible=true
+    });
+    return true
+  }
   tintFloors(){
+    this.updateHeatmap(true);
     this.parts.forEach(({base},k)=>{
       this.tintPresence(this.parts[k]);
       const selected=this.card&&k===this.index&&!this.inRoom&&!this.draft;
@@ -2632,7 +2703,7 @@ class House extends HTMLElement {
   }
   // Mark floors and rooms with active devices and switch the room lamps. Returns true after redrawing.
   activity(force){
-    const windowsChanged=this.updateWindows(),changed=this.updateGarden()||windowsChanged;
+    const temperaturesChanged=this.updateHeatmap(),windowsChanged=this.updateWindows(),changed=this.updateGarden()||windowsChanged||temperaturesChanged;
     const h=this.h;if(!h||!this.plan)return false;
     const living=new Set((this.plan[0].living||[]).map(([id])=>id));
     const lit=new Set((this.placed||[]).filter(p=>p.lights.length||p.wash).map(p=>p.entity));
@@ -2966,14 +3037,27 @@ class House extends HTMLElement {
     }
   }
   // Room climate: the sensors chosen for the area in Home Assistant first, then the thermostat.
-  climate(r){
-    const h=this.h,a=h.areas?.[r.area],read=id=>{const s=h.states[id];return s&&!offline(s)&&Number.isFinite(+s.state)?+s.state:null};
-    const thermostats=this.entitiesOf(r).filter(s=>s.entity_id.startsWith('climate.')&&!offline(s));
+  roomClimate(r){
+    const h=this.h;
+    if(!h)return {t:null,f:null};
+    const area=h.areas?.[r.area],entities=this.entitiesOf(r);
+    const read=id=>{
+      const s=h.states[id];
+      if(offline(s)||!String(s.state??'').trim()||!Number.isFinite(+s.state))return null;
+      const unit=s.attributes.unit_of_measurement,target=h.config?.unit_system?.temperature||'°C';
+      if(unit==='°F'&&target==='°C')return (+s.state-32)/1.8;
+      if(unit==='°C'&&target==='°F')return +s.state*1.8+32;
+      return +s.state
+    };
+    const thermostats=entities.filter(s=>s.entity_id.startsWith('climate.')&&!offline(s));
     const pick=(id,name)=>(id?read(id):null)??thermostats.map(s=>s.attributes[name]).find(Number.isFinite)??null;
-    // Without either, a single temperature sensor in the room is unambiguous.
-    const only=this.entitiesOf(r).filter(s=>s.attributes.device_class==='temperature'&&!offline(s));
-    const t=pick(a?.temperature_entity_id,'current_temperature')??(only.length===1?read(only[0].entity_id):null),f=pick(a?.humidity_entity_id,'current_humidity');
-    this.$('#climate').textContent=[t!==null?temperature(h,t):'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
+    const sensors=entities.filter(s=>s.attributes.device_class==='temperature'&&read(s.entity_id)!==null);
+    const t=pick(area?.temperature_entity_id,'current_temperature')??(sensors.length===1?read(sensors[0].entity_id):null);
+    return {t,f:pick(area?.humidity_entity_id,'current_humidity')}
+  }
+  climate(r){
+    const {t,f}=this.roomClimate(r);
+    this.$('#climate').textContent=[t!==null?temperature(this.h,t):'',f!==null?Math.round(f)+' % Luftfeuchte':''].filter(Boolean).join(' · ')
   }
   // One device: the name opens the Home Assistant dialog, lights also get a switch.
   moreInfo(id){

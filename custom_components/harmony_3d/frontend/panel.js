@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.66.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.66.0';
+import * as T from './three.js?v=0.67.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.67.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -126,7 +126,7 @@ function isBlind(s){
 }
 // The overview uses a low strip along the wall. Full-height leaves would hide
 // furniture in the cutaway. The editor always shows the closed footprint.
-function renderOpening(piece,states,inside,editing){
+function renderOpening(piece,states,inside,editing,house){
   const {item,opening}=piece.userData;
   const {plan,detail,leaf,sign,curtain}=opening;
   const contact=states[item.contact]?.state,open=contact==='on',position=coverPosition(states[item.cover]);
@@ -138,16 +138,20 @@ function renderOpening(piece,states,inside,editing){
     detail.scale.y=profile?(profile.top-profile.bottom)/122:1;
     detail.position.y=profile?profile.bottom-84*detail.scale.y:0
   }
-  leaf.rotation.y=open&&!editing&&!profile?.tilt?-sign*(item.type==='door'?68:34)*RAD:0;
-  // Pivot a hopper sash at the sill, allowing for the scaled frame.
-  leaf.rotation.x=open&&!editing&&profile?.tilt ? 0.12 : 0;
-  leaf.position.z=-87*Math.sin(leaf.rotation.x);
-  leaf.position.y=87*(1-Math.cos(leaf.rotation.x));
+  house.moveOpening(leaf,open&&!editing?1:0,360,fraction=>{
+    leaf.rotation.y=profile?.tilt?0:-sign*(item.type==='door'?68:34)*RAD*fraction;
+    // Keep the pivot of a tilting sash on its sill throughout the motion.
+    leaf.rotation.x=profile?.tilt?.12*fraction:0;
+    leaf.position.z=-87*Math.sin(leaf.rotation.x);
+    leaf.position.y=87*(1-Math.cos(leaf.rotation.x))
+  },contact==='on'||contact==='off');
   if(curtain){
     const closed=position===null?(item.cover?0:.5):1-position/100;
-    curtain.visible=closed>0;curtain.scale.y=116*closed;
-    curtain.position.y=200-curtain.scale.y/2;
-    curtain.material.map.repeat.y=curtain.scale.y/5
+    house.moveOpening(curtain,closed,480,value=>{
+      curtain.visible=value>0;curtain.scale.y=116*value;
+      curtain.position.y=200-curtain.scale.y/2;
+      curtain.material.map.repeat.y=curtain.scale.y/5
+    },position!==null)
   }
 }
 
@@ -1127,6 +1131,7 @@ class House extends HTMLElement {
   }
   // The user's own furniture on the current floor.
   furnish(){
+    this.finishOpenings();
     if(this.furniture){
       this.furniture.removeFromParent();
       this.furniture.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
@@ -1143,7 +1148,7 @@ class House extends HTMLElement {
         piece.userData.opening.windowProfile=this.model?.windowProfile;
         const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
         this.openings.push({item,piece,room});
-        renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft)
+        renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft,this)
       }
       if(item.status){
         const room=this.parts.findIndex(p=>containsPoint(p.pts,item.x,item.z));
@@ -1241,6 +1246,7 @@ class House extends HTMLElement {
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
   clearScene(){
+    this.finishOpenings();
     this.reflection?.target.dispose();this.reflection?.material.dispose();this.reflection=null;
     this.floorMaps?.forEach(map=>map.dispose());this.floorMaps=null;cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
   start(){
@@ -1676,6 +1682,7 @@ class House extends HTMLElement {
     b.textContent=this.noTree?'Weihnachtsdeko einblenden':'Weihnachtsdeko ausblenden'
   }
   mode(inRoom){
+    this.finishOpenings();
     const $=this.$;
     const available=this.renderer&&this.hasInterior(this.index);
     $('#inside').hidden=inRoom||!available;$('#top').hidden=inRoom;
@@ -1687,7 +1694,7 @@ class House extends HTMLElement {
       if(this.garden3d)this.garden3d.visible=!inRoom
     }
     this.inRoom=inRoom&&!!this.model;
-    for(const {piece} of this.openings)renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft);
+    for(const {piece} of this.openings)renderOpening(piece,this.h?.states||{},this.inRoom,!!this.draft,this);
     this.tintFloors();
     for(const {cord} of this.placed||[])if(cord)cord.visible=this.inRoom;
     for(const piece of this.furniture?.children||[])if(piece.userData.hideInOverview)piece.visible=this.inRoom||!!this.draft;
@@ -2193,6 +2200,38 @@ class House extends HTMLElement {
     if(!all&&r.hide)for(const id of r.hide)ids.delete(id);
     return [...ids].map(id=>h.states[id]).filter(Boolean)
   }
+  // Share one frame across all moving leaves and blinds. A new sensor value
+  // starts from the displayed fraction, even when the direction reverses.
+  motions=new Map();
+  finishOpenings(){
+    cancelAnimationFrame(this.motionFrame);this.motionFrame=null;
+    for(const motion of this.motions.values())motion.apply(motion.to);
+    this.motions.clear()
+  }
+  moveOpening(object,to,duration,paint,known=true){
+    const from=object.userData.openFraction,active=this.motions.get(object);
+    const apply=value=>{object.userData.openFraction=value;paint(value)};
+    if(!known||from==null||from===to||!this.inRoom||this.draft||document.hidden||
+        matchMedia('(prefers-reduced-motion: reduce)').matches){
+      this.motions.delete(object);apply(to);return
+    }
+    if(active?.to===to){active.apply=apply;return}
+    this.motions.set(object,{from,to,apply,start:performance.now(),duration:Math.max(100,duration*Math.abs(to-from))});
+    if(this.motionFrame==null)this.motionFrame=requestAnimationFrame(this.stepOpenings)
+  }
+  stepOpenings=now=>{
+    this.motionFrame=null;
+    if(document.hidden||this.draft||matchMedia('(prefers-reduced-motion: reduce)').matches)this.finishOpenings();
+    for(const [object,{from,to,apply,start,duration}] of this.motions){
+      const t=T.MathUtils.clamp((now-start)/duration,0,1);
+      if(t===1){apply(to);this.motions.delete(object)}
+      else apply(from+(to-from)*t*t*(3-2*t))
+    }
+    this.indoorLight();
+    // Refresh expensive shadow maps only once at the final position.
+    this.draw(!this.motions.size);
+    if(this.motions.size)this.motionFrame=requestAnimationFrame(this.stepOpenings)
+  };
   updateWindows(){
     if(!this.panes?.length)return false;
     const states=this.h?.states||this.snapshot||{},values=new Map();
@@ -2232,13 +2271,16 @@ class House extends HTMLElement {
     this.windowKey=key;
     for(const [i,{room,blind,glow,y,h}] of this.panes.entries()){
       const {color,opacity}=values.get(room),open=positions[i];
-      this.panes[i].openness=open;
-      blind.visible=open<1;blind.scale.y=h*(1-open);blind.position.y=y+h*open/2;
-      blind.material.map.repeat.y=blind.scale.y/5;
-      if(glow){
-        glow.visible=open>0&&opacity>0;glow.scale.y=h*open;glow.position.y=y-h*(1-open)/2;
-        glow.material.color.copy(color).multiplyScalar(1.25);glow.material.opacity=opacity
-      }
+      if(glow){glow.material.color.copy(color).multiplyScalar(1.25);glow.material.opacity=opacity}
+      const pane=this.panes[i],id=blind.userData.entity;
+      this.moveOpening(blind,open,480,value=>{
+        pane.openness=value;
+        blind.visible=value<1;blind.scale.y=h*(1-value);blind.position.y=y+h*value/2;
+        blind.material.map.repeat.y=blind.scale.y/5;
+        if(glow){
+          glow.visible=value>0&&opacity>0;glow.scale.y=h*value;glow.position.y=y-h*(1-value)/2
+        }
+      },!id||coverPosition(states[id])!==null)
     }
     return true
   }
@@ -2606,11 +2648,11 @@ class House extends HTMLElement {
     const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,this.night>.5]);
     if(!force&&!changed&&key===this.signature)return false;this.signature=key;
     this.$('nav').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('lit',!!floors[k]));
-    for(const {piece} of this.openings)renderOpening(piece,h.states,this.inRoom,!!this.draft);
+    for(const {piece} of this.openings)renderOpening(piece,h.states,this.inRoom,!!this.draft,this);
     this.roofs.forEach(({frame,sash,marker},i)=>{
       const [id,state]=roofStates[i];
       frame.userData.entity=marker.userData.entity=id;
-      sash.rotation.x=state==='on'?.29:0;
+      this.moveOpening(sash,state==='on'?1:0,360,value=>sash.rotation.x=.29*value,state==='on'||state==='off');
       marker.visible=!!id;marker.material.color.setHex(state==='on'?0xe18b35:state==='off'?0x247966:0x85898b)
     });
     const running=new Map();

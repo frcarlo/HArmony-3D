@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Moving windows, doors and blinds · 0.67.0
+
+In room view, linked doors, windows and skylights swing or tilt as their contacts change. Blinds glide to the position reported by Home Assistant. If a new reading arrives mid-motion, the transition continues from the current position. Device status labels update immediately.
+
+The editor, floor overview and devices with reduced motion enabled show the final position immediately. The animations only affect the 3D view and never send commands to your devices.
+
 ## Indirect LED lighting · 0.66.0
 
 Low LED strips now cast soft colour onto nearby cabinet fronts and walls. Wall mosaics spread light around the centre of their active tiles. Both effects follow the light colour and brightness, including in the editor preview.

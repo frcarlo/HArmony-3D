@@ -14,14 +14,47 @@
     "step": {
       "init": {
         "title": "Hausmodell importieren",
-        "description": "Ersetzt das bisherige Modell für alle angemeldeten Benutzer. Danach das Panel neu laden.",
+        "description": "Wähle eine JSON-Datei für die Vorschau oder stelle den vorherigen Stand wieder her, sofern vorhanden. Erst nach Bestätigung gilt die Änderung für alle Nutzer. Danach alle Panels neu laden.",
         "data": {
-          "model": "Modell (.json)"
+          "model": "Modell (.json)",
+          "rollback": "Vorheriges Modell mit Einrichtung wiederherstellen (ohne Datei)"
+        }
+      },
+      "review": {
+        "title": "Modellwechsel prüfen",
+        "description": "Raumeinstellungen mit passendem Namen: {rooms}\n\nDavon mit geänderten Grenzen: {changed}\n\nFehlende Räume: {missing}\n\nEinrichtung auf vorhandenen Etagen: {items} von {total}. Positionen bleiben unverändert. Fehlende Etagen: {floors}\n\nFehlende Geräte: {devices}\n\nVorgemerkte Änderungen: {moves}\n\nOffene Verknüpfungen bleiben gespeichert. Prüfe Möbel und Wände bei geändertem Grundriss. Der bisherige Stand wird als Rückkehrpunkt gesichert.",
+        "data": {
+          "repair": "Zuerst eine Zuordnung ändern",
+          "confirm": "Modellwechsel für alle Nutzer bestätigen"
+        }
+      },
+      "repair": {
+        "title": "Zuordnung ändern",
+        "description": "Wähle ein Paar. Räume müssen auf derselben Etage identische Grenzen haben. Geräte müssen derselben Domäne angehören. Du kannst diesen Schritt wiederholen.",
+        "data": {
+          "room": "Bisheriger Raum",
+          "target_room": "Neuer Raum",
+          "device": "Fehlende Entität",
+          "target_device": "Neue Entität",
+          "skip": "Zurück ohne Änderung"
+        }
+      },
+      "restore": {
+        "title": "Vorherigen Stand wiederherstellen",
+        "description": "Ersetzt Modell und Einrichtung für alle Nutzer durch den Stand vor dem letzten Wechsel. Enthalten sind {rooms} Raumkonfigurationen und {items} Einrichtungseinträge. Danach das Panel neu laden.",
+        "data": {
+          "confirm": "Wiederherstellung bestätigen"
         }
       }
     },
     "error": {
-      "invalid_model": "Ungültige oder nicht freigegebene Modelldatei (max. 1 MB)."
+      "invalid_model": "Ungültige oder nicht freigegebene Modelldatei (max. 1 MB).",
+      "invalid_pair": "Wähle ein vollständiges, passendes Paar. Belegte Räume bleiben geschützt.",
+      "confirm_required": "Bitte bestätige die Änderung oder brich ab."
+    },
+    "abort": {
+      "edit_conflict": "Die Einrichtung hat sich geändert. Bitte öffne die Vorschau erneut.",
+      "storage_failed": "Speicherung nicht bestätigt. Bitte Speicher und Protokoll prüfen."
     }
   }
 }

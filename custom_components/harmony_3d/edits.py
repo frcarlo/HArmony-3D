@@ -268,10 +268,43 @@ class Edits:
         self.store = Store(hass, 1, KEY)
         self.lock = asyncio.Lock()
         self.data = None
+        self.model_store = Store(hass, 1, "harmony_3d.model", atomic_writes=True)
+        self.model = self.previous = self.baseline = None
+
+    async def load_model(self):
+        """Read legacy bare models and the latest atomic model switch."""
+        saved = await self.model_store.async_load()
+        if saved and "migration_version" in saved:
+            if saved["migration_version"] != 1:
+                raise ValueError
+            self.model = saved["model"]
+            self.previous = saved["previous"]
+            self.baseline = saved["edits"]
+        else:
+            self.model = saved
+
+    async def switch(self, model, changes, revision):
+        """Commit both halves in one store write. Never nest rollback snapshots."""
+        async with self.lock:
+            current = await self.load()
+            if current["revision"] != revision:
+                return False
+            data = {"revision": revision + 1, **validate_edits(changes["rooms"], changes["items"])}
+            previous = {"model": self.model, "edits": current}
+            bundle = {"migration_version": 1, "model": model, "edits": data, "previous": previous}
+            await self.model_store.async_save(bundle)
+            # Store can log a write failure without raising it. Verify before reloading.
+            if await self.model_store.async_load() != bundle:
+                raise OSError("Model switch was not persisted")
+            self.model, self.previous, self.baseline, self.data = model, previous, data, data
+            return True
 
     async def load(self):
         if self.data is None:
             saved = await self.store.async_load() or {"revision": 0, "rooms": {}, "items": []}
+            # Normal saves after the switch carry a higher revision.
+            if self.baseline and self.baseline["revision"] > int(saved["revision"]):
+                saved = self.baseline
             self.data = {"revision": int(saved["revision"]), **validate_edits(saved["rooms"], saved["items"])}
         return self.data
 
@@ -349,3 +382,4 @@ def async_register(hass):
     websocket_api.async_register_command(hass, get)
     websocket_api.async_register_command(hass, preview)
     websocket_api.async_register_command(hass, save)
+    return edits

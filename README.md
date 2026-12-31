@@ -19,7 +19,7 @@ The example integration uses the shared panel with a fictional plan. Only panel.
 ## Installation and import from 0.7.0
 In HACS, add https://github.com/frcarlo/HArmony-3D as an integration under the custom repositories, download it and restart Home Assistant. Then add the HArmony 3D integration under Settings → Devices & services (Einstellungen → Geräte & Dienste).
 
-Under Configure (Konfigurieren), select a JSON file and confirm. Then reload the panel. The import replaces the previous model. The data stays in Home Assistant storage, outside the component folder, and takes precedence over harmony_3d.json. Keep the original file as a backup. All signed-in users can see the model.
+Under Configure (Konfigurieren), select a JSON file, review the proposed model change and confirm. Then reload the panel. The import replaces the previous model. The data stays in Home Assistant storage, outside the component folder, and takes precedence over harmony_3d.json. Keep the original file as a backup. All signed-in users can see the model.
 
 For your own plans, use example.json as a template. The maximum file size is 1 MB. Extended model packages may only contain exactly approved script versions. Do not include third-party scripts or credentials.
 
@@ -62,6 +62,14 @@ Administrators find the "Raum bearbeiten" (Edit room) button in the room card. U
 Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, bathroom fixtures, plants and lamps. A tap places the piece of furniture in the room. You can drag it in the model, move it with the arrow keys, rotate it and adjust its width and depth. A ceiling, floor or table lamp can be linked to a light in the room and then glows in its position with that light's color and brightness. Up to eight linked lamps per floor cast light into the room; any others only glow themselves.
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
+
+## Review and undo model changes · 0.73.0
+
+Open **Settings → Devices & services → HArmony 3D → Configure** and select a model file. Review matching room settings, changed boundaries, missing rooms and floors, and missing entities before confirming. You can cancel without saving.
+
+Choose **Repair one mapping first** to map a renamed room to an unassigned room with identical boundaries on the same floor, or replace a missing entity in saved edits with one from the same domain. Repeat for further changes. Room mappings carry the old area assignment, saved finishes and settings. Furniture stays at its original floor coordinates. Check placement after any structural change. Missing saved links remain in storage until you resolve them.
+
+Confirm the model change and reload all open panels. If another user has saved since the review, start again. To undo the last switch, open **Configure** again and select **Restore the previous model and furnishings** without uploading a file. Confirm to replace the current edits, including any made since the switch. For a previous file-based installation, rollback returns to the local model source. Only one previous setup is retained. Keep independent copies of model files and furnishing backups.
 
 ## Back up and restore furnishings · 0.72.0
 

@@ -1,6 +1,5 @@
 """Share the configured floor plan with signed-in panel users."""
 import json
-from homeassistant.helpers.storage import Store
 from .edits import async_register
 from .model_import import validate
 from pathlib import Path
@@ -16,7 +15,8 @@ async def async_setup(hass, config):
         StaticPathConfig(f"{URL}/{name}", str(ROOT / "frontend" / name), False)
         for name in ("panel.js", "editor.js", "three.js")
     ])
-    async_register(hass)
+    hass.data[DOMAIN] = edits = async_register(hass)
+    await edits.load_model()
     return True
 
 async def async_setup_entry(hass, entry):
@@ -34,12 +34,14 @@ async def async_setup_entry(hass, entry):
             }
         return result
 
-    saved = await Store(hass, 1, DOMAIN + ".model").async_load()
+    edits = hass.data[DOMAIN]
+    saved = edits.model
     config = validate(saved) if saved is not None else await hass.async_add_executor_job(load_plan)
+    edits.active_model = config
     await panel_custom.async_register_panel(
         hass, webcomponent_name="harmony-house", frontend_url_path="harmony-3d",
         sidebar_title="HArmony 3D", sidebar_icon="mdi:home-floor-0",
-        module_url=f"{URL}/panel.js?v=0.72.0", config=config,
+        module_url=f"{URL}/panel.js?v=0.73.0", config=config,
         embed_iframe=False, require_admin=False,
     )
     return True

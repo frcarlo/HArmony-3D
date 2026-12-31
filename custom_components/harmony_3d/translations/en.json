@@ -14,14 +14,47 @@
     "step": {
       "init": {
         "title": "Import house model",
-        "description": "Replaces the current model for all signed-in users. Refresh the panel afterwards.",
+        "description": "Choose a JSON file for review or restore the previous setup if available. Changes affect all users only after confirmation. Reload all panels afterwards.",
         "data": {
-          "model": "Model (.json)"
+          "model": "Model (.json)",
+          "rollback": "Restore the previous model and furnishings (no file)"
+        }
+      },
+      "review": {
+        "title": "Review model change",
+        "description": "Room settings with matching names: {rooms}\n\nChanged boundaries: {changed}\n\nMissing rooms: {missing}\n\nFurnishing entries on existing floors: {items} of {total}. Coordinates stay unchanged. Missing floors: {floors}\n\nMissing devices: {devices}\n\nPending changes: {moves}\n\nUnresolved links are retained. Check furniture and walls if the layout changed. The previous setup is saved for rollback.",
+        "data": {
+          "repair": "Repair one mapping first",
+          "confirm": "Confirm model change for all users"
+        }
+      },
+      "repair": {
+        "title": "Repair a mapping",
+        "description": "Choose one pair. Rooms must have identical boundaries on the same floor. Entities must have the same domain. You can repeat this step.",
+        "data": {
+          "room": "Previous room",
+          "target_room": "New room",
+          "device": "Missing entity",
+          "target_device": "Replacement entity",
+          "skip": "Back without changes"
+        }
+      },
+      "restore": {
+        "title": "Restore previous setup",
+        "description": "Replace the model and furnishings for all users with the previous setup, including {rooms} room settings and {items} furnishing entries. Reload the panel afterwards.",
+        "data": {
+          "confirm": "Confirm restoration"
         }
       }
     },
     "error": {
-      "invalid_model": "Invalid or unapproved model file (max. 1 MB)."
+      "invalid_model": "Invalid or unapproved model file (max. 1 MB).",
+      "invalid_pair": "Choose one compatible pair. Existing room assignments cannot be overwritten.",
+      "confirm_required": "Confirm the change or cancel."
+    },
+    "abort": {
+      "edit_conflict": "The furnishings changed. Start a new review.",
+      "storage_failed": "Could not verify the saved model. Check storage and logs."
     }
   }
 }

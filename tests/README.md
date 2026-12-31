@@ -34,3 +34,7 @@ Run `npm run benchmark --prefix tests` from the repository root. This creates an
 ## Furnishing backups
 
 The browser suite uses a simulated storage connection to check the file download, review, cancel, conflict and restore controls. From the repository root, run `python tests/test_backup.py` in a Python environment with Home Assistant installed to test the actual storage handlers and validation against an in-memory store. This test bypasses the WebSocket decorators and does not check HA login permissions.
+
+## Model changes
+
+Run `python tests/test_migration.py` from the project root in the Home Assistant Python environment. The options-flow tests use temporary in-memory stores and simulated entities. They cover renamed rooms, explicit choices for ambiguous matches, device replacements, stale revisions, failed writes, restart and rollback.

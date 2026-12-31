@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Reproducible browser tests · 0.71.0
+
+The [test guide](tests/README.md) covers camera redraws, heatmap updates, simulated device changes and toolbar layout. It also explains how to build a standalone phone and tablet benchmark from the public two-room example. The tests run separately from the Home Assistant integration.
+
 ## Rendering performance · 0.70.0
 
 Dragging, pinching and zooming now combine rapid input events into one camera update per display frame. The floor view measures room labels together before positioning them. When only a temperature reading changes, the map updates the affected rooms without recalculating shadows or rebuilding device badges.

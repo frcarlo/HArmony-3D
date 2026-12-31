@@ -1,0 +1,11 @@
+{
+  "name": "harmony-3d-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test panel.test.mjs",
+    "benchmark": "node benchmark.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

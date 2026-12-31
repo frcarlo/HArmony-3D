@@ -54,7 +54,8 @@
     },
     "abort": {
       "edit_conflict": "The furnishings changed. Start a new review.",
-      "storage_failed": "Could not verify the saved model. Check storage and logs."
+      "storage_failed": "Could not verify the saved model. Check storage and logs.",
+      "unknown_format": "The stored setup uses an unknown format. Install the latest version of HArmony 3D. The stored data was left unchanged."
     }
   }
 }

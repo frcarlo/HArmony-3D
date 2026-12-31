@@ -49,3 +49,18 @@ The browser suite uses a simulated storage connection to check the file download
 ## Model changes
 
 Run `python tests/test_migration.py` from the project root in the Home Assistant Python environment. The options-flow tests use temporary in-memory stores and simulated entities. They cover renamed rooms, explicit choices for ambiguous matches, device replacements, stale revisions, failed writes, restart and rollback.
+
+## Installation and update
+
+`python tests/test_install.py` starts real Home Assistant servers on localhost, each with a temporary configuration that is deleted afterwards. It needs a Python environment with `homeassistant` and the matching `home-assistant-frontend`. The scenarios run in parallel:
+
+- **fresh**: first setup, served files, permissions of administrators and other users, saving, conflict, restart, model import and rollback.
+- **damaged**: an unreadable model, an unknown storage format and invalid local plans. Home Assistant must start, name the cause and leave a way to repair the setup.
+- **update**: an older release with a model and furnishings is replaced by the current files. Extract the old release first and pass its folder:
+
+```sh
+mkdir -p /tmp/harmony-old && git archive v0.70.0 custom_components | tar -x -C /tmp/harmony-old
+python tests/test_install.py --old /tmp/harmony-old/custom_components/harmony_3d
+```
+
+Use `--model` and `--edits` to repeat the update with a local model and furnishings.

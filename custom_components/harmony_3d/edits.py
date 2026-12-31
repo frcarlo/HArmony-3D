@@ -271,7 +271,8 @@ class Edits:
         self.lock = asyncio.Lock()
         self.data = None
         self.model_store = Store(hass, 1, "harmony_3d.model", atomic_writes=True)
-        self.model = self.previous = self.baseline = None
+        self.model = self.previous = self.baseline = self.active_model = None
+        self.unreadable = False
 
     async def load_model(self):
         """Read legacy bare models and the latest atomic model switch."""

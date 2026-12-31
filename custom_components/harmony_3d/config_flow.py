@@ -27,6 +27,8 @@ class HarmonyFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class ModelOptions(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         store = self.hass.data[DOMAIN]
+        if store.unreadable:
+            return self.async_abort(reason="unknown_format")
         errors = {}
         if user_input is not None:
             def read_upload():
@@ -52,7 +54,9 @@ class ModelOptions(config_entries.OptionsFlow):
                         self.target = validate(model) if model is not None else None
                         self.changes = previous["edits"]
                     else:
-                        self.plan = Migration(store.model or store.active_model, self.target, current)
+                        self.plan = Migration(
+                            # Without a readable plan there is nothing to compare against.
+                            store.model or store.active_model or self.target, self.target, current)
             except (ValueError, KeyError, TypeError, OSError, RecursionError, OverflowError):
                 errors["base"] = "invalid_model"
             else:

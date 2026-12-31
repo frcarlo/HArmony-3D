@@ -63,6 +63,22 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Beta and startup errors · 0.90.0
+
+This is the beta for 1.0. Installation, updates from 0.70.0, permissions, restarts, model import and rollback are tested on a real Home Assistant server. See the [test guide](tests/README.md).
+
+If the floor plan or the saved setup cannot be read, the integration page now names the cause. An invalid harmony_3d.json can be corrected, or replaced by importing a model under **Configure**. If the saved setup comes from a newer version, HArmony 3D asks you to install the latest version and leaves the stored data unchanged.
+
+**Known limitations**
+
+- Administrators can edit and restore furnishings. All signed-in users can see the model. Device control follows Home Assistant's own permissions.
+- Open panels show changes made by others after reloading.
+- Favorite views and display settings are saved per browser.
+- Only one previous model is kept for rollback.
+- Large models can rotate slowly on older wall tablets. Try the power-saving mode under **Favorite views**.
+
+**Reporting a problem:** open an [issue](https://github.com/frcarlo/HArmony-3D/issues) with the HArmony 3D and Home Assistant versions, device, browser or app, the steps, and the expected and actual result. Leave out floor plans, photos, model files, backups and entity lists from your home.
+
 ## Languages, device bubbles and keyboard control · 0.80.0
 
 The panel and the furniture editor follow the language of your Home Assistant profile. German profiles see German, all others see English. Names of rooms, devices and saved views stay as you entered them.

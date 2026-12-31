@@ -54,7 +54,8 @@
     },
     "abort": {
       "edit_conflict": "Die Einrichtung hat sich geändert. Bitte öffne die Vorschau erneut.",
-      "storage_failed": "Speicherung nicht bestätigt. Bitte Speicher und Protokoll prüfen."
+      "storage_failed": "Speicherung nicht bestätigt. Bitte Speicher und Protokoll prüfen.",
+      "unknown_format": "Die gespeicherte Einrichtung hat ein unbekanntes Format. Installiere die neueste Version von HArmony 3D. Die gespeicherten Daten wurden nicht verändert."
     }
   }
 }

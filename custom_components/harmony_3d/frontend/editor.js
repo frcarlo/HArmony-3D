@@ -309,7 +309,11 @@ export function originalTint(T,part){
   if(mesh.material.color)tint.multiply(mesh.material.color);
   return color(tint.getHex())
 }
-export function makePiece(T,item,finishes={}){
+export function makePiece(T,item,finishes={},maps=new Map(),previous=new Map()){
+  function glowMap(key,create){
+    if(!maps.has(key))maps.set(key,previous.get(key)??new T.CanvasTexture(create()));
+    return maps.get(key)
+  }
   const type=CATALOG[item.type];if(!type?.make)return null;
   const group=new T.Group(),{w,d}=item,shapes={p:()=>cushion(T),b:()=>new T.BoxGeometry(1,1,1),c:()=>new T.CylinderGeometry(.5,.5,1,28),s:()=>new T.SphereGeometry(.5,20,14)};
   if(item.type==='sofa'||item.type==='armchair'||item.type==='replica'){
@@ -378,11 +382,14 @@ export function makePiece(T,item,finishes={}){
       if(face)group.userData.bulb=mesh
     }
     // A soft pool behind each diffuser follows the active cells, even on a sparse pattern.
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
-    const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32);
-    gradient.addColorStop(0,'#fff');gradient.addColorStop(.4,'#ffffff60');gradient.addColorStop(1,'#ffffff00');
-    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
-    const spill=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+    const spillMap=glowMap('spill',()=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+      const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+      gradient.addColorStop(0,'#fff');gradient.addColorStop(.4,'#ffffff60');gradient.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+      return canvas
+    });
+    const spill=new T.MeshBasicMaterial({map:spillMap,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
     const glow=new T.InstancedMesh(new T.PlaneGeometry(radius*6,radius*6),spill,tiles.length);
     tiles.forEach(([x,y],i)=>glow.setMatrixAt(i,matrix.makeTranslation(x,y+item.height,-1.1)));
     glow.raycast=()=>{};group.add(glow);group.userData.spill=spill
@@ -398,25 +405,31 @@ export function makePiece(T,item,finishes={}){
       if(item.height<=45){
         // Integrate the glow along the whole run, with rounded falloff past its ends.
         const reach=24+item.height*1.35,width=w+reach*2;
-        const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;
-        const ctx=canvas.getContext('2d'),image=ctx.createImageData(256,64);
-        for(let j=0;j<64;j++)for(let i=0;i<256;i++){
-          const dx=Math.max(0,Math.abs((i+.5)/256-.5)*width-w/2),dz=((j+.5)/32-1)*reach;
-          const fade=Math.max(0,1-Math.hypot(dx,dz)/reach);
-          image.data.set([255,255,255,Math.round(255*fade**2)],(j*256+i)*4)
-        }
-        ctx.putImageData(image,0,0);
-        const wash=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+        const washMap=glowMap('wash:'+w+':'+reach,()=>{
+          const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;
+          const ctx=canvas.getContext('2d'),image=ctx.createImageData(256,64);
+          for(let j=0;j<64;j++)for(let i=0;i<256;i++){
+            const dx=Math.max(0,Math.abs((i+.5)/256-.5)*width-w/2),dz=((j+.5)/32-1)*reach;
+            const fade=Math.max(0,1-Math.hypot(dx,dz)/reach);
+            image.data.set([255,255,255,Math.round(255*fade**2)],(j*256+i)*4)
+          }
+          ctx.putImageData(image,0,0);
+          return canvas
+        });
+        const wash=new T.MeshBasicMaterial({map:washMap,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
         const plane=new T.Mesh(new T.PlaneGeometry(width,reach*2),wash);
         plane.rotation.x=-Math.PI/2;plane.position.y=.9;plane.renderOrder=1;plane.raycast=()=>{};group.add(plane);
         group.userData.wash=wash
       }
       // A soft edge around the diffuser, independent of the floor's light budget.
-      const canvas=document.createElement('canvas');canvas.width=1;canvas.height=64;
-      const ctx=canvas.getContext('2d'),fade=ctx.createLinearGradient(0,0,0,64);
-      for(const [t,a] of [[0,0],[.35,.2],[.5,1],[.65,.2],[1,0]])fade.addColorStop(t,'rgba(255,255,255,'+a+')');
-      ctx.fillStyle=fade;ctx.fillRect(0,0,1,64);
-      const halo=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
+      const haloMap=glowMap('halo',()=>{
+        const canvas=document.createElement('canvas');canvas.width=1;canvas.height=64;
+        const ctx=canvas.getContext('2d'),fade=ctx.createLinearGradient(0,0,0,64);
+        for(const [t,a] of [[0,0],[.35,.2],[.5,1],[.65,.2],[1,0]])fade.addColorStop(t,'rgba(255,255,255,'+a+')');
+        ctx.fillStyle=fade;ctx.fillRect(0,0,1,64);
+        return canvas
+      });
+      const halo=new T.MeshBasicMaterial({map:haloMap,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
       for(const angle of [0,Math.PI/2]){
         const plane=new T.Mesh(new T.PlaneGeometry(w,item.height<=45?6:16),halo);
         plane.position.copy(bulb.position);plane.rotation.x=angle;plane.raycast=()=>{};group.add(plane)
@@ -718,6 +731,7 @@ export class Editor{
   }
   view(){if(this.preview){this.previewCamera();return}this.house.zoom=1;this.house.fly(this.part.area.clone().expandByScalar(45))}
   close(){
+    this.cancelMove();
     this.endPreview();
     const h=this.house;
     this.history=[];this.cursor=-1;
@@ -1894,7 +1908,7 @@ export class Editor{
     })
   }
   // Slide along walls without changing the spacing inside a group.
-  moveTo(item,x,z){
+  moveTo(item,x,z,defer=false){
     if(item.locked)return;
     const members=this.members(item),ok=this.placementCheck(item);
     let u=item.x,v=item.z;
@@ -1915,7 +1929,18 @@ export class Editor{
       if(model)this.house.place(this.house.fixedOf(i),i);
       if(group)this.movePiece(group)
     }
-    if(members.some(i=>i.type==='door'||i.type==='window'))this.house.cutWalls?.(this.house.openings);
+    if(members.some(i=>i.type==='door'||i.type==='window'))this.wallsDirty=true;
+    if(!defer){this.flushMove();return}
+    this.moveFrame??=requestAnimationFrame(()=>this.flushMove())
+  }
+  cancelMove(){
+    if(this.moveFrame!=null)cancelAnimationFrame(this.moveFrame);
+    this.moveFrame=null;this.wallsDirty=false
+  }
+  flushMove(){
+    const cut=this.wallsDirty;
+    this.cancelMove();
+    if(cut)this.house.cutWalls?.(this.house.openings);
     this.house.lift();this.house.draw()
   }
   ray(e){
@@ -2052,10 +2077,11 @@ export class Editor{
     const target=this.snapping===false||e.altKey?{x,z}:this.snap(g.item,x,z,g.guides??=this.snapGuides(g.item));
     const snapped=target.active&&(!g.item.group||this.placementCheck(g.item)(target.x,target.z));
     for(const frame of this.frames||[])frame.material.color.setHex(snapped?0xffab36:0x17a58c);
-    this.moveTo(g.item,target.x,target.z);
+    this.moveTo(g.item,target.x,target.z,true);
     return true
   }
   cancelGrab(){
+    this.cancelMove();
     this.touch=null;
     const g=this.grab;if(!g)return;
     this.grab=null;
@@ -2073,7 +2099,7 @@ export class Editor{
     if(!this.grab)return false;
     this.grab=null;
     for(const frame of this.frames||[])frame.material.color.setHex(0x17a58c);
-    this.house.draw();
+    if(this.moveFrame!=null)this.flushMove();else this.house.draw();
     if(this.overlap){this.overlap=null;this.root.querySelector('.overlap')?.remove()}
     this.footer();return true
   }

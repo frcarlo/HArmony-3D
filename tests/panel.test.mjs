@@ -288,6 +288,44 @@ test('public demo with simulated Home Assistant states', async t => {
       }
     }
   });
+  await t.test('drag batches cuts, flushes on release and discards cancelled frames', async () => {
+    const result=await page.evaluate(async()=>{
+      const e=Object.create(Object.getPrototypeOf(h.editor)),item={type:'window',x:0,z:0};
+      const cuts=[],draws=[],frame=()=>new Promise(requestAnimationFrame);
+      e.house={furniture:{children:[]},lift(){},cutWalls(){cuts.push(item.x)},draw(){draws.push(item.x)}};
+      e.members=()=>[item];e.placementCheck=()=>()=>true;e.floorPoint=event=>event;
+      e.snapping=false;e.footer=e.refresh=()=>{};
+      const grab=()=>{e.grab={item,dx:0,dz:0,origin:[[item,item.x,item.z]]}};
+      grab();
+      for(let x=1;x<=4;x++)e.move({x,z:0});
+      await frame();
+      e.move({x:5,z:0});e.up();
+      const released=cuts.slice();
+      grab();e.move({x:6,z:0});e.cancelGrab();
+      await frame();
+      return {cuts,draws,released,x:item.x}
+    });
+    assert.deepEqual(result,{cuts:[4,5],draws:[4,5],released:[4,5],x:5});
+  });
+  await t.test('strip textures survive rebuilds and unused maps are released once', async()=>{
+    const result=await page.evaluate(()=>{
+      const strip=h.edits.items.find(i=>i.type==='strip'),copy={...strip};
+      h.edits.items.push(copy);
+      try{
+        h.furnish();
+        const maps=[...h.glowMaps.values()],disposed=[];
+        for(const map of maps)map.addEventListener('dispose',()=>disposed.push(map));
+        h.furnish();
+        const reused=maps.every(map=>[...h.glowMaps.values()].includes(map))&&!disposed.length;
+        const height=strip.height;
+        try{
+          strip.height=copy.height=60;h.furnish();
+          return [maps.length,reused,disposed.length,h.glowMaps.size]
+        }finally{strip.height=height}
+      }finally{h.edits.items.pop();h.furnish();h.update()}
+    });
+    assert.deepEqual(result,[2,true,1,1]);
+  });
   await t.test('touch selection, pinch rollback, rotation and undo', async () => {
     const session = await page.context().newCDPSession(page);
     await session.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});

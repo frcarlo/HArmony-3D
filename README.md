@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Smoother furniture editing · 0.77.0
+
+Dragging furniture now draws once per animation frame. Doors and windows update wall openings at the latest position, including when you release the pointer before the next frame. The editor reuses glow textures for LED strips and mosaics and releases unused textures when the furniture changes.
+
 ## Saving and reconnecting · 0.76.1
 
 The panel retries failed requests for live states and furnishings after a connection loss. Temporary energy errors now have a shorter retry delay, and late responses cannot overwrite newer readings.

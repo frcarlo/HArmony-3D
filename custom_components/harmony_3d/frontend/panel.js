@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.76.1';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.76.1';
+import * as T from './three.js?v=0.77.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.77.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -918,6 +918,19 @@ function withKeys(floors){
     return {...f,key:names[i],rooms:f.rooms.map((r,j)=>({...r,key:names[i]+'|'+labels[j],hide:new Set(),base:{area:r.area,extra:r.extra}}))}
   })
 }
+// Shared resources are released once per removed tree.
+function disposeTree(root,seen=new Set()){
+  const release=resource=>{
+    if(!resource||seen.has(resource))return;
+    seen.add(resource);resource.dispose()
+  };
+  root?.traverse(o=>{
+    release(o.shadow);if(o.isInstancedMesh)release(o);release(o.geometry);
+    for(const material of Array.isArray(o.material)?o.material:[o.material]){
+      release(material?.map);release(material)
+    }
+  })
+}
 class House extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this.floor=0}
   set panel(p){
@@ -1257,18 +1270,20 @@ class House extends HTMLElement {
   }
   // The user's own furniture on the current floor.
   furnish(){
+    this.editor?.cancelMove();
     this.finishOpenings();
+    const previous=this.glowMaps||new Map(),maps=this.glowMaps=new Map();
     if(this.furniture){
       this.furniture.removeFromParent();
-      this.furniture.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
+      disposeTree(this.furniture,new Set(previous.values()))
     }
     this.coverItems=null;this.contacts=null;this.furniture=null;this.placed=[];this.appliances=[];this.openings=[];
-    if(this.site||!this.scene||!this.rooms)return;
+    if(this.site||!this.scene||!this.rooms){previous.forEach(map=>map.dispose());return;}
     const group=this.furniture=new T.Group(),level=this.plan[this.floor],changed=new Map(),finishes={};
     for(const item of (this.draft||this.edits)?.items||[]){const piece=this.fixedOf(item);if(piece)changed.set(piece,item)}
     for(const piece of this.fixed||[])this.place(piece,changed.get(piece));
     for(const item of (this.draft||this.edits)?.items||[]){
-      const piece=item.floor===level.key&&makePiece(T,item,finishes);if(!piece)continue;
+      const piece=item.floor===level.key&&makePiece(T,item,finishes,maps,previous);if(!piece)continue;
       group.add(piece);
       if(piece.userData.opening){
         piece.userData.opening.windowProfile=this.model?.windowProfile;
@@ -1332,6 +1347,7 @@ class House extends HTMLElement {
     }
     if(contacts.length)group.add(this.contacts=contactShadows(contacts));
     this.model?.inside?.userData.syncDoors?.(this.openings);
+    previous.forEach((map,key)=>{if(!maps.has(key))map.dispose()});
     this.cutWalls?.(this.openings);
     for(const p of this.placed){
       const piece=p.bulb.parent;
@@ -1380,7 +1396,14 @@ class House extends HTMLElement {
     cancelAnimationFrame(this.viewFrame);this.viewFrame=null;
     this.finishOpenings();
     this.reflection?.target.dispose();this.reflection?.material.dispose();this.reflection=null;
-    this.floorMaps?.forEach(map=>map.dispose());this.floorMaps=null;cancelAnimationFrame(this.flight);this.panes=[];this.coverPanes=null;this.windowKey=null;this.scene?.traverse(m=>{m.shadow?.dispose();if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();for(const x of [m.material].flat()){x?.map?.dispose();x?.dispose()}})}
+    this.editor?.cancelMove();
+    const maps=new Set([...(this.floorMaps?.values()||[]),...(this.glowMaps?.values()||[])]);
+    maps.forEach(map=>map.dispose());
+    this.floorMaps=this.glowMaps=null;cancelAnimationFrame(this.flight);
+    this.panes=[];this.coverPanes=null;this.windowKey=null;
+    disposeTree(this.scene,maps);
+    this.furniture=null
+  }
   start(){
     if(!this.isConnected||!this.plan||this.ready)return;
     const root=this.shadowRoot,$=q=>root.querySelector(q);this.inset();this.seen=null;this.startOpened=false;

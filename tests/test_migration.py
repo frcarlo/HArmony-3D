@@ -8,10 +8,11 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import homeassistant
+from homeassistant.exceptions import ConfigEntryError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from custom_components.harmony_3d import DOMAIN, config_flow, edits
+from custom_components.harmony_3d import DOMAIN, async_setup_entry, config_flow, edits, model_import
 from custom_components.harmony_3d.migration import Migration
 
 
@@ -53,6 +54,20 @@ class ModelTest(unittest.IsolatedAsyncioTestCase):
         flow.hass = self.hass
         flow.handler = "entry"
         return flow
+
+    def test_invalid_coordinates(self):
+        room = self.model["floors"][0]["rooms"][0]
+        for field in ("x", "y"):
+            for value in (True, None, "1", 10**400, float("nan"), float("inf")):
+                with self.subTest(field=field, value=value), patch.dict(room, {field: value}):
+                    with self.assertRaises(ValueError):
+                        model_import.validate(self.model)
+
+    async def test_invalid_saved_model(self):
+        del self.store.model["floors"][0]["rooms"][0]["x"]
+        with self.assertRaises(ConfigEntryError):
+            await async_setup_entry(self.hass, Mock())
+        self.hass.async_add_executor_job.assert_not_called()
 
     async def test_switch_and_restore(self):
         flow = self.flow()

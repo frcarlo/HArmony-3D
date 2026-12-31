@@ -139,6 +139,98 @@ test('public demo with simulated Home Assistant states', async t => {
     assert.deepEqual(result,[true,true,true,false,'true','21 °C',1,false,22,1,'–']);
   });
 
+  await t.test('reconnect and edits retry automatically without another hass update', async () => {
+    const result = await page.evaluate(async () => {
+      const original=h.h, savedEdits=h.edits;
+      const states=structuredClone(original.states);
+      states['light.studio'].state='off';
+      let stateCalls=0, editCalls=0, failEdit=false;
+      const ws=async ({type})=>{
+        if(type==='get_states'){
+          stateCalls++;
+          if(stateCalls===1)throw new Error('transient');
+          if(stateCalls===2)return [null];
+          return Object.values(states);
+        }
+        if(type==='harmony_3d/edits/get'){
+          editCalls++;
+          if(failEdit){failEdit=false;throw new Error('transient')}
+          return savedEdits;
+        }
+        return {};
+      };
+      h.edits=null;
+      h.hass={...original,connected:false};
+      // Trigger one reconnect without sending any subsequent hass updates.
+      h.hass={...original,connected:true,callWS:ws};
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const waiting=!h.$('#connection').hidden&&stateCalls===1&&editCalls===0;
+      await new Promise(resolve=>setTimeout(resolve,1150));
+      await new Promise(resolve=>setTimeout(resolve,2100));
+      const recovered=h.$('#connection').hidden&&stateCalls===3&&editCalls===1&&
+        h.edits===savedEdits&&!h.rows.get('light.studio').querySelector('.switch').disabled&&
+        h.rows.get('light.studio').querySelector('.switch').getAttribute('aria-checked')==='false';
+      // Also verify loadEdits retries after a standalone transient failure.
+      h.edits=null;
+      editCalls=0;
+      failEdit=true;
+      h.loadEdits();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const editFailed=h.edits===null&&editCalls===1;
+      await new Promise(resolve=>setTimeout(resolve,1150));
+      const editRecovered=h.edits===savedEdits&&editCalls===2;
+      h.hass={...original,connected:true};
+      return {waiting,recovered,editFailed,editRecovered};
+    });
+    assert.deepEqual(result,{waiting:true,recovered:true,editFailed:true,editRecovered:true});
+  });
+
+  await t.test('energy ignores stale replies, backs off on errors and tolerates missing entities registry', async () => {
+    const result = await page.evaluate(async () => {
+      const original=h.h, room=h.rooms[0], extra=room.extra;
+      const powerId='sensor.desk_power';
+      const states={...original.states,[powerId]:{entity_id:powerId,state:'42',
+        attributes:{friendly_name:'Desk',device_class:'power',unit_of_measurement:'W'}}};
+      room.extra=[...extra,powerId];
+      h.h={...original,states,entities:undefined};
+      const consumersOk=h.consumers(room).some(e=>e.id===powerId&&e.w===42&&e.device===undefined);
+      room.extra=extra;
+
+      let calls=0, resolveOld;
+      const oldReply=new Promise(resolve=>{resolveOld=resolve});
+      h.energy=null;h.energyRequest=null;h.energyNext=0;h.energyRetries=0;
+      h.h={...original,connected:true,callWS:async msg=>{
+        if(msg.type==='energy/get_prefs'){
+          calls++;
+          if(calls===1)return oldReply;
+          if(calls===2)return {energy_sources:[{type:'grid',stat_energy_from:'sensor.grid_new'}],device_consumption:[]};
+          throw new Error('transient');
+        }
+        return {};
+      }};
+      const first=h.loadEnergy();
+      // Simulate reconnect cancelling the in-flight request.
+      h.energyNext=0;h.energyRetries=0;h.energyRequest=null;
+      await h.loadEnergy();
+      resolveOld({energy_sources:[{type:'grid',stat_energy_from:'sensor.grid_old'}],device_consumption:[]});
+      await first;
+      const keptNew=h.energy?.meters?.[0]?.id==='sensor.grid_new'&&h.energyNext>Date.now()+200000;
+
+      // Transient failure sets a bounded retry delay instead of looping immediately.
+      h.energyNext=0;h.energyRetries=0;h.energyRequest=null;
+      await h.loadEnergy();
+      const afterFailCalls=calls, failedBackoff=h.energyNext>Date.now()+5000&&h.energyNext<=Date.now()+15000;
+      await h.loadEnergy();
+      const throttled=calls===afterFailCalls;
+
+      // Restore original hass state.
+      h.energy=null;h.energyRequest=null;h.energyNext=0;h.energyRetries=0;
+      h.h=original;
+      return {consumersOk,keptNew,failedBackoff,throttled};
+    });
+    assert.deepEqual(result,{consumersOk:true,keptNew:true,failedBackoff:true,throttled:true});
+  });
+
   await t.test('camera reduces WebGL pixels while preserving picking and restores full size', async () => {
     await page.setViewportSize({width:1600,height:1000});
     await page.waitForFunction(()=>h.width===1600);

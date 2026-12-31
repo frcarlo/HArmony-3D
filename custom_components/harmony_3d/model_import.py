@@ -12,6 +12,15 @@ APPROVED = {
 }
 
 
+def _coord(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError
+    # Reject huge ints before math.isfinite() converts them to float.
+    if abs(value) > 100000 or not math.isfinite(value):
+        raise ValueError
+    return value
+
+
 def validate(data):
     if isinstance(data, list):
         data = {"floors": data}
@@ -25,8 +34,6 @@ def validate(data):
         if not isinstance(modules, dict) or set(modules) != set(MODULES):
             raise ValueError
         if hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest() not in APPROVED:
-            raise ValueError
-        if [len(f["rooms"]) for f in floors] != [9, 6, 3, 7]:
             raise ValueError
     for floor in floors:
         if not isinstance(floor, dict) or not isinstance(floor.get("name"), str):
@@ -43,13 +50,17 @@ def validate(data):
                 raise ValueError
             if not isinstance(room.get("points"), str) or not isinstance(room.get("area",""), str):
                 raise ValueError
+            _coord(room.get("x"))
+            _coord(room.get("y"))
             points = room["points"].split(" ")
             if not 3 <= len(points) <= 128:
                 raise ValueError
             for point in points:
                 x, y = map(float, point.split(","))
-                if not all(math.isfinite(v) and abs(v) <= 100000 for v in (x,y,room["x"],room["y"])):
-                    raise ValueError
+                _coord(x)
+                _coord(y)
+    if modules is not None and [len(f["rooms"]) for f in floors] != [9, 6, 3, 7]:
+        raise ValueError
     result = {"floors": floors}
     if modules:
         result["modules"] = {name: modules[name] for name in MODULES}

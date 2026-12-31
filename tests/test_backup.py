@@ -1,4 +1,5 @@
 """Exercise the actual HA validators and revision lock against in-memory storage."""
+import copy
 import importlib.util
 import unittest
 from pathlib import Path
@@ -14,23 +15,33 @@ spec.loader.exec_module(edits)
 
 
 class BackupTest(unittest.IsolatedAsyncioTestCase):
-    async def test_preview_and_restore(self):
+    def register(self, files):
         store = AsyncMock()
-        store.async_load.return_value = {"revision": 7, "rooms": {}, "items": []}
+        store.async_load.side_effect = lambda: copy.deepcopy(files.get(edits.KEY))
+        store.async_save.side_effect = lambda data: files.update({edits.KEY: copy.deepcopy(data)})
         handlers = {}
+        store_options = []
+
+        def make_store(*args, **kwargs):
+            store_options.append((args, kwargs))
+            return store
+
+        with (
+            patch.object(edits, "Store", side_effect=make_store),
+            patch.object(edits.websocket_api, "async_register_command",
+                         lambda _, fn: handlers.update({fn.__name__: fn})),
+            patch.object(edits.websocket_api, "async_response", lambda fn: fn),
+            patch.object(edits.websocket_api, "require_admin", lambda fn: fn),
+        ):
+            manager = edits.async_register(None)
+        return manager, store, handlers, store_options
+
+    async def test_preview_and_restore(self):
+        files = {edits.KEY: {"revision": 7, "rooms": {}, "items": []}}
         connection = Mock()
+        _, store, handlers, store_options = self.register(files)
+        self.assertTrue(all(kwargs.get("atomic_writes") is True for _, kwargs in store_options))
 
-        def register():
-            with (
-                patch.object(edits, "Store", return_value=store),
-                patch.object(edits.websocket_api, "async_register_command",
-                             lambda _, fn: handlers.update({fn.__name__: fn})),
-                patch.object(edits.websocket_api, "async_response", lambda fn: fn),
-                patch.object(edits.websocket_api, "require_admin", lambda fn: fn),
-            ):
-                edits.async_register(None)
-
-        register()
         data = {
             "id": 1,
             "rooms": {"Demo|Studio": {"flooring": "oak", "extra": ["sensor.studio"]}},
@@ -52,14 +63,33 @@ class BackupTest(unittest.IsolatedAsyncioTestCase):
 
         await handlers["save"](None, connection, dict(data, revision=preview["revision"]))
         store.async_save.assert_awaited_once()
-        store.async_load.return_value = store.async_save.await_args.args[0]
-        register()
+        _, _, handlers, _ = self.register(files)
         await handlers["get"](None, connection, {"id": 2})
         restored = connection.send_result.call_args.args[1]
         self.assertEqual(restored, {"revision": 8, "rooms": data["rooms"], "items": data["items"]})
         await handlers["save"](None, connection, dict(data, revision=7, items=[]))
         self.assertEqual(connection.send_error.call_args.args[1], "conflict")
-        store.async_save.assert_awaited_once()
+        self.assertEqual(files[edits.KEY]["revision"], 8)
+
+    async def test_save_verifies_persistence(self):
+        original = {"revision": 3, "rooms": {"Demo|Studio": {"flooring": "oak"}}, "items": []}
+        files = {edits.KEY: copy.deepcopy(original)}
+        connection = Mock()
+        manager, store, handlers, _ = self.register(files)
+        payload = {"id": 1, "revision": 3, "rooms": {}, "items": []}
+
+        # Simulate HA Store logging a write error without raising.
+        store.async_save.side_effect = None
+        await handlers["save"](None, connection, payload)
+        self.assertEqual(connection.send_error.call_args.args[1], "storage_failed")
+        self.assertEqual(manager.data, original)
+        self.assertEqual(files[edits.KEY], original)
+
+        store.async_save.side_effect = OSError("disk full")
+        await handlers["save"](None, connection, dict(payload, id=2))
+        self.assertEqual(connection.send_error.call_args.args[1], "storage_failed")
+        self.assertEqual(manager.data, original)
+        self.assertEqual(files[edits.KEY], original)
 
 
 if __name__ == "__main__":

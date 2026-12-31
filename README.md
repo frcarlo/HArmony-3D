@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Saving and reconnecting · 0.76.1
+
+The panel retries failed requests for live states and furnishings after a connection loss. Temporary energy errors now have a shorter retry delay, and late responses cannot overwrite newer readings.
+
+Home Assistant writes furnishing changes atomically and checks the saved data before confirming success. Invalid model coordinates are rejected. Changing the depth of a door or window now updates the wall opening.
+
 ## Adaptive camera resolution · 0.76.0
 During rotation, zoom and camera flights, the panel limits the WebGL image to 1.5 million pixels. After four consecutive frame intervals above 45 ms it lowers that limit to 700,000 pixels for the rest of the movement. Room labels and controls stay sharp. The panel reuses sun shadows, skips furniture contact shadows and pauses mirror reflections during movement. The normal image returns when the camera stops.
 

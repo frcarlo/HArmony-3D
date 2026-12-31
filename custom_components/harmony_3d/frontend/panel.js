@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.76.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.76.0';
+import * as T from './three.js?v=0.76.1';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.76.1';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -438,7 +438,7 @@ function wallOpenings(model,paint){
   let batches=[],key;
   return (openings,rooms)=>{
     const cuts=openings.map(o=>o.item).filter(i=>i.type==='door'||i.type==='window');
-    const next=JSON.stringify(cuts.map(i=>[i.type,i.x,i.z,i.w,i.turn]));
+    const next=JSON.stringify(cuts.map(i=>[i.type,i.x,i.z,i.w,i.d,i.turn]));
     if(next===key){paint(rooms);return}
     key=next;
     for(const batch of batches){batch.removeFromParent();batch.geometry.dispose();batch.material.dispose();batch.dispose()}
@@ -911,7 +911,7 @@ function gardenAround(api,outline,house){
 }
 // Stable names for floors and rooms. Edits refer to them, so they survive a new model import.
 function withKeys(floors){
-  const unique=list=>{const seen={};return list.map(name=>{const n=seen[name]=(seen[name]||0)+1;return n>1?name+'#'+n:name})};
+  const unique=list=>{const seen=new Map();return list.map(name=>{const n=(seen.get(name)||0)+1;seen.set(name,n);return n>1?name+'#'+n:name})};
   const names=unique(floors.map(f=>f.name));
   return floors.map((f,i)=>{
     const labels=unique(f.rooms.map(r=>r.label));
@@ -946,21 +946,36 @@ class House extends HTMLElement {
     if(disconnected){
       this.staleStates=h.states;
       this.connectionState='offline';
-      this.refreshRequest=null
+      this.refreshRequest=null;
+      clearTimeout(this.refreshTimer);this.refreshTimer=null;this.refreshRetries=0
     }else if(this.staleStates&&this.staleStates===h.states){
       // A transport reconnect can arrive before HA replaces its state cache.
       this.connectionState='waiting';
-      if(h.callWS&&!this.refreshRequest){
+      if(h.callWS&&!this.refreshRequest&&!this.refreshTimer){
         const token=this.refreshRequest={};
         h.callWS({type:'get_states'}).then(states=>{
           if(this.refreshRequest!==token||!this.ready)return;
+          if(!Array.isArray(states)||states.some(s=>typeof s?.entity_id!=='string'))throw new Error('Invalid states response');
+          this.refreshRequest=null;
           this.recovered={old:this.staleStates,states:Object.fromEntries(states.map(s=>[s.entity_id,s]))};
           this.hass=this.h
-        }).catch(()=>{if(this.refreshRequest===token)this.refreshRequest=null})
+        }).catch(()=>{
+          if(this.refreshRequest!==token)return;
+          this.refreshRequest=null;
+          if(!this.ready||!this.isConnected||this.connectionState!=='waiting')return;
+          const delay=Math.min(30000,1000*2**(this.refreshRetries||0));
+          this.refreshRetries=(this.refreshRetries||0)+1;
+          this.refreshTimer=setTimeout(()=>{
+            this.refreshTimer=null;
+            if(!this.ready||!this.isConnected||!this.h||this.connectionState!=='waiting')return;
+            if(this.connectionStatus()){this.update();this.sunlight()}
+          },delay)
+        })
       }
     }else{
       this.connectionState='live';
-      this.staleStates=this.refreshRequest=null
+      this.staleStates=this.refreshRequest=null;
+      clearTimeout(this.refreshTimer);this.refreshTimer=null;this.refreshRetries=0
     }
     if(previous===this.connectionState)return false;
     notice.hidden=this.connectionState==='live';
@@ -968,7 +983,8 @@ class House extends HTMLElement {
       notice.hidden?'':'Verbindung wieder da · Daten werden aktualisiert';
     if(notice.hidden&&previous){
       this.areaIndex=this.last=this.signature=this.overviewKey=this.usageKey=null;
-      this.energyTime=0
+      this.energyNext=this.energyRetries=0;this.energyRequest=null;
+      if(!this.edits)this.loadEdits()
     }
     return true
   }
@@ -981,8 +997,8 @@ class House extends HTMLElement {
   // dashboard only the current draw is shown.
   async loadEnergy(){
     const h=this.h,now=Date.now();
-    if(!h?.callWS||now-(this.energyTime||0)<300000)return;
-    this.energyTime=now;
+    if(!h?.callWS||this.energyRequest||now<(this.energyNext||0))return;
+    const token=this.energyRequest={};
     try{
       const prefs=await h.callWS({type:'energy/get_prefs'}),sources=prefs.energy_sources||[],devices=prefs.device_consumption||[];
       // The grid used to be stored as a list of flows.
@@ -993,11 +1009,22 @@ class House extends HTMLElement {
         const stats=await h.callWS({type:'recorder/statistics_during_period',start_time:start.toISOString(),statistic_ids:ids,period:'5minute',types:['change'],units:{energy:'kWh',volume:'m³'}});
         for(const [id,rows] of Object.entries(stats))if(rows.length)today[id]=Math.max(0,rows.reduce((sum,row)=>sum+(row.change||0),0))
       }
-      this.energy={devices,meters,today,sources:new Set(sources.filter(s=>['solar','battery'].includes(s.type)).map(s=>s.stat_rate).filter(Boolean))}
+      if(this.energyRequest!==token)return;
+      this.energy={devices,meters,today,sources:new Set(sources.filter(s=>['solar','battery'].includes(s.type)).map(s=>s.stat_rate).filter(Boolean))};
+      this.energyRetries=0;this.energyNext=Date.now()+300000
     }catch(error){
+      if(this.energyRequest!==token)return;
       // "not_found": the dashboard has never been set up.
-      if(error?.code!=='not_found')console.warn('HArmony 3D: energy data not available',error);
+      if(error?.code==='not_found'){
+        this.energyRetries=0;this.energyNext=Date.now()+300000
+      }else{
+        console.warn('HArmony 3D: energy data not available',error);
+        this.energyNext=Date.now()+Math.min(300000,10000*2**(this.energyRetries||0));
+        this.energyRetries=(this.energyRetries||0)+1
+      }
       return
+    }finally{
+      if(this.energyRequest===token)this.energyRequest=null
     }
     if(this.ready){this.devices();this.overview()}
   }
@@ -1006,7 +1033,7 @@ class House extends HTMLElement {
     const states=this.entitiesOf(r),here=new Set(states.map(s=>s.entity_id)),energy=this.energy,list=new Map();
     for(const s of states){
       const w=watts(s);
-      if(w!==null&&!energy?.sources.has(s.entity_id))list.set(s.entity_id,{id:s.entity_id,name:s.attributes.friendly_name||s.entity_id,w,device:this.h.entities[s.entity_id]?.device_id})
+      if(w!==null&&!energy?.sources.has(s.entity_id))list.set(s.entity_id,{id:s.entity_id,name:s.attributes.friendly_name||s.entity_id,w,device:this.h.entities?.[s.entity_id]?.device_id})
     }
     for(const d of energy?.devices||[]){
       const id=[d.stat_rate,d.stat_consumption].find(id=>here.has(id));if(!id)continue;
@@ -1073,8 +1100,31 @@ class House extends HTMLElement {
   // Assignments and furniture made in the editor. Without them the imported model is shown unchanged.
   async loadEdits(){
     if(!this.h?.callWS)return;
-    try{this.edits=await this.h.callWS({type:'harmony_3d/edits/get'})}
-    catch(error){console.warn('HArmony 3D: edits not available',error);return}
+    clearTimeout(this.editsTimer);this.editsTimer=null;
+    const token=this.editsRequest={};
+    let data;
+    try{
+      data=await this.h.callWS({type:'harmony_3d/edits/get'});
+      if(!data||typeof data!=='object'||!data.rooms||typeof data.rooms!=='object'||!Array.isArray(data.items))
+        throw new Error('Invalid edits response')
+    }catch(error){
+      if(this.editsRequest!==token)return;
+      this.editsRequest=null;
+      console.warn('HArmony 3D: edits not available',error);
+      const permanent=['unknown_command','unauthorized','invalid_storage','invalid_format'].includes(error?.code);
+      if(!permanent&&!this.edits&&this.ready&&this.isConnected){
+        const delay=Math.min(30000,1000*2**(this.editsRetries||0));
+        this.editsRetries=(this.editsRetries||0)+1;
+        this.editsTimer=setTimeout(()=>{
+          this.editsTimer=null;
+          if(this.ready&&this.isConnected&&!this.edits&&this.connectionState!=='offline')this.loadEdits()
+        },delay)
+      }
+      return
+    }
+    if(this.editsRequest!==token)return;
+    this.editsRequest=null;this.editsRetries=0;
+    this.edits=data;
     if(this.ready&&!this.draft)this.applyEdits()
   }
   assignRooms(){
@@ -1319,7 +1369,9 @@ class House extends HTMLElement {
   connectedCallback(){this.start()}
   disconnectedCallback(){
     this.stopTest?.();
-    this.recovered=this.refreshRequest=this.connectionState=this.staleStates=null;
+    clearTimeout(this.refreshTimer);clearTimeout(this.editsTimer);
+    this.refreshTimer=this.editsTimer=null;this.refreshRetries=this.editsRetries=this.energyRetries=this.energyNext=0;
+    this.recovered=this.refreshRequest=this.editsRequest=this.energyRequest=this.connectionState=this.staleStates=null;
     cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }

@@ -5,6 +5,7 @@ from .model_import import validate
 from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.exceptions import ConfigEntryError
 
 DOMAIN = "harmony_3d"
 ROOT = Path(__file__).parent
@@ -36,12 +37,20 @@ async def async_setup_entry(hass, entry):
 
     edits = hass.data[DOMAIN]
     saved = edits.model
-    config = validate(saved) if saved is not None else await hass.async_add_executor_job(load_plan)
+    if saved is not None:
+        try:
+            config = validate(saved)
+        except (ValueError, KeyError, TypeError, OverflowError) as error:
+            raise ConfigEntryError(
+                "Stored HArmony 3D model is invalid; re-import or restore the previous model in Configure."
+            ) from error
+    else:
+        config = await hass.async_add_executor_job(load_plan)
     edits.active_model = config
     await panel_custom.async_register_panel(
         hass, webcomponent_name="harmony-house", frontend_url_path="harmony-3d",
         sidebar_title="HArmony 3D", sidebar_icon="mdi:home-floor-0",
-        module_url=f"{URL}/panel.js?v=0.76.0", config=config,
+        module_url=f"{URL}/panel.js?v=0.76.1", config=config,
         embed_iframe=False, require_admin=False,
     )
     return True

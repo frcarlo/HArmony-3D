@@ -740,6 +740,7 @@ export class Editor{
     }catch(error){
       this.busy=false;if(!h.draft)return;
       this.message={conflict:'Auf einem anderen Gerät wurde inzwischen gespeichert. Bitte abbrechen und die Änderung erneut vornehmen.',
+        storage_failed:'Speichern nicht bestätigt. Bitte Speicher und Protokoll in Home Assistant prüfen.',
         unauthorized:'Nur Administratoren können speichern.',invalid_format:'Home Assistant hat die Änderungen abgelehnt.'}[error?.code]||'Speichern fehlgeschlagen. Die Änderungen sind noch nicht gesichert.';
       this.footer()
     }

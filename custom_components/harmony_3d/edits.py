@@ -265,7 +265,7 @@ class Edits:
     """Storage with a revision, so two open panels never overwrite each other unnoticed."""
 
     def __init__(self, hass):
-        self.store = Store(hass, 1, KEY)
+        self.store = Store(hass, 1, KEY, atomic_writes=True)
         self.lock = asyncio.Lock()
         self.data = None
         self.model_store = Store(hass, 1, "harmony_3d.model", atomic_writes=True)
@@ -375,7 +375,14 @@ def async_register(hass):
                 connection.send_error(msg["id"], "conflict", "Edits changed elsewhere")
                 return
             data = {"revision": current["revision"] + 1, **clean}
-            await edits.store.async_save(data)
+            try:
+                await edits.store.async_save(data)
+                # Store can log a write failure without raising it. Verify before reporting success.
+                if await edits.store.async_load() != data:
+                    raise OSError("Edits were not persisted")
+            except OSError:
+                connection.send_error(msg["id"], "storage_failed", "Edits could not be persisted")
+                return
             edits.data = data
         connection.send_result(msg["id"], data)
 

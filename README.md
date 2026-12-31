@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Glass appearance and kiosk mode · 0.78.0
+
+Open **Lieblingsansichten** (star) to enable **Glasoptik** or **Kioskmodus**. Both settings are off by default and saved independently in this browser. Glass uses translucent surfaces where backdrop blur is supported.
+
+Kiosk mode fills the browser viewport while keeping room controls, live cards and floor navigation available. Use the top-left exit button or press Escape after closing dialogs to leave. It requires browser support for popovers. It does not lock the device or hide browser tabs.
+
 ## Smoother furniture editing · 0.77.0
 
 Dragging furniture now draws once per animation frame. Doors and windows update wall openings at the latest position, including when you release the pointer before the next frame. The editor reuses glow textures for LED strips and mosaics and releases unused textures when the furniture changes.

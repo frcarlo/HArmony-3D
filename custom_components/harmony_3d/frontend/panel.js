@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.77.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.77.0';
+import * as T from './three.js?v=0.78.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.78.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1383,7 +1383,22 @@ class House extends HTMLElement {
     this.seen=now;this.openStartView();this.redraw()
   }
   connectedCallback(){this.start()}
+  setKiosk(enabled){
+    const main=this.$('main');
+    if(enabled===main.classList.contains('kiosk'))return;
+    if(enabled){
+      main.setAttribute('popover','manual');
+      main.showPopover();
+      main.classList.add('kiosk');
+      this.$('#exitKiosk').focus({preventScroll:true})
+    }else{
+      main.removeAttribute('popover');
+      main.classList.remove('kiosk');
+      this.$('#bookmark').focus({preventScroll:true})
+    }
+  }
   disconnectedCallback(){
+    window.removeEventListener('keydown',this.kioskKey);
     this.stopTest?.();
     clearTimeout(this.refreshTimer);clearTimeout(this.editsTimer);
     this.refreshTimer=this.editsTimer=null;this.refreshRetries=this.editsRetries=this.energyRetries=this.energyNext=0;
@@ -1596,8 +1611,36 @@ class House extends HTMLElement {
     #favorites [role=alert]{color:var(--on)}
     #edit{text-align:center!important}
     #connection{position:absolute;z-index:10;top:calc(var(--top,0px) + 4px);left:50%;transform:translateX(-50%);width:max-content;max-width:95%;box-sizing:border-box;padding:5px 12px;border-radius:12px;background:#563b09;color:white;font:600 13px/1.3 sans-serif;text-align:center;pointer-events:none}
+    main.kiosk{position:fixed;inset:0;width:100%;height:100%;border:0;padding:0;overflow:hidden;background:inherit;color:inherit;container-type:size;--pad-top:0px}
+    :host(.narrow) main.kiosk #menu,main.kiosk #tools,main:not(.kiosk) #exitKiosk{display:none}
+    #exitKiosk{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:-5px 0;border-radius:50%;background:transparent}
+    #exitKiosk:hover{background:var(--fill)}
+    @container (max-width:559.98px) or ((max-width:759.98px) and (min-height:500px)){
+      main.kiosk header,:host(.narrow) main.kiosk header{padding-left:62px}
+      main.kiosk #exitKiosk{position:absolute;left:10px;bottom:8px;margin:0}
+      main.kiosk #sky{bottom:calc(var(--low) + 64px)}
+    }
+    #glass,#kiosk{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+    @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+      :host(.glass){--pane:rgba(251,254,255,.73);--rim:#ffffffb8;--glint:#ffffff75;--soft:#394f52}
+      :host(.glass.night){--pane:rgba(23,34,48,.78);--rim:#ffffff35;--glint:#ffffff17;--soft:#d1dce3}
+      :host(.glass) main :is(header,nav,#cards button,#tools button,aside,#sky,#scale,#favorites,#presence,#gardenLights){
+        background-color:var(--pane);background-image:linear-gradient(145deg,var(--glint),transparent 55%);
+        -webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);
+        box-shadow:inset 0 0 0 1px var(--rim),inset 0 2px 1px var(--glint),var(--shade)
+      }
+      :host(.glass) main #tools button[aria-expanded=true]{background:var(--accent)}
+      :host(.glass.night) header #bookmark{color:#86e5cd}
+      :host(.glass) header :is(#bookmark,#menu){background:transparent}
+      @container (min-width:760px) and (min-height:500px){
+        :host(.glass) main header{padding:10px 16px;border-radius:18px;margin:-10px 0 0 -14px}
+      }
+    }
+    @media(prefers-reduced-transparency:reduce){
+      :host(.glass) main{--pane:var(--card);--glint:transparent}
+    }
     ${EDITOR_CSS}</style><main><div id="connection" role="status" hidden></div><article><figure></figure></article>
-    <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
+    <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><button id="exitKiosk" title="Kioskmodus beenden (Esc)" aria-label="Kioskmodus beenden"><svg viewBox="0 0 24 24"><path d="M9 3v6H3v2h8V3zm6 0v6h6v2h-8V3zM3 13h8v8H9v-6H3zm10 0h8v2h-6v6h-2z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
     <div id="scale" hidden aria-label="Temperaturskala"><span></span><i></i><span></span></div><div id="cards"></div><div id="angles" hidden></div>
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="heatmap" aria-label="Temperaturkarte" title="Temperaturkarte" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v9m6-12h2m-2 4h1"/><circle cx="12" cy="18" r="1"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
@@ -1612,6 +1655,9 @@ class House extends HTMLElement {
     <div id="viewSettings">
     <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
     <label><input id="saver" type="checkbox">Energiesparmodus bei Kamerabewegungen</label>
+    <label><input id="glass" type="checkbox">Glasoptik</label>
+    <label><input id="kiosk" type="checkbox" aria-describedby="kioskHint">Kioskmodus</label>
+    <small id="kioskHint">Blendet Seitenleiste und Werkzeuge aus. Mit Esc oder dem Symbol links oben beenden.</small>
     <label id="startLabel">Startansicht<select id="startView"></select></label>
     <button id="sortViews" hidden>Reihenfolge ändern</button></div>
     <div id="testPanel"><button id="testDevice">Gerätetest starten</button>
@@ -1654,6 +1700,28 @@ class House extends HTMLElement {
       const r=this.renderer;fig.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
       r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.15
     }
+    const glass=$('#glass'),kiosk=$('#kiosk');
+    glass.checked=store('glass')==='on';
+    this.classList.toggle('glass',glass.checked);
+    glass.onchange=()=>{
+      this.classList.toggle('glass',glass.checked);
+      store('glass',glass.checked?'on':'off')
+    };
+    // Promote the panel above HA without changing the user's sidebar settings.
+    kiosk.disabled=typeof $('main').showPopover!=='function';
+    kiosk.checked=!kiosk.disabled&&store('kiosk')==='on';
+    kiosk.onchange=()=>{
+      store('kiosk',kiosk.checked?'on':'off');
+      $('#favorites').close();
+      this.setKiosk(kiosk.checked)
+    };
+    $('#exitKiosk').onclick=()=>{kiosk.checked=false;store('kiosk','off');this.setKiosk(false)};
+    this.kioskKey=e=>{
+      if(e.key==='Escape'&&kiosk.checked&&!this.draft&&!this.card&&$('#sky').hidden&&!root.querySelector('dialog[open]'))
+        $('#exitKiosk').click()
+    };
+    window.addEventListener('keydown',this.kioskKey);
+    this.setKiosk(kiosk.checked);
     this.saver=store('saver')==='on';
     $('#saver').checked=this.saver;
     $('#saver').onchange=e=>{
@@ -1693,7 +1761,7 @@ class House extends HTMLElement {
     $('#sun').onclick=()=>sky($('#sky').hidden);
     fig.addEventListener('pointerdown',()=>sky(false));
     fig.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001))},{passive:false});
-    root.addEventListener('keydown',e=>{if(this.draft&&(e.key!=='Escape'||$('#sky').hidden)){this.editor.key(e);return}if(e.key!=='Escape')return;if(!$('#sky').hidden){sky(false);$('#sun').focus()}else if(this.card)$('#close').click()});
+    root.addEventListener('keydown',e=>{if(this.draft&&(e.key!=='Escape'||$('#sky').hidden)){this.editor.key(e);return}if(e.key!=='Escape')return;if(this.card||!$('#sky').hidden)e.stopPropagation();if(!$('#sky').hidden){sky(false);$('#sun').focus()}else if(this.card)$('#close').click()});
     $('#inside').onclick=()=>this.enterRoom();
     $('#reset').onclick=()=>this.draft?this.editor.view():this.eye?(this.site?this.garden(this.viewIndex):this.enter(this.viewIndex)):this.moveCamera({frame:null,angle:this.site?0:this.facing(),pitch:this.site?1.5707:.98,zoom:1,pan:[0,0]});
     $('#top').onclick=()=>{this.moveCamera({...this.cameraPose(),angle:0,pitch:1.5707})};

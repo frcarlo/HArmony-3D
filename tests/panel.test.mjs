@@ -36,6 +36,31 @@ test('public demo with simulated Home Assistant states', async t => {
   await page.addScriptTag({path: fileURLToPath(new URL('fixture.js', import.meta.url))});
   await page.evaluate(async data => { window.h = await makeDemo(data); }, floors);
 
+  await t.test('glass and kiosk settings persist independently and kiosk has two exits', async()=>{
+    const click=id=>page.locator('#'+id).click({timeout:3000});
+    await click('bookmark');await click('glass');await click('kiosk');
+    const kioskState=()=>page.evaluate(()=>[
+      h.$('main').matches(':popover-open'),h.$('#tools').getClientRects().length===0,
+      h.$('#exitKiosk').getClientRects().length>0,h.classList.contains('glass'),
+      h.$('main').clientWidth===innerWidth&&h.$('main').clientHeight===innerHeight
+    ]);
+    assert.deepEqual(await kioskState(),[true,true,true,true,true]);
+    await page.evaluate(async()=>{h.remove();document.body.append(h);await new Promise(requestAnimationFrame)});
+    assert.deepEqual(await kioskState(),[true,true,true,true,true]);
+    await click('bookmark');await page.keyboard.press('Escape');
+    assert.equal((await kioskState())[0],true);
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>h.classList.add('narrow'));
+    assert.equal(await page.locator('#menu').isVisible(),false);
+    await click('exitKiosk');
+    await page.evaluate(()=>h.classList.remove('narrow'));
+    await page.setViewportSize({width:900,height:650});
+    assert.deepEqual((await kioskState()).slice(0,4),[false,false,false,true]);
+    await click('bookmark');await click('glass');await click('kiosk');
+    await page.keyboard.press('Escape');
+    assert.deepEqual((await kioskState()).slice(0,4),[false,false,false,false]);
+  });
+
   await t.test('camera bursts and heatmap updates share a frame', async () => {
     const samples = await page.evaluate(async () => {
       h.$('#heatmap').click();

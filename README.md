@@ -63,6 +63,10 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Glass and kiosk refinements · 0.78.1
+
+Kiosk mode keeps the toolbar controls (`#tools`) visible while still hiding the Home Assistant sidebar. Glass styling now applies consistently to room labels, landmarks and camera buttons while preserving active accent highlights (including the temperature map toggle) and presence rings. Reduced transparency disables backdrop blur explicitly.
+
 ## Glass appearance and kiosk mode · 0.78.0
 
 Open **Lieblingsansichten** (star) to enable **Glasoptik** or **Kioskmodus**. Both settings are off by default and saved independently in this browser. Glass uses translucent surfaces where backdrop blur is supported.

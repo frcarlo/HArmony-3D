@@ -1,6 +1,6 @@
-import {language,translate,templateLabels} from './language.js?v=0.90.0';
-import * as T from './three.js?v=0.90.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.90.0';
+import {language,translate,templateLabels} from './language.js?v=0.90.1';
+import * as T from './three.js?v=0.90.1';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.90.1';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1875,8 +1875,14 @@ class House extends HTMLElement {
     });
     $('#plus').onclick=()=>zoom(1.15);$('#minus').onclick=()=>zoom(1/1.15);
     fig.onpointerdown=e=>{if(e.target.closest('button'))return;cancelAnimationFrame(this.flight);fig.setPointerCapture(e.pointerId);if(this.draft&&e.button===0&&this.editor.down(e))return;this.drag=[e.clientX,e.clientY,this.angle,this.pitch]};
-    fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.queueView()};
-    fig.onpointerup=e=>{if(this.draft){this.editor.up();return}const d=this.drag;if(d&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<6){if(this.viewFrame!=null)this.redraw();this.pick(e)}};
+    fig.onpointermove=e=>{if(this.draft&&this.editor.move(e))return;if(!this.drag)return;
+      // Hold the view still while a finger only wobbles, then turn without a jump.
+      if(e.pointerType==='touch'&&!this.drag.moved){
+        if(Math.hypot(e.clientX-this.drag[0],e.clientY-this.drag[1])<12)return;
+        this.drag=Object.assign([e.clientX,e.clientY,this.angle,this.pitch],{moved:true})
+      }
+      const [x,y,a,p]=this.drag;this.angle=a+(x-e.clientX)*.009;this.pitch=Math.max(this.eye?-1.35:.38,Math.min(1.5707,p+(e.clientY-y)*.007));this.queueView()};
+    fig.onpointerup=e=>{if(this.draft){this.editor.up();return}const d=this.drag;if(d&&!d.moved&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<(e.pointerType==='touch'?12:6)){if(this.viewFrame!=null)this.redraw();this.pick(e)}};
     fig.onlostpointercapture=e=>{
       this.drag=null;
       if(fingers.delete(e.pointerId)&&!fingers.size)this.pinch=null;
@@ -2403,6 +2409,37 @@ class House extends HTMLElement {
     cameras.scrollLeft=Math.max(0,active.offsetLeft-(cameras.clientWidth-active.offsetWidth)/2);
     this.draw()
   }
+  isTree(object,point){
+    const tree=this.treeModel;
+    return !!tree&&object.parent===tree.group&&Math.hypot(point.x-tree.pos.x,point.z-tree.pos.z)<=tree.radius+8
+  }
+  // A fingertip covers several branches and gaps. Nearby rays keep walls in
+  // front of the tree opaque, which a larger invisible target would not.
+  nearTree(e,f,ray,shown){
+    const tree=this.treeModel;
+    if(!tree||ray.ray.distanceSqToSegment(tree.pos.clone().setY(0),tree.pos)>(tree.radius*2.5)**2)return false;
+    const cam=this.eye?this.lens:this.camera,near=new T.Raycaster();
+    for(let k=0;k<8;k++){
+      const a=k*Math.PI/4,x=e.clientX+Math.cos(a)*14,y=e.clientY+Math.sin(a)*14;
+      near.setFromCamera(new T.Vector2((x-f.left)/f.width*2-1,1-(y-f.top)/f.height*2),cam);
+      const hit=near.intersectObjects(this.scene.children,true).find(({object})=>object.isMesh&&shown(object));
+      if(hit&&this.isTree(hit.object,hit.point))return true
+    }
+    return false
+  }
+  pickTree(e){
+    const tree=this.treeModel,id=this.rooms[tree.room].treeLight;
+    if(id){this.moreInfo(id);return true}
+    if(!this.h?.user?.is_admin||!this.edits)return false;
+    this.select(tree.room);
+    this.editor.tab='devices';
+    this.editor.open().then(()=>{
+      const field=this.$('[data-focus="treeLight"]');
+      // Focusing a text field on touch screens would cover the list with the keyboard.
+      if(e.pointerType==='touch')field?.closest('label').scrollIntoView({block:'start'});else field?.focus()
+    });
+    return true
+  }
   // A click without dragging opens the room under the pointer.
   pick(e){
     if(!this.parts||!this.renderer||e.target.closest('button'))return;
@@ -2411,22 +2448,13 @@ class House extends HTMLElement {
     const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};
     for(const {object,point} of ray.intersectObjects(this.scene.children,true)){
       if(!object.isMesh||!shown(object))continue;
-      const tree=this.treeModel;
-      if(tree&&object.parent===tree.group&&Math.hypot(point.x-tree.pos.x,point.z-tree.pos.z)<=tree.radius+8){
-        const id=this.rooms[tree.room].treeLight;
-        if(id){this.moreInfo(id);return}
-        if(this.h?.user?.is_admin&&this.edits){
-          this.select(tree.room);
-          this.editor.tab='devices';
-          this.editor.open().then(()=>this.$('[data-focus="treeLight"]')?.focus());
-          return
-        }
-      }
+      if(this.isTree(object,point)&&this.pickTree(e))return;
       let owner=object;
       while(owner&&!owner.userData.item&&!owner.userData.entity)owner=owner.parent;
       const item=owner?.userData.item;
       const id=owner?.userData.entity||item?.status||item?.contact||item?.cover;
       if(id&&this.h?.states[id]){this.moreInfo(id);return}
+      if(e.pointerType==='touch'&&this.nearTree(e,f,ray,shown)&&this.pickTree(e))return;
       if(this.eye||this.site)return;
       const j=this.parts.findIndex(p=>p.pts&&containsPoint(p.pts,point.x,point.z));
       if(j>=0){this.open(j);return}

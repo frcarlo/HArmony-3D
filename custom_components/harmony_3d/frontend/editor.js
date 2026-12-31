@@ -502,7 +502,7 @@ export const EDITOR_CSS=`
 #editor .runHeight button:disabled{opacity:.5;cursor:default}
 #editor option{color:#1b2b2f;background:#fff}
 #editor .wallPlan{display:block;width:100%;height:130px;margin:6px auto;touch-action:manipulation}
-#editor label.field{display:block;font-size:13px;color:var(--soft);margin-top:10px}#editor label.field>*{margin-top:3px}
+#editor .choices{max-height:240px;overflow-y:auto}#editor label.field{display:block;font-size:13px;color:var(--soft);margin-top:10px}#editor label.field>*{margin-top:3px}
 .pair{display:flex;gap:8px}.pair>*{flex:1;min-width:0}
 .item{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 .item span{flex:1;min-width:0}.item small:not([hidden]){display:block}.item input{width:20px;height:20px;accent-color:var(--accent);flex:none}label.item{cursor:pointer}
@@ -1082,14 +1082,7 @@ export class Editor{
     const extra=r.extra||[],fixed=new Set(r.live?(h.plan[0].living||[]).map(([id])=>id):[]);
     this.body.append(el('label',{className:'field'},this.t('Bereich in Home Assistant'),select));
     if(h.treeModel?.room===this.index||r.treeLight){
-      const plug=el('select',{onchange:()=>this.assign('treeLight',plug.value||undefined)},new Option(this.t('Ohne Verknüpfung'),''));
-      const ids=Object.keys(h.h.states).filter(id=>/^(light|switch)\./.test(id));
-      if(r.treeLight&&!ids.includes(r.treeLight))ids.push(r.treeLight);
-      for(const id of ids.sort((a,b)=>this.name(a).localeCompare(this.name(b),this.t('de-DE')))){
-        plug.add(new Option(this.name(id)+' · '+id,id))
-      }
-      plug.dataset.focus='treeLight';plug.value=r.treeLight||'';
-      this.body.append(el('label',{className:'field'},this.t('Tannenbaum · Steckdose oder Licht'),plug))
+      this.entityField(this.body,{treeLight:r.treeLight},'treeLight',this.t('Tannenbaum · Steckdose oder Licht'))
     }
     if(h.roofs?.some(roof=>roof.room===r)){
       const sensor=el('select',{onchange:()=>this.assign('skylight',sensor.value)},new Option(this.t('Automatisch erkennen'),'auto'),new Option(this.t('Kein Kontakt'),''));
@@ -1268,9 +1261,10 @@ export class Editor{
   }
   // Search across areas, including sensors that aren't normally in the room card.
   entityField(box,item,key,title,applyToRun){
-    const ha=this.house.h,current=item[key],timer=key==='remaining';
+    const ha=this.house.h,current=item[key],timer=key==='remaining',tree=key==='treeLight';
     const set=id=>{
       if(applyToRun){applyToRun(id);return}
+      if(key==='treeLight'){this.assign(key,id||undefined);return}
       if(id)item[key]=id;else delete item[key];
       if(key==='status')delete item.remaining;
       this.refresh()
@@ -1281,7 +1275,7 @@ export class Editor{
       box.append(el('h3',{textContent:title}),el('div',{className:'item'},el('span',{},this.name(current),el('small',{textContent:current})),unlink));
       return
     }
-    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div');
+    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div',{className:tree?'choices':''});
     input.dataset.focus=applyToRun?'runLight':key;
     box.append(el('label',{className:'field'},title,input),results);
     const device=ha.entities?.[item.status]?.device_id;
@@ -1291,6 +1285,8 @@ export class Editor{
         if(applyToRun&&id===current)continue;
         if(key==='entity'){
           if(!id.startsWith('light.')&&!(item.type==='mosaic'&&id.startsWith('switch.')))continue
+        }else if(tree){
+          if(!/^(light|switch)\./.test(id)||ha.entities?.[id]&&!this.isDevice(ha.entities[id],ha.states[id]))continue
         }else if(key==='contact'){
           if(!id.startsWith('binary_sensor.')||!['door','garage_door','window','opening',undefined,null].includes(ha.states[id].attributes.device_class))continue
         }else if(key==='cover'){
@@ -1302,15 +1298,17 @@ export class Editor{
         const name=this.name(id),text=(name+' '+id).toLowerCase();
         if(!words.every(w=>text.includes(w)))continue;
         const score=device&&entry?.device_id===device?2:area&&area===this.room.area?1:0;
-        if(score||words[0])matches.push({id,name,score})
+        if(score||words[0])matches.push({id,name,score,area})
       }
       results.replaceChildren();
-      for(const {id,name} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,6)){
-        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:id}))))
+      // The room's own devices are listed at once, a search covers the whole house.
+      for(const {id,name,area} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,tree?50:6)){
+        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:(tree&&area?this.areaName(area)+' · ':'')+id}))))
       }
       if(!matches.length&&words[0])results.append(el('small',{textContent:this.t('Keine Treffer')}))
     };
-    input.onfocus=input.oninput=search
+    input.onfocus=input.oninput=search;
+    if(tree)search()
   }
   template(item){
     const {type,w,d,turn}=item,copy={type,w,d,turn};

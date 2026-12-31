@@ -63,6 +63,12 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Finding the tree plug · 0.90.1
+
+The Christmas tree field under **Edit room → Devices** now lists the lights and switches from the room's area first. Type a name or entity ID to search the whole house. Hidden entities and configuration switches are left out.
+
+On touch screens a tap just beside the tree also counts, and small finger movements during a tap no longer turn the model or cancel the tap.
+
 ## Beta and startup errors · 0.90.0
 
 This is the beta for 1.0. Installation, updates from 0.70.0, permissions, restarts, model import and rollback are tested on a real Home Assistant server. See the [test guide](tests/README.md).
@@ -85,7 +91,7 @@ The panel and the furniture editor follow the language of your Home Assistant pr
 
 Open **Favorite views** (star, **Lieblingsansichten**) and enable **Device bubbles on the model** (**Geräteblasen im Modell**) to show a round symbol on linked lamps, windows, roller shutters and appliances. Tapping a bubble opens that device in the side panel and does not switch anything. Lights and shutters have their controls there. The setting is off by default and saved in this browser.
 
-If your model contains a Christmas tree, an administrator can link its lights to a plug or light: tap the tree, or open **Edit room → Devices** and choose the entity under **Christmas tree**. The lights on the tree then follow that entity.
+If your model contains a Christmas tree, an administrator can link its lights to a plug or light: tap the tree, or open **Edit room → Devices** and search for the entity under **Christmas tree**. The lights on the tree then follow that entity.
 
 Focus the model with Tab, rotate it with the arrow keys and press Home to reset the view. Without WebGL 2, a message points to **Rooms and devices**, where the room controls remain available. If no device is linked yet, the room card leads administrators to the first link.
 

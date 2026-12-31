@@ -577,6 +577,47 @@ test('public demo with simulated Home Assistant states', async t => {
     await page.locator('#close').click();
     await page.evaluate(()=>{h.$('#pins').click()});
   });
+  await t.test('a wobbling finger still taps and a longer drag turns without a jump',async()=>{
+    const result=await page.evaluate(async()=>{
+      const f=h.$('figure'),old=h.pick,capture=f.setPointerCapture;let picks=0;
+      h.pick=()=>picks++;f.setPointerCapture=()=>{};
+      const base={target:f,button:0,pointerId:91,clientY:200},out=[];
+      const run=(pointerType,...xs)=>{
+        const start=h.angle,n=picks,event=clientX=>({...base,pointerType,clientX});
+        f.onpointerdown(event(200));for(const x of xs)f.onpointermove(event(x));
+        f.onpointerup(event(xs.at(-1)));h.drag=null;
+        out.push([picks-n,Math.round((start-h.angle)/.009)]);h.angle=start
+      };
+      run('touch',210);run('touch',212,232);run('touch',212,200);run('mouse',210);run('mouse',203);
+      h.pick=old;f.setPointerCapture=capture;h.redraw();return out
+    });
+    assert.deepEqual(result,[[1,0],[0,20],[0,-12],[0,10],[1,3]]);
+  });
+  await t.test('tree picker lists the room first and searches the whole house',async()=>{
+    const result=await page.evaluate(()=>{
+      const ids={'switch.plug':'studio','light.near':'studio','switch.lock':'studio','switch.far':'attic','sensor.near':'studio'};
+      const old=h.h,area=h.rooms[0].area;
+      const index=h.editor.index;h.editor.index=0;h.h={...old,areas:{studio:{area_id:'studio',name:'Studio'},attic:{area_id:'attic',name:'Attic'}},entities:{},states:{}};
+      for(const [id,area_id] of Object.entries(ids)){
+        h.h.entities[id]={entity_id:id,area_id,...(id==='switch.lock'?{entity_category:'config'}:{})};
+        h.h.states[id]={entity_id:id,state:'on',attributes:{friendly_name:id.split('.')[1]}}
+      }
+      h.rooms[0].area='studio';
+      const box=document.createElement('div'),picked=[],assign=h.editor.assign;
+      h.editor.assign=(...args)=>picked.push(args);
+      h.editor.entityField(box,{},'treeLight','Tree');
+      const names=()=>[...box.querySelectorAll('button small')].map(e=>e.textContent);
+      const first=names(),input=box.querySelector('input');
+      input.value='far';input.oninput();const found=names();box.querySelector('button').click();
+      const linked=document.createElement('div');h.editor.entityField(linked,{treeLight:'switch.far'},'treeLight','Tree');
+      linked.querySelector('button').click();
+      h.editor.assign=assign;h.editor.index=index;h.rooms[0].area=area;h.h=old;
+      return {first,found,picked}
+    });
+    assert.deepEqual(result.first,['Studio · light.near','Studio · switch.plug']);
+    assert.deepEqual(result.found,['Attic · switch.far']);
+    assert.deepEqual(result.picked,[['treeLight','switch.far'],['treeLight',null]].map(([k,v])=>[k,v??undefined]));
+  });
   await t.test('missing WebGL explains how to reach room controls',async()=>{
     const fallback=await page.evaluate(async data=>{
       document.body.replaceChildren();

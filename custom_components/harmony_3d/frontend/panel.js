@@ -1,5 +1,5 @@
-import * as T from './three.js?v=0.74.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.74.0';
+import * as T from './three.js?v=0.75.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.75.0';
 
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -927,16 +927,55 @@ class House extends HTMLElement {
     }).catch(error=>{this.shadowRoot.textContent='Modell konnte nicht geladen werden.';console.error(error)})
   }
   set hass(h){
-    const first=!this.h;this.h=h;if(!this.ready)return;
+    const first=!this.h;
+    // Other HA properties can change while the old state dictionary is still cached.
+    if(this.recovered&&h.states===this.recovered.old&&h.connected!==false&&h.connection?.connected!==false)
+      h={...h,states:this.recovered.states};
+    else this.recovered=null;
+    this.h=h;if(!this.ready)return;
+    const transition=this.connectionStatus();
     this.openStartView();
     if(first){this.update();this.sunlight();this.loadEdits();return}
+    if(transition){this.update();this.sunlight();return}
     // Large installations report changes many times a second.
     this.pending??=setTimeout(()=>this.update(),150)
+  }
+  connectionStatus(){
+    const h=this.h,notice=this.$('#connection'),previous=this.connectionState;
+    const disconnected=h.connected===false||h.connection?.connected===false;
+    if(disconnected){
+      this.staleStates=h.states;
+      this.connectionState='offline';
+      this.refreshRequest=null
+    }else if(this.staleStates&&this.staleStates===h.states){
+      // A transport reconnect can arrive before HA replaces its state cache.
+      this.connectionState='waiting';
+      if(h.callWS&&!this.refreshRequest){
+        const token=this.refreshRequest={};
+        h.callWS({type:'get_states'}).then(states=>{
+          if(this.refreshRequest!==token||!this.ready)return;
+          this.recovered={old:this.staleStates,states:Object.fromEntries(states.map(s=>[s.entity_id,s]))};
+          this.hass=this.h
+        }).catch(()=>{if(this.refreshRequest===token)this.refreshRequest=null})
+      }
+    }else{
+      this.connectionState='live';
+      this.staleStates=this.refreshRequest=null
+    }
+    if(previous===this.connectionState)return false;
+    notice.hidden=this.connectionState==='live';
+    notice.textContent=disconnected?'Verbindung unterbrochen · Letzter bekannter Stand':
+      notice.hidden?'':'Verbindung wieder da · Daten werden aktualisiert';
+    if(notice.hidden&&previous){
+      this.areaIndex=this.last=this.signature=this.overviewKey=this.usageKey=null;
+      this.energyTime=0
+    }
+    return true
   }
   update(){
     clearTimeout(this.pending);this.pending=null;
     if(!this.ready||!this.h)return;
-    this.devices();this.activity();this.overview();this.loadEnergy()
+    this.devices();this.activity();this.overview();if(this.connectionState==='live')this.loadEnergy()
   }
   // Devices and meters of the Home Assistant energy dashboard with today's use. Optional: without the
   // dashboard only the current draw is shown.
@@ -1279,6 +1318,8 @@ class House extends HTMLElement {
   }
   connectedCallback(){this.start()}
   disconnectedCallback(){
+    this.stopTest?.();
+    this.recovered=this.refreshRequest=this.connectionState=this.staleStates=null;
     cancelAnimationFrame(this.slide);clearTimeout(this.pending);this.pending=null;
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
@@ -1426,6 +1467,11 @@ class House extends HTMLElement {
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     #bookmark{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:-5px 0;border-radius:50%;color:var(--accent)}
     .editing #bookmark{display:none}
+    #favorites.testing>:not(#testPanel),#favorites:is(.sorting,.modifying) #testPanel{display:none}
+    #favorites.testing{margin:auto auto 12px}
+    #favorites.testing::backdrop{background:transparent;backdrop-filter:none}
+    #testPanel{margin-top:10px}
+    #testResult{display:block;font-size:13px;line-height:1.5;white-space:pre-line}
     #favorites label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
     #favorites #startLabel{display:block;color:var(--soft);font-size:13px;margin:6px 0 14px}
     #startView{display:block;width:100%;margin-top:5px;height:44px;background:var(--fill);color:var(--ink);font-size:15px;padding:0 10px;border-radius:12px}
@@ -1473,7 +1519,8 @@ class House extends HTMLElement {
     #favorites p{margin:8px 0 16px}
     #favorites [role=alert]{color:var(--on)}
     #edit{text-align:center!important}
-    ${EDITOR_CSS}</style><main><article><figure></figure></article>
+    #connection{position:absolute;z-index:10;top:calc(var(--top,0px) + 4px);left:50%;transform:translateX(-50%);width:max-content;max-width:95%;box-sizing:border-box;padding:5px 12px;border-radius:12px;background:#563b09;color:white;font:600 13px/1.3 sans-serif;text-align:center;pointer-events:none}
+    ${EDITOR_CSS}</style><main><div id="connection" role="status" hidden></div><article><figure></figure></article>
     <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
     <div id="scale" hidden aria-label="Temperaturskala"><span></span><i></i><span></span></div><div id="cards"></div><div id="angles" hidden></div>
     <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="heatmap" aria-label="Temperaturkarte" title="Temperaturkarte" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v9m6-12h2m-2 4h1"/><circle cx="12" cy="18" r="1"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
@@ -1490,6 +1537,8 @@ class House extends HTMLElement {
     <label><input id="smooth" type="checkbox">Sanfte Kamerafahrten</label>
     <label id="startLabel">Startansicht<select id="startView"></select></label>
     <button id="sortViews" hidden>Reihenfolge ändern</button></div>
+    <div id="testPanel"><button id="testDevice">Gerätetest starten</button>
+    <output id="testResult">Misst die Kamerabewegung in dieser Ansicht. Gerät dabei nicht drehen.</output></div>
     <div role="alert"></div><div id="savedViews"></div>
     <div id="orderActions" hidden><button id="cancelOrder">Abbrechen</button><button id="saveOrder">Speichern</button></div>
     <details id="viewTransfer"><summary>Export und Import</summary>
@@ -1546,6 +1595,7 @@ class House extends HTMLElement {
     $('select').onchange=e=>this.select(+e.target.value);
     $('#bookmark').hidden=!this.renderer;
     $('#bookmark').onclick=()=>this.favorites();
+    $('#testDevice').onclick=()=>this.deviceTest();
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
     $('#edit').onclick=()=>{cancelAnimationFrame(this.flight);this.site?this.editGarden():this.editor.open()};
@@ -1610,7 +1660,7 @@ class House extends HTMLElement {
     this.assignRooms();if(this.floor===-1)this.showSite();else this.build(this.floor);
     // Home Assistant may hand over its state before the model has finished loading.
     this.openStartView();
-    if(this.h){this.update();this.sunlight();this.loadEdits()}
+    if(this.h){this.connectionStatus();this.update();this.sunlight();this.loadEdits()}
   }
   reset(){this.frame=null;cancelAnimationFrame(this.flight);this.angle=this.site?0:this.facing();this.pitch=this.site?1.5707:.98;this.zoom=1;this.pan=[0,0];this.draw()}
   // On a phone held upright a wide house is turned so that its long side uses the height.
@@ -2616,6 +2666,45 @@ class House extends HTMLElement {
       if(this.ready&&!this.draft)this.applyEdits()
     }
   }
+  deviceTest(){
+    if(this.stopTest){this.stopTest();return}
+    const dialog=this.$('#favorites'),button=this.$('#testDevice'),output=this.$('#testResult');
+    const fig=this.$('figure'),width=fig.clientWidth,height=fig.clientHeight,angle=this.angle;
+    const results=[],times=[];
+    let frame,last;
+    const stop=(message='Test abgebrochen')=>{
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange',abort);
+      window.removeEventListener('resize',abort);
+      dialog.removeEventListener('close',abort);
+      this.stopTest=null;this.angle=angle;
+      dialog.classList.remove('testing');button.textContent='Gerätetest starten';
+      output.textContent=message;
+      if(this.isConnected)this.redraw()
+    };
+    const abort=()=>stop();
+    this.stopTest=abort;
+    document.addEventListener('visibilitychange',abort);
+    window.addEventListener('resize',abort);
+    dialog.addEventListener('close',abort);
+    dialog.classList.add('testing');button.textContent='Abbrechen';
+    const tick=now=>{
+      if(!dialog.open||width!==fig.clientWidth||height!==fig.clientHeight)return abort();
+      if(last!=null)times.push(now-last);
+      if(times.length===60){
+        times.sort((a,b)=>a-b);
+        results.push('Lauf '+(results.length+1)+' · Median '+((times[29]+times[30])/2).toFixed(1)+
+          ' ms · P95 '+times[56].toFixed(1)+' ms · über 50 ms '+times.filter(t=>t>50).length+'/60');
+        if(results.length===3)return stop([width+' × '+height+' · DPR '+devicePixelRatio,...results].join('\n'));
+        times.length=0
+      }
+      if(!times.length)output.textContent='Durchlauf '+(results.length+1)+' von 3';
+      last=now;
+      this.angle=angle+.35*Math.sin((times.length+1)*Math.PI/30);
+      this.redraw();frame=requestAnimationFrame(tick)
+    };
+    frame=requestAnimationFrame(tick)
+  }
   favorites(){
     if(!this.renderer||this.draft)return;
     cancelAnimationFrame(this.flight);
@@ -3221,7 +3310,7 @@ class House extends HTMLElement {
     row.update=(state,on,detail='')=>{
       if(reading&&reading.textContent!==detail)reading.textContent=detail;
       row.classList.toggle('on',on);if(v.textContent!==state)v.textContent=state;
-      t?.setAttribute('aria-checked',on);if(t)t.disabled=!enabled||!['on','off'].includes(this.h?.states[id]?.state)
+      t?.setAttribute('aria-checked',on);if(t)t.disabled=this.connectionState!=='live'||!enabled||!['on','off'].includes(this.h?.states[id]?.state)
     };
     row.update(state,on);return row
   }

@@ -98,6 +98,59 @@ test('public demo with simulated Home Assistant states', async t => {
     assert.deepEqual(result, [false, true, false, '–', true, 87, true]);
   });
 
+  await t.test('reconnect refreshes cards, heatmap and grouped lights without reloading', async () => {
+    const result = await page.evaluate(async () => {
+      const original=h.h, room=h.rooms[0], extra=room.extra;
+      const states=structuredClone(original.states);
+      states['light.group']={entity_id:'light.group',state:'on',attributes:{entity_id:['light.studio']}};
+      states['light.studio'].state='on';
+      states['sensor.studio'].state='21';
+      states['climate.atelier'].attributes.hvac_action='idle';
+      states['climate.other']={entity_id:'climate.other',state:'heat',attributes:{current_temperature:null}};
+      room.extra=[...extra,'light.group','climate.other'];
+      h.$('#heatmap').click();
+      const toggle=()=>h.rows.get('light.studio').querySelector('.switch');
+      h.hass={...original,connected:false};
+      const offline=!h.$('#connection').hidden&&toggle().disabled;
+      const ws=async ({type})=>type==='get_states'?Object.values(states):{};
+      h.hass={...original,connected:true,callWS:ws};
+      const waiting=!h.$('#connection').hidden;
+      await new Promise(resolve=>setTimeout(resolve,0));
+      h.hass={...original,connected:true,callWS:ws};
+      h.update();
+      const result=[offline,waiting,h.$('#connection').hidden,toggle().disabled,
+        toggle().getAttribute('aria-checked'),h.parts[0].reading.textContent,h.roomStatus[0].found.light,
+        h.$('#cards').textContent.includes('Heizung aktiv')];
+      room.extra=[...extra,'climate.atelier','climate.other'];
+      states['sensor.studio'].state='unknown';
+      states['climate.atelier'].attributes.hvac_action='heating';
+      states['climate.atelier'].attributes.current_temperature=22;
+      h.update();
+      result.push(h.roomClimate(room).t,h.roomStatus[0].found.climate);
+      h.hass={...original,connected:false};
+      h.hass={...original,connected:true,callWS:ws};
+      room.extra=extra;
+      h.hass={...original,connected:true,states:{...original.states}};
+      await Promise.resolve();
+      result.push(h.parts[0].reading.textContent);
+      h.$('#heatmap').click();
+      return result;
+    });
+    assert.deepEqual(result,[true,true,true,false,'true','21 °C',1,false,22,1,'–']);
+  });
+
+  await t.test('device benchmark restores the view on cancel and completion', async () => {
+    const angle=await page.evaluate(()=>{h.favorites();h.$('#testDevice').click();return h.angle});
+    await page.waitForFunction(()=>h.angle!==0 && h.$('#testResult').textContent.includes('Durchlauf'));
+    await page.evaluate(()=>h.$('#testDevice').click());
+    assert.equal(await page.evaluate(()=>h.angle),angle);
+    await page.evaluate(()=>h.$('#testDevice').click());
+    await page.waitForFunction(()=>!h.stopTest,null,{timeout:90000});
+    assert.equal(await page.evaluate(()=>h.angle),angle);
+    assert.equal(await page.evaluate(()=>h.$('#testResult').textContent.split('P95').length),4);
+    await page.evaluate(()=>h.$('#favorites').close());
+  });
+
   await t.test('toolbar stays in view on phone and tablet rotation', async () => {
     for (const [width, height] of [[320,680],[680,320],[768,1024],[1024,768]]) {
       await page.setViewportSize({width,height});

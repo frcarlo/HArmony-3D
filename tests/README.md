@@ -19,7 +19,15 @@ The test loads the real panel and the public two-room example. It intercepts HTT
 - The toolbar check uses four emulated viewport sizes. These checks do not measure phone or tablet hardware.
 - Chromium touch emulation checks overlapping objects, LED selection, pinch and cancellation during a drag, rotation, undo and access to both footer buttons in portrait and landscape.
 
-## On-device benchmark
+## Testing the current house on a phone or tablet
+
+Open the same floor and camera angle on each device, with the same shadow and heatmap settings. Under **Lieblingsansichten**, choose **Gerätetest starten**. Keep the panel in the foreground and hold orientation steady. The test restores the view after three runs of 60 frames. Use **Abbrechen** to stop. Changing orientation or switching apps also stops the test.
+
+Record the phone or tablet model, OS, browser or companion app, orientation and a screenshot of the results. Lower frame intervals are better. The median represents a typical frame, P95 highlights slow frames and the last count shows intervals above 50 ms. This measures rendering during camera motion, excluding initial load and physical device response time.
+
+For a separate live-data check, disconnect only the viewing device from the network and wait for the warning. Restore the connection and compare the room card and heatmap with Home Assistant. The automated test simulates a stale cache, a late reply, a light group, missing temperature data and two thermostats.
+
+## Standalone demo benchmark
 
 Run `npm run benchmark --prefix tests` from the repository root. This creates an ignored, self-contained file named `tests/device-test.html`. Copy the file to the test device and open it in a browser with WebGL 2 and JavaScript enabled. If the device only previews local HTML, serve this single file on a trusted local web server. The page needs no login and sends no results.
 

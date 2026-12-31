@@ -63,6 +63,11 @@ Under "Einrichtung" (Furnishings) you will find beds, sofas, tables, cabinets, b
 
 Changes only take effect after "Speichern" (Save), and then for all users. Open panels show them after reloading. They are stored separately from the model in Home Assistant storage and are kept on a new import as long as floor and room have the same names. Furniture that belongs to the imported model can also be changed from 0.16.0 on.
 
+## Live status and on-device performance · 0.75.0
+When Home Assistant disconnects, a banner marks the displayed values as the last known state. The panel disables its light switches until fresh data arrives. On reconnect, room indicators, device cards and the temperature map refresh together.
+
+Open **Lieblingsansichten → Gerätetest starten** to measure camera movement in the current scene. The panel runs three short sweeps, restores the original view and displays frame intervals locally. It does not operate devices or upload results. See the [test guide](tests/README.md) for comparisons across devices.
+
 ## Touch editing · 0.74.0
 Tap overlapping objects and use **Objekte an dieser Stelle** to select the one you want. For example, choose an LED strip under a kitchen island, then drag it or use the rotation buttons. A tap close to a narrow strip also counts. Small finger movements during a tap leave the object in place.
 

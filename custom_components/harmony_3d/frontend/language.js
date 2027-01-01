@@ -1,6 +1,7 @@
 // German UI copy is the lookup key. Never pass user-defined names or entity IDs here.
 const english = {
   "Tannenbaum · Steckdose oder Licht": "Christmas tree · Plug or light",
+  "Deckenlampe im Modell · Licht oder Schalter": "Ceiling lamp in the model · Light or switch",
   "links": "left",
   "rechts": "right",
   "oben": "up",

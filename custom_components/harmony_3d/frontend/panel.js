@@ -1,7 +1,9 @@
-import {language,translate,templateLabels} from './language.js?v=1.0.0-rc.1';
-import * as T from './three.js?v=1.0.0-rc.1';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0-rc.1';
+import {language,translate,templateLabels} from './language.js?v=1.0.0-rc.2';
+import * as T from './three.js?v=1.0.0-rc.2';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0-rc.2';
 
+// Ceiling lamps drawn by extended model packages: floor, height and depth per shade.
+const CEILING_LAMPS=[[[1072,164,155],[1094,164,155],[1116,164,155],[1138,164,155]],[[1045,158,316],[1105,158,316],[1165,158,316]]];
 const PIN_SPOTS=[[0,-20],[0,28],[0,44],[0,-44],[-46,0],[46,0],[-40,40],[40,40],[-40,-40],[40,-40]];
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
@@ -1157,7 +1159,7 @@ class House extends HTMLElement {
       const e=rooms[r.key]||{};
       r.entryView=e.entryView;r.entryFrame=e.entryFrame;
       r.wallNames=e.wallNames;r.wallColor=e.wallColor;r.accents=e.accents;r.flooring=e.flooring;
-      r.skylight=e.skylight;r.treeLight=e.treeLight;
+      r.skylight=e.skylight;r.treeLight=e.treeLight;r.ceilingLight=e.ceilingLight;
       r.area=e.area??r.base.area;r.extra=e.extra??r.base.extra;r.hide=new Set(e.hide)
     }
   }
@@ -1367,7 +1369,7 @@ class House extends HTMLElement {
       const {x,z}=piece.position;
       p.room=this.rooms[this.parts.findIndex(part=>containsPoint(part.pts,x,z))]
     }
-    this.lift();this.scene.add(group);this.rebuildMarkers()
+    this.lift();this.scene.add(group);this.showFixtures();this.rebuildMarkers()
   }
   roomLamp(r,pts){
     if(!(r.area||r.extra?.length)||r.live)return null;
@@ -1418,7 +1420,7 @@ class House extends HTMLElement {
     this.observer?.disconnect();clearInterval(this.timer);this.clearScene();this.renderer?.dispose();this.ready=false;this.draft=this.editor=null;this.$?.('main')?.classList.remove('editing')
   }
   clearScene(){
-    this.treeModel=null;this.markers=[];this.$?.('#markers')?.replaceChildren();this.closeDevice();
+    this.treeModel=null;this.fixtures=[];this.markers=[];this.$?.('#markers')?.replaceChildren();this.closeDevice();
     clearTimeout(this.settle);this.motion=null;this.shadowPending=false;
     cancelAnimationFrame(this.viewFrame);this.viewFrame=null;
     this.finishOpenings();
@@ -2063,6 +2065,7 @@ class House extends HTMLElement {
     if(this.model&&i<3)dressFurniture(scene,this.fixed,i===0);
     this.roofs=this.model&&i>0?skylights(this.model,this.parts,this.rooms):[];
     this.treeModel=this.findTree();
+    this.fixtures=this.findFixtures();
     const paint=roomPaint(this.model,scene,this.parts);
     const cut=this.model?wallOpenings(this.model,paint):(_,rooms)=>paint(rooms);
     this.cutWalls=openings=>cut(openings,this.rooms);
@@ -2102,6 +2105,39 @@ class House extends HTMLElement {
     bulbs.visible=false;group.add(bulbs);
     return {room,group,bulbs,pos,radius}
   }
+  // These lamps only exist in the interior view. Find their shades, and add
+  // matching ones that can glow and that show while editing from above.
+  findFixtures(){
+    const inside=this.model?.inside,found=[],matrix=new T.Matrix4(),point=new T.Vector3(),scale=new T.Vector3();
+    if(!inside||this.floor!==0)return found;
+    const shades=[];
+    for(const mesh of inside.children){
+      if(!mesh.isInstancedMesh||mesh.geometry.type!=='CylinderGeometry')continue;
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix);scale.setFromMatrixScale(matrix);
+        const color=new T.Color();mesh.getColorAt(i,color);
+        shades.push({pos:point.setFromMatrixPosition(matrix).clone(),scale:scale.clone(),color})
+      }
+    }
+    for(const spots of CEILING_LAMPS){
+      const parts=spots.map(([x,y,z])=>shades.find(({pos,scale:s})=>s.x>3&&Math.hypot(pos.x-x,pos.y-y,pos.z-z)<1));
+      const center=new T.Vector3();
+      if(parts.some(part=>!part))continue;
+      parts.forEach(part=>center.addScaledVector(part.pos,1/parts.length));
+      const room=this.parts.findIndex(p=>containsPoint(p.pts,center.x,center.z));
+      if(room<0)continue;
+      const shade=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,24),new T.MeshStandardMaterial({roughness:.82}),parts.length);
+      parts.forEach(({pos,scale:s,color},i)=>{
+        shade.setMatrixAt(i,matrix.makeScale(s.x*1.03,s.y*1.02,s.z*1.03).setPosition(pos));shade.setColorAt(i,color)
+      });
+      shade.visible=false;this.scene.add(shade);
+      found.push({room,shade,lit:false,marker:{isLight:true,visible:true,position:center}})
+    }
+    return found
+  }
+  showFixtures(){
+    for(const {room,shade,lit} of this.fixtures||[])shade.visible=this.inRoom?lit:!!this.draft||!!this.rooms[room].ceilingLight
+  }
   tree(){
     const b=this.$('#tree');b.hidden=!this.model?.festive;
     if(b.hidden)return;
@@ -2126,6 +2162,7 @@ class House extends HTMLElement {
     for(const {cord} of this.placed||[])if(cord)cord.visible=this.inRoom;
     for(const piece of this.furniture?.children||[])if(piece.userData.hideInOverview)piece.visible=this.inRoom||!!this.draft;
     this.sunlight(false);
+    this.showFixtures();
     this.tree()
   }
   beds(index){
@@ -2752,6 +2789,7 @@ class House extends HTMLElement {
     for(const p of this.placed||[])if(p.room===r&&p.entity)ids.add(p.entity);
     if(r.skylight)ids.add(r.skylight);
     if(r.treeLight)ids.add(r.treeLight);
+    if(r.ceilingLight)ids.add(r.ceilingLight);
     if(!all&&r.hide)for(const id of r.hide)ids.delete(id);
     return [...ids].map(id=>h.states[id]).filter(Boolean)
   }
@@ -2990,7 +3028,7 @@ class House extends HTMLElement {
         if(request!==token||!dialog.open)return;
         const links=new Set();
         for(const room of Object.values(rooms)){
-          for(const id of [room.area,room.treeLight,room.skylight,...(room.extra||[]),...(room.hide||[]),...Object.values(room.lights||{})])if(id)links.add(id)
+          for(const id of [room.area,room.treeLight,room.ceilingLight,room.skylight,...(room.extra||[]),...(room.hide||[]),...Object.values(room.lights||{})])if(id)links.add(id)
         }
         for(const item of items)for(const id of [item.entity,item.contact,item.cover,item.status,item.remaining])if(id)links.add(id);
         const unknown=[...links].filter(id=>id.includes('.')?!this.h.states[id]:!this.h.areas?.[id]);
@@ -3304,6 +3342,10 @@ class House extends HTMLElement {
         found[kind]=(found[kind]||0)+1;
         if(kind==='light'&&!(r.live&&living.has(s.entity_id))&&!lit.has(s.entity_id))lights.push([lightColor(s.attributes).getHex(),s.attributes.brightness??255])
       }
+      // A switched ceiling lamp counts as a light, although switches otherwise do not.
+      if(r.ceilingLight?.startsWith('switch.')&&h.states[r.ceilingLight]?.state==='on'){
+        found.light=(found.light||0)+1;lights.push([0xffd29a,255])
+      }
       return {found,lights}
     };
     const rooms=this.rooms&&!this.site?this.rooms.map(scan):[];
@@ -3344,7 +3386,14 @@ class House extends HTMLElement {
     const tree=this.treeModel;
     const litTree=!!tree&&h.states[this.rooms[tree.room].treeLight]?.state==='on';
     if(tree)tree.bulbs.visible=litTree;
-    const key=JSON.stringify([floors,rooms,lamps,appliances,openings,liveLight,roofStates,litTree,this.night>.5]);
+    const ceilings=(this.fixtures||[]).map(f=>{
+      const id=this.rooms[f.room].ceilingLight,s=id&&h.states[id];
+      const on=s?.state==='on'?[lightColor(s.attributes).getHex(),(s.attributes.brightness??255)/255]:null;
+      f.lit=!!on;f.shade.material.emissive.setHex(on?.[0]||0).multiplyScalar(on?.5+on[1]*.6:0);
+      return [id,on]
+    });
+    this.showFixtures();
+    const key=JSON.stringify([floors,rooms,lamps,ceilings,!!this.draft,appliances,openings,liveLight,roofStates,litTree,this.night>.5]);
     if(!force&&!changed&&key===this.signature){
       // A temperature overlay neither casts shadows nor changes device badges.
       if(temperaturesChanged)this.queueView(false);
@@ -3692,6 +3741,7 @@ class House extends HTMLElement {
       const id=this.plan[0].living[i]?.[0];
       if(id?.startsWith('light.'))add(id,'light',live,lamp)
     });
+    for(const {room,marker} of this.fixtures||[])add(this.rooms[room].ceilingLight,'light',room,marker);
     for(const {entity,bulb,room} of this.placed)add(entity,'light',this.rooms.indexOf(room),bulb.parent,bulb.parent.userData.item);
     for(const {item,room,piece} of this.openings){
       add(item.contact,'open',room,piece,item);add(item.cover,'blind',room,piece,item)

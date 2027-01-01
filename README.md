@@ -4,7 +4,7 @@
 
 Your home as a rotatable 3D model in the Home Assistant sidebar. Open a room to see and control its lights, roller shutters, heating and media. The integration runs locally and comes with a fictional two-room example, so you can try it before adding your own plan.
 
-**Release candidate:** 1.0.0-rc.1 is the test version for 1.0. Only fixes follow until 1.0.
+**Release candidate:** 1.0.0-rc.2 is the test version for 1.0.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ On older versions, add the same address in HACS as a custom repository of type i
 
 **Without Marketplace or HACS:** copy `custom_components/harmony_3d` into `custom_components` in your configuration directory, then continue with the restart in step 3.
 
-**Release candidates** are marked as pre-releases on GitHub and are not offered by default. Open HArmony 3D in the Marketplace and choose **Include pre-releases** from its menu.
+**Test versions** are marked as pre-releases on GitHub and are not offered by default. To try them, open HArmony 3D in the Marketplace and choose **Include pre-releases** from its menu.
 
 ## Your own floor plan
 
@@ -67,6 +67,12 @@ HArmony 3D is available under the [MIT License](LICENSE). Three.js is bundled un
 # Version history
 
 The sections below describe each feature in the version that introduced it. Later versions may have changed details.
+
+## Ceiling lamps in the model · 1.0.0-rc.2
+
+Extended models can contain ceiling lamps that were only decoration, such as the ones above the dining table and the kitchen island. Under **Edit room → Devices**, an administrator can now link them to a light or switch in the field **Ceiling lamp in the model**. A linked lamp glows with its light and gets a device bubble. While editing, these lamps are also visible from above.
+
+For a room without such a lamp, place a ceiling lamp under **Edit room → Furnishings** and link it there.
 
 ## Release candidate · 1.0.0-rc.1
 

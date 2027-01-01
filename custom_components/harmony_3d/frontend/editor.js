@@ -1084,6 +1084,9 @@ export class Editor{
     if(h.treeModel?.room===this.index||r.treeLight){
       this.entityField(this.body,{treeLight:r.treeLight},'treeLight',this.t('Tannenbaum · Steckdose oder Licht'))
     }
+    if(h.fixtures?.some(f=>f.room===this.index)||r.ceilingLight){
+      this.entityField(this.body,{ceilingLight:r.ceilingLight},'ceilingLight',this.t('Deckenlampe im Modell · Licht oder Schalter'))
+    }
     if(h.roofs?.some(roof=>roof.room===r)){
       const sensor=el('select',{onchange:()=>this.assign('skylight',sensor.value)},new Option(this.t('Automatisch erkennen'),'auto'),new Option(this.t('Kein Kontakt'),''));
       for(const [id,s] of Object.entries(h.h.states)){
@@ -1117,7 +1120,7 @@ export class Editor{
     const results=el('div',{'ariaLive':'polite'}),search=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID'),value:this.query,oninput:()=>{this.query=search.value;this.results(results)}});
     search.dataset.focus='search';search.onfocus=()=>search.scrollIntoView({block:'start'});
     this.body.append(el('h3',{textContent:this.t('Gerät aus einem anderen Bereich')}),search,results);search.setAttribute('aria-label',this.t('Gerät suchen'));this.results(results);
-    const settings=this.draft.rooms[r.key],keys=['area','extra','hide','skylight','treeLight'];
+    const settings=this.draft.rooms[r.key],keys=['area','extra','hide','skylight','treeLight','ceilingLight'];
     if(settings&&keys.some(key=>key in settings))this.body.append(el('button',{className:'plain',textContent:this.t('Gerätezuordnung zurücksetzen'),onclick:()=>{
       for(const key of keys)delete settings[key];
       if(!Object.keys(settings).length)delete this.draft.rooms[r.key];
@@ -1261,10 +1264,10 @@ export class Editor{
   }
   // Search across areas, including sensors that aren't normally in the room card.
   entityField(box,item,key,title,applyToRun){
-    const ha=this.house.h,current=item[key],timer=key==='remaining',tree=key==='treeLight';
+    const ha=this.house.h,current=item[key],timer=key==='remaining',ofRoom=key==='treeLight'||key==='ceilingLight';
     const set=id=>{
       if(applyToRun){applyToRun(id);return}
-      if(key==='treeLight'){this.assign(key,id||undefined);return}
+      if(ofRoom){this.assign(key,id||undefined);return}
       if(id)item[key]=id;else delete item[key];
       if(key==='status')delete item.remaining;
       this.refresh()
@@ -1275,7 +1278,7 @@ export class Editor{
       box.append(el('h3',{textContent:title}),el('div',{className:'item'},el('span',{},this.name(current),el('small',{textContent:current})),unlink));
       return
     }
-    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div',{className:tree?'choices':''});
+    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div',{className:ofRoom?'choices':''});
     input.dataset.focus=applyToRun?'runLight':key;
     box.append(el('label',{className:'field'},title,input),results);
     const device=ha.entities?.[item.status]?.device_id;
@@ -1285,7 +1288,7 @@ export class Editor{
         if(applyToRun&&id===current)continue;
         if(key==='entity'){
           if(!id.startsWith('light.')&&!(item.type==='mosaic'&&id.startsWith('switch.')))continue
-        }else if(tree){
+        }else if(ofRoom){
           if(!/^(light|switch)\./.test(id)||ha.entities?.[id]&&!this.isDevice(ha.entities[id],ha.states[id]))continue
         }else if(key==='contact'){
           if(!id.startsWith('binary_sensor.')||!['door','garage_door','window','opening',undefined,null].includes(ha.states[id].attributes.device_class))continue
@@ -1302,13 +1305,13 @@ export class Editor{
       }
       results.replaceChildren();
       // The room's own devices are listed at once, a search covers the whole house.
-      for(const {id,name,area} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,tree?50:6)){
-        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:(tree&&area?this.areaName(area)+' · ':'')+id}))))
+      for(const {id,name,area} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,ofRoom?50:6)){
+        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:(ofRoom&&area?this.areaName(area)+' · ':'')+id}))))
       }
       if(!matches.length&&words[0])results.append(el('small',{textContent:this.t('Keine Treffer')}))
     };
     input.onfocus=input.oninput=search;
-    if(tree)search()
+    if(ofRoom)search()
   }
   template(item){
     const {type,w,d,turn}=item,copy={type,w,d,turn};

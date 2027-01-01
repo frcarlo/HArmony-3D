@@ -67,6 +67,17 @@ class ModelTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             edits.validate_edits(self.original["rooms"], [])
 
+    def test_ceiling_lamp_link(self):
+        room = self.original["rooms"]["Demo|Workshop"]
+        room["ceilingLight"] = "light.ceiling"
+        migration = Migration(self.model, self.model, self.original)
+        self.assertIn("light.ceiling", migration.missing({}))
+        migration.move_device("light.ceiling", "light.new", {"light.new": object()})
+        self.assertEqual(migration.data["rooms"]["Demo|Workshop"]["ceilingLight"], "light.new")
+        room["ceilingLight"] = "sensor.power"
+        with self.assertRaises(ValueError):
+            edits.validate_edits(self.original["rooms"], [])
+
     def test_invalid_coordinates(self):
         room = self.model["floors"][0]["rooms"][0]
         for field in ("x", "y"):

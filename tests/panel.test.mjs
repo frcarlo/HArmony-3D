@@ -589,6 +589,34 @@ test('public demo with simulated Home Assistant states', async t => {
     });
     assert.deepEqual(result,[['light.studio','light',1,[120,140,130]],['light.second','light',1,[240,140,250]]]);
   });
+  await t.test('ceiling lamps drawn by the model can be linked, glow and get a bubble',async()=>{
+    const result=await page.evaluate(()=>{
+      const {fixtures,inRoom,h:hass}=h,room=h.rooms[0],old=room.ceilingLight;
+      const fake=()=>({room:0,lit:false,shade:{visible:false,material:{emissive:{hex:0,setHex(v){this.hex=v;return this},multiplyScalar(){return this}}}},
+        marker:{isLight:true,visible:true,position:h.camera.position.clone().set(100,150,100)}});
+      const f=fake(),out=[];h.fixtures=[f];
+      const state=(id,value)=>{h.h={...h.h,states:{...h.h.states,[id]:{entity_id:id,state:value,attributes:{friendly_name:id}}}}};
+      const look=()=>{h.activity();out.push([f.lit,f.shade.visible,h.roomStatus[0].found.light||0,
+        h.markers.filter(m=>m.piece===f.marker).map(m=>m.id+':'+m.kind)])};
+      h.rebuildMarkers();look();
+      state('switch.ceiling','on');room.ceilingLight='switch.ceiling';h.rebuildMarkers();look();
+      state('switch.ceiling','off');look();
+      h.inRoom=true;look();state('switch.ceiling','on');look();
+      const box=document.createElement('div');h.editor.index=0;h.editor.entityField(box,{},'ceilingLight','Lamp');
+      const choices=!!box.querySelector('.choices');
+      Object.assign(h,{fixtures,inRoom,h:hass});room.ceilingLight=old;h.rebuildMarkers();h.activity(true);
+      return {out,choices}
+    });
+    const base=result.out[0][2];
+    assert.deepEqual(result.out,[
+      [false,false,base,[]],
+      [true,true,base+1,['switch.ceiling:light']],
+      [false,true,base,['switch.ceiling:light']],
+      [false,false,base,['switch.ceiling:light']],
+      [true,true,base+1,['switch.ceiling:light']],
+    ]);
+    assert.ok(result.choices);
+  });
   await t.test('bubbles avoid labels without drifting away from their device',async()=>{
     const result=await page.evaluate(()=>{
       const {markers,pins,h:hass,positionMarkers}=h;h.pins=true;

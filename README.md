@@ -4,8 +4,6 @@
 
 Your home as a rotatable 3D model in the Home Assistant sidebar. Open a room to see and control its lights, roller shutters, heating and media. The integration runs locally and comes with a fictional two-room example, so you can try it before adding your own plan.
 
-**Release candidate:** 1.0.0-rc.3 is the test version for 1.0.
-
 ## Requirements
 
 - Tested with Home Assistant 2026.12.4. Older versions may work but are not tested.
@@ -68,6 +66,10 @@ HArmony 3D is available under the [MIT License](LICENSE). Three.js is bundled un
 
 The sections below describe each feature in the version that introduced it. Later versions may have changed details.
 
+## First stable release · 1.0.0
+
+The first stable version. It has the same features as 1.0.0-rc.3, and combines the changes of the three release candidates described below.
+
 ## Easier device links · 1.0.0-rc.3
 
 Linking devices is easier. Under **Edit room → Devices**, every lamp, window, roller shutter and appliance in the room shows a symbol in the model, with a plus if nothing is linked yet. Tap it and choose a device from the room, or search the whole house. The same objects are listed in the panel, including the Christmas tree and hanging lamps drawn by the model.
@@ -76,7 +78,7 @@ Each light gets one device bubble. If several lamps are linked to the same light
 
 ## Ceiling lamps in the model · 1.0.0-rc.2
 
-Extended models can contain ceiling lamps that were only decoration, such as the ones above the dining table and the kitchen island. Under **Edit room → Devices**, an administrator can now link them to a light or switch (since 1.0.0-rc.3 as **Hanging lamp in the model**). A linked lamp glows with its light and gets a device bubble. While editing, these lamps are also visible from above.
+Extended models can contain ceiling lamps that were only decoration, such as the ones above the dining table and the kitchen island. Under **Edit room → Devices**, an administrator can now link them to a light or switch (as **Hanging lamp in the model**). A linked lamp glows with its light and gets a device bubble. While editing, these lamps are also visible from above.
 
 For a room without such a lamp, place a ceiling lamp under **Edit room → Furnishings** and link it there.
 

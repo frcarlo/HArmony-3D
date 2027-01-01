@@ -1,6 +1,6 @@
-import {language,translate,templateLabels} from './language.js?v=1.0.0-rc.3';
-import * as T from './three.js?v=1.0.0-rc.3';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0-rc.3';
+import {language,translate,templateLabels} from './language.js?v=1.0.0';
+import * as T from './three.js?v=1.0.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0';
 
 // Ceiling lamps drawn by extended model packages: floor, height and depth per shade.
 const CEILING_LAMPS=[[[1072,164,155],[1094,164,155],[1116,164,155],[1138,164,155]],[[1045,158,316],[1105,158,316],[1165,158,316]]];

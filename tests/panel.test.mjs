@@ -696,6 +696,24 @@ test('public demo with simulated Home Assistant states', async t => {
     assert.deepEqual(pair[1],[200,200],'a bubble that fits at its device keeps that place');
     assert.ok(Math.hypot(pair[0][0]-150,pair[0][1]-200)<60,JSON.stringify(pair));
   });
+  await t.test('glass pauses its blur while the camera moves in power-saving mode',async()=>{
+    const states=await page.evaluate(()=>{
+      const blur=()=>getComputedStyle(h.$('header')).backdropFilter,saver=h.saver,out=[];
+      h.classList.add('glass');h.saver=true;
+      out.push(blur());h.drawMovingCamera(performance.now(),true);
+      out.push(blur());h.finishMotion();out.push(blur());
+      h.classList.remove('glass');h.saver=saver;return out
+    });
+    assert.match(states[0],/blur/);assert.equal(states[1],'none');assert.equal(states[2],states[0])
+  });
+  await t.test('lamps without effect are skipped in the shader',async()=>{
+    const result=await page.evaluate(()=>{
+      h.redraw();const gl=h.renderer.getContext();
+      const sources=h.renderer.info.programs.map(p=>gl.getShaderSource(p.fragmentShader)).filter(s=>s.includes('pointLights[ 0 ]'));
+      return [sources.length>0,sources.every(s=>s.includes('if ( lampReaches )')),gl.getError()]
+    });
+    assert.deepEqual(result,[true,true,0])
+  });
   await t.test('a wobbling finger still taps and a longer drag turns without a jump',async()=>{
     const result=await page.evaluate(async()=>{
       const f=h.$('figure'),old=h.pick,capture=f.setPointerCapture;let picks=0;

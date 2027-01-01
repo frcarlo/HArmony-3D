@@ -1,6 +1,6 @@
-import {language,translate,templateLabels} from './language.js?v=1.0.0';
-import * as T from './three.js?v=1.0.0';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0';
+import {language,translate,templateLabels} from './language.js?v=1.0.1';
+import * as T from './three.js?v=1.0.1';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.1';
 
 // Ceiling lamps drawn by extended model packages: floor, height and depth per shade.
 const CEILING_LAMPS=[[[1072,164,155],[1094,164,155],[1116,164,155],[1138,164,155]],[[1045,158,316],[1105,158,316],[1165,158,316]]];
@@ -154,6 +154,20 @@ const digits=(h,v,n)=>v.toLocaleString(language(h),{maximumFractionDigits:n});
 const showPower=(h,w)=>w>=1000?digits(h,w/1000,1)+'\u00a0kW':digits(h,w,w<10?1:0)+'\u00a0W';
 const showEnergy=(h,k)=>digits(h,k,k<10?1:0)+'\u00a0kWh';
 const BOLT='<path d="M13 2 5 13.500h5.500L9.500 22 19 10h-6z"/>';
+// Three.js shades every pixel with every point light, including lamps that are off, out of reach or behind
+// the surface. Those add nothing, so skip them before the costly part. The image stays the same.
+{
+  const chunk=T.ShaderChunk,source=chunk.lights_fragment_begin;
+  const start=source.indexOf('getPointLightInfo('),call=source.indexOf('RE_Direct(',start),end=source.indexOf(';',call)+1;
+  if(start>0&&call>0)chunk.lights_fragment_begin=source.slice(0,start)+`{
+    vec3 toLamp = pointLight.position - geometryPosition;
+    bool lampReaches = pointLight.color != vec3( 0.0 ) && ( pointLight.distance <= 0.0 || dot( toLamp, toLamp ) < pointLight.distance * pointLight.distance );
+    #ifndef USE_CLEARCOAT
+    lampReaches = lampReaches && dot( toLamp, geometryNormal ) > 0.0;
+    #endif
+    if ( lampReaches ) {
+    `+source.slice(start,end)+'\n}}'+source.slice(end)
+}
 const LAMPS=8; // Placed lamps per floor that light up their surroundings. Further ones only glow.
 const lightColor=a=>Array.isArray(a.rgb_color)?new T.Color().setRGB(...a.rgb_color.map(v=>v/255),T.SRGBColorSpace):new T.Color(0xffd29a);
 function coverPosition(s){
@@ -1421,7 +1435,7 @@ class House extends HTMLElement {
   }
   clearScene(){
     this.treeModel=null;this.fixtures=[];this.markers=[];this.$?.('#markers')?.replaceChildren();this.closeDevice();
-    clearTimeout(this.settle);this.motion=null;this.shadowPending=false;
+    clearTimeout(this.settle);this.motion=null;this.classList.remove('gliding');this.shadowPending=false;
     cancelAnimationFrame(this.viewFrame);this.viewFrame=null;
     this.finishOpenings();
     this.reflection?.target.dispose();this.reflection?.material.dispose();this.reflection=null;
@@ -1677,6 +1691,10 @@ class House extends HTMLElement {
       :host(.glass) main figure button.moving{box-shadow:0 0 0 2px var(--on),inset 0 1px 0 var(--glint),var(--shade)}
       :host(.glass.night) header #bookmark{color:#86e5cd}
       :host(.glass) header :is(#bookmark,#menu){background:transparent}
+      /* Blurring the moving model again for every frame is too slow for weak devices. */
+      :host(.glass.gliding) main :is(header,nav,#cards button,#tools button,#angles button,figure button,.landmark,aside,#sky,#scale,#favorites,#presence,#gardenLights){-webkit-backdrop-filter:none;backdrop-filter:none}
+      :host(.glass.gliding){--pane:rgba(251,254,255,.88)}
+      :host(.glass.gliding.night){--pane:rgba(20,31,45,.88)}
       @container (min-width:760px) and (min-height:500px){
         :host(.glass) main header{padding:10px 18px 12px;border-radius:18px;margin:-10px 0 0 -14px}
         :host(.glass) main.kiosk header{margin:-10px 0 0 -12px}
@@ -2673,6 +2691,7 @@ class House extends HTMLElement {
     if(now-m.last>45)m.slow++;
     else m.slow=0;
     if(m.slow>=4&&!this.saver)m.limit=700000;
+    if(this.saver||m.slow>=4)this.classList.add('gliding');
     m.last=now;
     clearTimeout(this.settle);
     this.redraw();
@@ -2684,7 +2703,7 @@ class House extends HTMLElement {
   }
   finishMotion(){
     clearTimeout(this.settle);
-    this.motion=null;
+    this.motion=null;this.classList.remove('gliding');
     this.redraw()
   }
   // Coalesce camera input and sensor updates, keeping editor picking synchronous.

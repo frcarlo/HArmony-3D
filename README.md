@@ -66,6 +66,12 @@ HArmony 3D is available under the [MIT License](LICENSE). Three.js is bundled un
 
 The sections below describe each feature in the version that introduced it. Later versions may have changed details.
 
+## Faster camera movement · 1.0.1
+
+Turning the model takes less graphics work, above all in rooms with many lamps. Lamps that are off or too far away to light a surface are now skipped. The picture stays the same.
+
+With **Glasoptik**, panels pause their blur and become less transparent while the camera moves in power-saving mode, or when the device is slow. The blur returns when the camera stops.
+
 ## First stable release · 1.0.0
 
 The first stable version. It has the same features as 1.0.0-rc.3, and combines the changes of the three release candidates described below.

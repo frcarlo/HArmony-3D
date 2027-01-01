@@ -609,13 +609,66 @@ test('public demo with simulated Home Assistant states', async t => {
     });
     const base=result.out[0][2];
     assert.deepEqual(result.out,[
-      [false,false,base,[]],
+      [false,true,base,[]],
       [true,true,base+1,['switch.ceiling:light']],
       [false,true,base,['switch.ceiling:light']],
       [false,false,base,['switch.ceiling:light']],
       [true,true,base+1,['switch.ceiling:light']],
     ]);
     assert.ok(result.choices);
+  });
+  await t.test('editor explains when several lamps share one light',async()=>{
+    const result=await page.evaluate(()=>{
+      const ed=h.editor,[a,b]=h.rooms,draft=h.draft,old=[a.ceilingLight,b.ceilingLight],index=ed.index,add=ed.refresh,lights=ed.lights;
+      const lamp={type:'pendant',floor:h.plan[0].key,entity:'light.studio'},other={...lamp},strip={...lamp,type:'strip'};
+      const text=(id,self)=>{const box=document.createElement('div');ed.sharedHint(box,id,self);return box.textContent};
+      h.draft={rooms:{},items:[lamp]};
+      const out=[text('light.studio',lamp),text(undefined,lamp)];
+      a.ceilingLight='light.studio';
+      out.push(text('light.studio',lamp),text('light.studio',a));
+      a.ceilingLight=undefined;h.draft.items=[strip,{...strip}];out.push(text('light.studio',strip));
+      h.draft.items=[lamp,other];out.push(text('light.studio',lamp));
+      // A new lamp skips lights that a ceiling lamp in the model already uses.
+      a.ceilingLight='light.studio';h.draft.items=[];ed.index=0;ed.lights=()=>['light.studio','light.free'];ed.refresh=()=>{};
+      ed.add('pendant');out.push(h.draft.items[0].entity);
+      ed.lights=lights;ed.refresh=add;ed.index=index;ed.selected=null;h.draft=draft;[a.ceilingLight,b.ceilingLight]=old;h.furnish();
+      return out
+    });
+    const [alone,none,placed,model,strips,twins,added]=result;
+    assert.deepEqual([alone,none,strips],['','','']);
+    assert.match(placed,/Studio/);assert.match(model,/Ceiling light/);assert.notEqual(twins,'');
+    assert.equal(added,'light.free');
+  });
+  await t.test('editing shows a symbol for every object that can be linked',async()=>{
+    const ids=await page.evaluate(async()=>{
+      const old={h:h.h,edits:h.edits,index:h.index,area:h.rooms[0].area};window.linkOld=old;
+      const base={floor:h.plan[0].key,turn:0},r=h.rooms[0];
+      h.edits={revision:1,rooms:{[r.key]:{area:'studio'}},items:[
+        {...base,type:'pendant',x:120,z:120,w:45,d:45},{...base,type:'window',x:200,z:8,w:100,d:8},{...base,type:'washer',x:300,z:300,w:60,d:60}]};
+      const e=(id,area_id)=>[id,{entity_id:id,area_id}],s=(id,state,attributes={})=>[id,{entity_id:id,state,attributes:{friendly_name:id,...attributes}}];
+      h.h={...old.h,user:{is_admin:true},callWS:undefined,areas:{studio:{area_id:'studio',name:'Studio'},attic:{area_id:'attic',name:'Attic'}},
+        entities:Object.fromEntries([e('light.near','studio'),e('light.far','attic'),e('cover.near','studio')]),
+        states:Object.fromEntries([s('light.near','on'),s('light.far','off'),s('cover.near','open',{device_class:'shutter'})])};
+      h.applyEdits();h.select(0);h.editor.tab='devices';h.loadEdits=async()=>{};await h.editor.open();delete h.loadEdits;h.redraw();
+      return h.markers.map(m=>m.button.className+' '+m.kind)
+    });
+    assert.deepEqual(ids,['light','open','blind','appliance'].map(k=>'devicePin unlinked '+k));
+    assert.ok(await page.locator('#markers').isVisible());
+    await page.evaluate(()=>h.markers[0].button.click());
+    assert.deepEqual(await page.locator('.choices button small').allTextContents(),['Studio · light.near']);
+    await page.locator('.choices button').click();
+    assert.equal(await page.evaluate(()=>h.draft.items[0].entity),'light.near');
+    assert.equal(await page.evaluate(()=>h.markers[0].button.className),'devicePin on');
+    await page.locator('[data-focus="linkBack"]').click();
+    await page.locator('[data-focus="link-2"]').click();
+    await page.locator('.choices button').click();
+    assert.equal(await page.evaluate(()=>h.draft.items[1].cover),'cover.near');
+    await page.evaluate(()=>{h.editor.travel(-1)});
+    assert.equal(await page.evaluate(()=>h.editor.linking),null);
+    assert.equal(await page.evaluate(()=>h.draft.items[1].cover),undefined);
+    await page.locator('[data-focus="tab-furniture"]').click();await page.evaluate(()=>h.redraw());
+    assert.equal(await page.locator('#markers').isVisible(),false);
+    await page.evaluate(()=>{h.editor.close();h.h=linkOld.h;h.edits=linkOld.edits;h.applyEdits();h.select(linkOld.index);h.setCard(false);h.reset();h.activity(true)});
   });
   await t.test('bubbles avoid labels without drifting away from their device',async()=>{
     const result=await page.evaluate(()=>{

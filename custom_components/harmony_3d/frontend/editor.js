@@ -540,7 +540,7 @@ export class Editor{
     if(!h.edits||h.draft||h.site||h.floor!==floor||h.index!==index)return;
     if(h.eye)h.leave();
     if(this.clipboard?.user!==h.h?.user?.id)this.clipboard=null;
-    this.touch=null;this.overlap=null;
+    this.touch=null;this.overlap=null;this.linking=null;
     this.furnitureQuery='';this.furnitureScope='all';
     this.wall='';this.index=index;this.originals=new Map();this.selected=null;this.message='';this.query='';this.armed=false;
     const {rooms,items}=h.edits;h.draft=structuredClone({rooms,items});this.before=JSON.stringify(h.draft);
@@ -795,7 +795,7 @@ export class Editor{
     if(this.preview?.roomView==null||target.tab!=='room')this.endPreview();
     const oldFrame=this.room.entryFrame;
     this.cursor+=step;this.armed=false;this.message='';this.query='';
-    this.overlap=null;this.picking=null;h.draft=JSON.parse(target.data);this.originals.clear();
+    this.overlap=null;this.picking=null;this.linking=null;h.draft=JSON.parse(target.data);this.originals.clear();
     this.tab=target.tab;this.wall=target.wall;this.selected=h.draft.items[target.index]??null;
     if(!this.selected&&target.origin){
       this.selected=this.untouched().find(i=>i.from[0]===target.origin[0]&&i.from[1]===target.origin[1])??null
@@ -810,7 +810,7 @@ export class Editor{
     this.filterFurniture=null;
     this.body=el('div');this.foot=el('div',{className:'finish'});
     const tabs=el('div',{className:'tabs',role:'tablist'},...[['devices',this.t('Geräte')],['furniture',this.t('Einrichtung')],['room',this.t('Raum')]].map(([id,name])=>{
-      const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.picking=null;this.tab=id;this.selected=null;this.mark();this.render()}});
+      const b=el('button',{textContent:name,onclick:()=>{this.endPreview();this.picking=null;this.linking=null;this.tab=id;this.selected=null;this.mark();this.render();this.house.draw()}});
       b.dataset.focus='tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-selected',this.tab===id);b.tabIndex=this.tab===id?0:-1;return b
     }));
     const action=(title,icon,step)=>{
@@ -819,7 +819,7 @@ export class Editor{
     };
     this.undo=action(this.t('Rückgängig'),'↶',-1);this.redo=action(this.t('Wiederholen'),'↷',1);
     this.root.replaceChildren(el('div',{className:'history'},this.undo,this.redo),el('small',{textContent:this.t('Raum bearbeiten')}),el('h2',{textContent:this.room.label}),tabs,this.body,this.foot);
-    if(this.tab==='devices')this.devices();
+    if(this.tab==='devices')this.linking?this.linkPanel():this.devices();
     else if(this.tab==='room')this.roomStyle();
     else this.furniture();
     this.footer();this.house.$('aside').scrollTop=top;
@@ -1081,12 +1081,13 @@ export class Editor{
     select.value=r.area||'';select.dataset.focus='area';
     const extra=r.extra||[],fixed=new Set(r.live?(h.plan[0].living||[]).map(([id])=>id):[]);
     this.body.append(el('label',{className:'field'},this.t('Bereich in Home Assistant'),select));
-    if(h.treeModel?.room===this.index||r.treeLight){
-      this.entityField(this.body,{treeLight:r.treeLight},'treeLight',this.t('Tannenbaum · Steckdose oder Licht'))
-    }
-    if(h.fixtures?.some(f=>f.room===this.index)||r.ceilingLight){
-      this.entityField(this.body,{ceilingLight:r.ceilingLight},'ceilingLight',this.t('Deckenlampe im Modell · Licht oder Schalter'))
-    }
+    const targets=this.linkTargets();
+    if(targets.length)this.body.append(el('h3',{textContent:this.t('Im Modell verknüpfen')}),
+      el('p',{textContent:this.t('Tippe im Modell auf ein Symbol oder wähle hier ein Objekt.')}),...targets.map((target,i)=>{
+        const id=this.linkOf(target),b=el('button',{className:'item'+(id?'':' unlinked'),onclick:()=>this.link(target)},
+          el('span',{},target.title,el('small',{textContent:id?this.name(id):this.t('Noch nicht verknüpft')})),el('b',{textContent:id?'✓':'+',ariaHidden:'true'}));
+        b.dataset.focus='link-'+i;return b
+      }));
     if(h.roofs?.some(roof=>roof.room===r)){
       const sensor=el('select',{onchange:()=>this.assign('skylight',sensor.value)},new Option(this.t('Automatisch erkennen'),'auto'),new Option(this.t('Kein Kontakt'),''));
       for(const [id,s] of Object.entries(h.h.states)){
@@ -1262,9 +1263,76 @@ export class Editor{
     const h=this.house,fixed=new Set((h.plan[0].living||[]).map(([id])=>id));
     return h.entitiesOf(this.room).filter(s=>s.entity_id.startsWith('light.')&&!fixed.has(s.entity_id)).map(s=>s.entity_id)
   }
+  // Everything in this room that can follow a device. The model shows a symbol for each.
+  linkTargets(){
+    const h=this.house,r=this.room,out=[],seen=new Set(),at=(x,y,z)=>new this.T.Vector3(x,y,z);
+    if(h.treeModel?.room===this.index)out.push({key:'treeLight',kind:'tree',title:this.t('Tannenbaum'),pos:h.treeModel.pos.clone()});
+    for(const f of h.fixtures||[])if(f.room===this.index)out.push({key:'ceilingLight',kind:'light',title:this.t('Hängelampe im Modell'),pos:f.marker.position.clone()});
+    for(const piece of h.furniture?.children||[]){
+      const {item,bulb}=piece.userData,type=item&&CATALOG[item.type];
+      if(!type||seen.has(item)||!this.containsPoint(this.part.pts,piece.position.x,piece.position.z))continue;
+      const {x,y,z}=piece.position,title=this.label(item),add=(key,kind,height,note,items=[item])=>out.push({key,kind,item,items,title:title+(note?' · '+note:''),pos:at(x,y+height,z)});
+      if(type.lamp){
+        // Connected strips form one lamp.
+        const run=item.type==='strip'?this.stripRun(item):[item];run.forEach(i=>seen.add(i));
+        add('entity','light',item.height??bulb?.position.y??type.lamp,'',run)
+      }
+      if(type.opening&&item.type!=='blind')add('contact','open',95,item.type==='door'?this.t('Türkontakt'):this.t('Fensterkontakt'));
+      if(type.opening&&item.type!=='door')add('cover','blind',95,this.t('Rollladen'));
+      if(APPLIANCES.has(item.type))add('status','appliance',new this.T.Box3().setFromObject(piece).max.y-y,'')
+    }
+    return out
+  }
+  linkOf({key,items}){
+    if(!items)return this.room[key];
+    return items.every(i=>i[key]===items[0][key])?items[0][key]:undefined
+  }
+  link(target){
+    this.linking=target;this.message='';this.render();
+    this.house.$('aside').scrollTop=0;
+    this.root.querySelector('[data-focus="linkBack"]')?.focus({preventScroll:true})
+  }
+  setLink(id){
+    const {key,items}=this.linking;
+    if(!items){this.assign(key,id||undefined);return}
+    for(const item of items){
+      if(id)item[key]=id;else delete item[key];
+      if(key==='status')delete item.remaining
+    }
+    this.refresh()
+  }
+  linkPanel(){
+    const target=this.linking,{key,kind,item,title}=target,id=this.linkOf(target),box=this.body;
+    const back=el('button',{className:'small',textContent:this.t('Zurück'),onclick:()=>{this.linking=null;this.render()}});
+    back.dataset.focus='linkBack';
+    box.append(el('div',{className:'item'},el('strong',{textContent:title}),back));
+    if(id){
+      const unlink=el('button',{className:'small',textContent:this.t('Lösen'),onclick:()=>this.setLink()});
+      unlink.setAttribute('aria-label',title+this.t(' lösen'));
+      box.append(el('h3',{textContent:this.t('Verknüpft mit')}),el('div',{className:'item'},el('span',{},this.name(id),el('small',{textContent:id})),unlink));
+      if(kind==='light')this.sharedHint(box,id,item||this.room);
+      if(key==='status')this.entityField(box,item,'remaining',this.t('Restlaufzeit oder Endzeit (optional)'));
+      return
+    }
+    this.entityField(box,item||{},key,this.t('Gerät wählen oder im ganzen Haus suchen'),id=>this.setLink(id))
+  }
+  // Each light gets one bubble. Say so when several lamps share it, or the missing one looks like a fault.
+  sharedHint(box,id,self){
+    if(!id)return;
+    const h=this.house,names=new Set();
+    for(const r of h.plan.flatMap(f=>f.rooms)){
+      if(r!==self&&r.ceilingLight===id)names.add(this.t('Hängelampe im Modell')+' · '+r.label);
+      if(r.live&&(h.plan[0].living||[]).some(([e])=>e===id))names.add(r.label)
+    }
+    for(const i of this.draft.items){
+      if(i===self||i.gone||i.entity!==id||i.type==='strip'&&self.type==='strip')continue;
+      names.add(i.name||this.t(CATALOG[i.type].name))
+    }
+    if(names.size)box.append(el('p',{className:'shared',textContent:this.t('Dieses Licht ist auch verknüpft mit: ')+[...names].join(', ')+this.t('. Die Geräteblase erscheint nur an einer dieser Lampen.')}))
+  }
   // Search across areas, including sensors that aren't normally in the room card.
   entityField(box,item,key,title,applyToRun){
-    const ha=this.house.h,current=item[key],timer=key==='remaining',ofRoom=key==='treeLight'||key==='ceilingLight';
+    const ha=this.house.h,current=item[key],timer=key==='remaining',ofRoom=key==='treeLight'||key==='ceilingLight',listed=ofRoom||!!this.linking&&key===this.linking.key;
     const set=id=>{
       if(applyToRun){applyToRun(id);return}
       if(ofRoom){this.assign(key,id||undefined);return}
@@ -1278,7 +1346,7 @@ export class Editor{
       box.append(el('h3',{textContent:title}),el('div',{className:'item'},el('span',{},this.name(current),el('small',{textContent:current})),unlink));
       return
     }
-    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div',{className:ofRoom?'choices':''});
+    const input=el('input',{type:'search',placeholder:this.t('Name oder Entitäts-ID')}),results=el('div',{className:listed?'choices':''});
     input.dataset.focus=applyToRun?'runLight':key;
     box.append(el('label',{className:'field'},title,input),results);
     const device=ha.entities?.[item.status]?.device_id;
@@ -1300,18 +1368,19 @@ export class Editor{
         const entry=ha.entities?.[id],area=entry?.area_id||ha.devices?.[entry?.device_id]?.area_id;
         const name=this.name(id),text=(name+' '+id).toLowerCase();
         if(!words.every(w=>text.includes(w)))continue;
+        if(listed&&!words[0]&&entry&&!this.isDevice(entry,ha.states[id]))continue;
         const score=device&&entry?.device_id===device?2:area&&area===this.room.area?1:0;
         if(score||words[0])matches.push({id,name,score,area})
       }
       results.replaceChildren();
       // The room's own devices are listed at once, a search covers the whole house.
-      for(const {id,name,area} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,ofRoom?50:6)){
-        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:(ofRoom&&area?this.areaName(area)+' · ':'')+id}))))
+      for(const {id,name,area} of matches.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,this.t('de-DE'))).slice(0,listed?50:6)){
+        results.append(el('button',{className:'item',onclick:()=>set(id)},el('span',{},name,el('small',{textContent:(listed&&area?this.areaName(area)+' · ':'')+id}))))
       }
-      if(!matches.length&&words[0])results.append(el('small',{textContent:this.t('Keine Treffer')}))
+      if(!matches.length&&(words[0]||listed))results.append(el('small',{textContent:words[0]?this.t('Keine Treffer'):this.t('Im Bereich dieses Raums liegt kein passendes Gerät. Gib einen Namen ein, um im ganzen Haus zu suchen.')}))
     };
     input.onfocus=input.oninput=search;
-    if(ofRoom)search()
+    if(listed)search()
   }
   template(item){
     const {type,w,d,turn}=item,copy={type,w,d,turn};
@@ -1711,6 +1780,7 @@ export class Editor{
         const select=el('select',{onchange:()=>{if(select.value)item.entity=select.value;else delete item.entity;this.refresh()}},new Option(this.t('Ohne Verknüpfung'),''),...ids.map(id=>new Option(this.name(id),id)));
         select.value=item.entity||'';select.dataset.focus='entity';box.append(el('label',{className:'field'},this.t('Leuchtet mit'),select))
       }
+      if(type.lamp)this.sharedHint(box,item.entity,item);
       const remove=el('button',{className:'plain',textContent:this.t('Entfernen'),onclick:()=>this.remove(item)});
       box.append(this.turnControls(item),remove);
       if(item.type==='model'&&this.draft.items.includes(item))box.append(el('button',{className:'plain',textContent:this.t('Wie im Modell'),onclick:()=>{delete item.surfaces;Object.assign(item,h.original(h.fixedOf(item)));this.refresh()}}));
@@ -1765,7 +1835,7 @@ export class Editor{
     const {w,d,lamp}=CATALOG[id],h=this.house,r=this.room,item={floor:h.plan[h.floor].key,type:id,x:Math.round(r.x),z:Math.round(r.y),turn:0,w,d};
     if(id==='strip'||id==='mosaic')item.height=lamp;
     else if(lamp){
-      const used=new Set(this.draft.items.map(i=>i.entity)),free=this.lights().find(e=>!used.has(e));
+      const used=new Set([...this.draft.items.map(i=>i.entity),...h.plan.flatMap(f=>f.rooms.map(r=>r.ceilingLight))]),free=this.lights().find(e=>!used.has(e));
       if(free)item.entity=free
     }
     if(id==='mosaic'&&h.beds(this.index).length){
@@ -1794,7 +1864,7 @@ export class Editor{
     this.endPreview();
     if(item.type==='model'){item.gone=true;this.commit()}else this.draft.items.splice(this.draft.items.indexOf(item),1);
     this.selected=null;this.refresh();this.house.$('figure').focus({preventScroll:true})}
-  choose(item,overlap=null){this.overlap=overlap;this.message='';this.commit();this.selected=item;this.tab='furniture';this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
+  choose(item,overlap=null){this.overlap=overlap;this.message='';this.commit();this.selected=item;this.tab='furniture';this.linking=null;this.mark();this.render();if(item)this.house.$('aside').scrollTop=0}
   refresh(){
     this.commit();this.house.furnish();
     if(this.preview?.item?.type==='strip'){

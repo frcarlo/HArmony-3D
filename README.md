@@ -4,7 +4,7 @@
 
 Your home as a rotatable 3D model in the Home Assistant sidebar. Open a room to see and control its lights, roller shutters, heating and media. The integration runs locally and comes with a fictional two-room example, so you can try it before adding your own plan.
 
-**Release candidate:** 1.0.0-rc.2 is the test version for 1.0.
+**Release candidate:** 1.0.0-rc.3 is the test version for 1.0.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ Use [example.json](custom_components/harmony_3d/example.json) as a template. Eac
 
 Import the file on the HArmony 3D integration page under **Configure**, check the review and confirm. Then reload the panel. The file can be up to 1 MB. Alternatively, save it as `/config/harmony_3d.json` and reload the integration. An imported model takes precedence over this file.
 
-Administrators then link devices and place furniture under **Edit room**. The model is visible to all signed-in users, so do not put credentials in it.
+Administrators then link devices under **Edit room → Devices**: tap a symbol with a plus in the model and choose the device. Lamps, windows, roller shutters and appliances are placed under **Furnishings**. The model is visible to all signed-in users, so do not put credentials in it.
 
 ## Updating and backups
 
@@ -68,9 +68,15 @@ HArmony 3D is available under the [MIT License](LICENSE). Three.js is bundled un
 
 The sections below describe each feature in the version that introduced it. Later versions may have changed details.
 
+## Easier device links · 1.0.0-rc.3
+
+Linking devices is easier. Under **Edit room → Devices**, every lamp, window, roller shutter and appliance in the room shows a symbol in the model, with a plus if nothing is linked yet. Tap it and choose a device from the room, or search the whole house. The same objects are listed in the panel, including the Christmas tree and hanging lamps drawn by the model.
+
+Each light gets one device bubble. If several lamps are linked to the same light, the editor names the others, and the lamp you placed yourself keeps the bubble. New lamps no longer pick a light that is already used by a hanging lamp in the model. Those lamps now always show from above.
+
 ## Ceiling lamps in the model · 1.0.0-rc.2
 
-Extended models can contain ceiling lamps that were only decoration, such as the ones above the dining table and the kitchen island. Under **Edit room → Devices**, an administrator can now link them to a light or switch in the field **Ceiling lamp in the model**. A linked lamp glows with its light and gets a device bubble. While editing, these lamps are also visible from above.
+Extended models can contain ceiling lamps that were only decoration, such as the ones above the dining table and the kitchen island. Under **Edit room → Devices**, an administrator can now link them to a light or switch (since 1.0.0-rc.3 as **Hanging lamp in the model**). A linked lamp glows with its light and gets a device bubble. While editing, these lamps are also visible from above.
 
 For a room without such a lamp, place a ceiling lamp under **Edit room → Furnishings** and link it there.
 

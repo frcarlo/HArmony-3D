@@ -1,6 +1,6 @@
-import {language,translate,templateLabels} from './language.js?v=1.0.0-rc.2';
-import * as T from './three.js?v=1.0.0-rc.2';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0-rc.2';
+import {language,translate,templateLabels} from './language.js?v=1.0.0-rc.3';
+import * as T from './three.js?v=1.0.0-rc.3';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0-rc.3';
 
 // Ceiling lamps drawn by extended model packages: floor, height and depth per shade.
 const CEILING_LAMPS=[[[1072,164,155],[1094,164,155],[1116,164,155],[1138,164,155]],[[1045,158,316],[1105,158,316],[1165,158,316]]];
@@ -1452,6 +1452,7 @@ class House extends HTMLElement {
     .devicePin.on::before{background:#acf1dd;color:#103c34}
     .devicePin.on svg{color:#104c40}
     .devicePin.on::after,.devicePin.unavailable::after{content:'';position:absolute;right:4px;bottom:5px;border-radius:50%;width:9px;height:9px;background:var(--accent);border:2px solid var(--card)}
+    .devicePin.unlinked::after{content:'+';position:absolute;right:1px;bottom:2px;display:grid;place-items:center;border-radius:50%;width:15px;height:15px;background:var(--accent);color:#fff;border:2px solid var(--card);font:700 13px/1 sans-serif}
     .devicePin.unavailable::after{background:var(--soft)}
     .devicePin span{display:none;pointer-events:none;position:absolute;bottom:100%;left:50%;transform:translateX(calc(-50% + var(--tip-x)));width:max-content;max-width:min(228px,80vw);padding:7px 12px;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:var(--shade);overflow-wrap:anywhere;font-size:13px;font-weight:600}
     .devicePin.below span{top:100%;bottom:auto}
@@ -2136,7 +2137,8 @@ class House extends HTMLElement {
     return found
   }
   showFixtures(){
-    for(const {room,shade,lit} of this.fixtures||[])shade.visible=this.inRoom?lit:!!this.draft||!!this.rooms[room].ceilingLight
+    // The model draws the unlit shades itself in the interior view.
+    for(const {shade,lit} of this.fixtures||[])shade.visible=!this.inRoom||lit
   }
   tree(){
     const b=this.$('#tree');b.hidden=!this.model?.festive;
@@ -2476,9 +2478,8 @@ class House extends HTMLElement {
     this.select(tree.room);
     this.editor.tab='devices';
     this.editor.open().then(()=>{
-      const field=this.$('[data-focus="treeLight"]');
-      // Focusing a text field on touch screens would cover the list with the keyboard.
-      if(e.pointerType==='touch')field?.closest('label').scrollIntoView({block:'start'});else field?.focus()
+      const target=this.draft&&this.editor.linkTargets().find(t=>t.key==='treeLight');
+      if(target)this.editor.link(target)
     });
     return true
   }
@@ -3718,7 +3719,8 @@ class House extends HTMLElement {
   rebuildMarkers(){
     this.closeDevice();
     const layer=this.$('#markers');layer.replaceChildren();this.markers=[];
-    if(!this.renderer||this.draft||this.site)return;
+    if(!this.renderer||this.site)return;
+    if(this.draft){this.linkMarkers(layer);return}
     const add=(id,kind,room,piece,item)=>{
       if(!id||room<0)return;
       const pos=kind==='tree'?this.treeModel.pos.clone():piece.position.clone();
@@ -3741,16 +3743,31 @@ class House extends HTMLElement {
       const id=this.plan[0].living[i]?.[0];
       if(id?.startsWith('light.'))add(id,'light',live,lamp)
     });
-    for(const {room,marker} of this.fixtures||[])add(this.rooms[room].ceilingLight,'light',room,marker);
     for(const {entity,bulb,room} of this.placed)add(entity,'light',this.rooms.indexOf(room),bulb.parent,bulb.parent.userData.item);
+    // After the lamps placed by the user, which keep the bubble of a shared light.
+    for(const {room,marker} of this.fixtures||[])add(this.rooms[room].ceilingLight,'light',room,marker);
     for(const {item,room,piece} of this.openings){
       add(item.contact,'open',room,piece,item);add(item.cover,'blind',room,piece,item)
     }
     for(const {item,room,piece} of this.appliances)add(item.status,'appliance',room,piece,item);
     this.refreshMarkers()
   }
+  // While editing devices, every object that can be linked gets a symbol.
+  linkMarkers(layer){
+    const editor=this.editor;
+    if(!editor?.part)return;
+    editor.linkTargets().forEach((target,i)=>{
+      const button=document.createElement('button'),tip=document.createElement('span'),id=editor.linkOf(target);
+      button.type='button';button.className='devicePin '+(id?'on':'unlinked');button.hidden=true;
+      button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[target.kind]+'</svg>';
+      tip.textContent=target.title+' · '+(id?editor.name(id):this.t('Noch nicht verknüpft'));
+      button.setAttribute('aria-label',tip.textContent);button.append(tip);layer.append(button);
+      button.onclick=()=>editor.link(target);
+      this.markers.push({id:'link-'+i,kind:target.kind,room:editor.index,piece:{visible:true},pos:target.pos,button,tip})
+    })
+  }
   refreshMarkers(){
-    if(!this.h||(!this.pins&&!this.device))return;
+    if(this.draft||!this.h||(!this.pins&&!this.device))return;
     for(const m of this.markers||[]){
       const s=this.h.states[m.id],a=s?.attributes||{},pos=coverPosition(s);
       const active=m.kind==='appliance'?applianceState(this.h,m.item):null;
@@ -3771,7 +3788,7 @@ class House extends HTMLElement {
   }
   positionMarkers(cam,w,h,used=[]){
     const layer=this.$('#markers');
-    layer.hidden=!this.pins||this.site||!!this.draft||this.thermalActive||!this.h;
+    layer.hidden=(this.draft?this.editor?.tab!=='devices':!this.pins)||this.site||this.thermalActive||!this.h;
     if(layer.hidden)return;
     const taken=[],seen=new Set(),point=new T.Vector3();
     const place=(m,x,y,spots)=>{

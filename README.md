@@ -2,16 +2,79 @@
 
 # HArmony 3D
 
-A Home Assistant integration with a rotatable 3D floor plan and entity dialogs. The public base version contains two fictional rooms.
+Your home as a rotatable 3D model in the Home Assistant sidebar. Open a room to see and control its lights, roller shutters, heating and media. The integration runs locally and comes with a fictional two-room example, so you can try it before adding your own plan.
+
+**Release candidate:** 1.0.0-rc.1 is the test version for 1.0. Only fixes follow until 1.0.
+
+## Requirements
+
+- Tested with Home Assistant 2026.12.4. Older versions may work but are not tested.
+- A browser or companion app with WebGL 2. Without it, rooms and devices remain available as a list.
 
 ## Installation
-1. Copy custom_components/harmony_3d into custom_components in your configuration directory.
-2. Restart Home Assistant and add HArmony 3D under Settings → Devices & services (Einstellungen → Geräte & Dienste).
-3. To use your own plan, copy example.json to /config/harmony_3d.json. Adjust the rooms and reload the integration.
 
-Each floor needs at least one room. points contains the corner points in centimeters, x and y the position of the label. Enter the Home Assistant area ID under area. The plan is visible to all signed-in users. Do not enter any credentials.
+**Home Assistant 2026.11 or later**
 
-The Git allowlist in .gitignore excludes new files by default. Always check the diff before changing the example or program files. Three.js is bundled locally, see frontend/LICENSE.
+1. Open **Settings → Marketplace** and connect your GitHub account if asked.
+2. Choose **Add from link** and enter `https://github.com/frcarlo/HArmony-3D` as an integration.
+3. Install HArmony 3D and restart Home Assistant.
+4. Add **HArmony 3D** under **Settings → Devices & services**. The panel appears in the sidebar.
+
+On older versions, add the same address in HACS as a custom repository of type integration.
+
+**Without Marketplace or HACS:** copy `custom_components/harmony_3d` into `custom_components` in your configuration directory, then continue with the restart in step 3.
+
+**Release candidates** are marked as pre-releases on GitHub and are not offered by default. Open HArmony 3D in the Marketplace and choose **Include pre-releases** from its menu.
+
+## Your own floor plan
+
+Use [example.json](custom_components/harmony_3d/example.json) as a template. Each floor needs at least one room. `points` holds the corner points in centimeters, `x` and `y` the position of the label, `area` the Home Assistant area ID.
+
+Import the file on the HArmony 3D integration page under **Configure**, check the review and confirm. Then reload the panel. The file can be up to 1 MB. Alternatively, save it as `/config/harmony_3d.json` and reload the integration. An imported model takes precedence over this file.
+
+Administrators then link devices and place furniture under **Edit room**. The model is visible to all signed-in users, so do not put credentials in it.
+
+## Updating and backups
+
+Install the update, restart Home Assistant and reload the panel. In the companion app, close the app completely once. Your model and furnishings are kept.
+
+- **Furnishings:** administrators can download and restore them under **Favorite views** (star).
+- **Model:** keep the original file. **Configure** can also restore the model and furnishings from before the last import.
+- **Home Assistant backups** include both, because they are stored in the Home Assistant configuration.
+
+## Known limitations
+
+- Device control follows Home Assistant's own permissions. Hiding a device in the panel is not a security setting.
+- Open panels show changes made by others after reloading.
+- Favorite views and display settings are saved per browser.
+- Only one previous model is kept for rollback.
+- Lamps assigned only through an area have no known position. Their light is placed by estimate, and they get no bubble until you place a lamp in the room and link it.
+- Where a small screen has no room near a device, its bubble is hidden. Zoom in or open the room to see it.
+- Large models can rotate slowly on older wall tablets. Try the power-saving mode under **Favorite views**.
+
+## Reporting a problem
+
+Open an [issue](https://github.com/frcarlo/HArmony-3D/issues) with the HArmony 3D and Home Assistant versions, device, browser or app, the steps, and the expected and actual result. Leave out floor plans, photos, model files, backups and entity lists from your home.
+
+## Development
+
+See the [test guide](tests/README.md). The allowlist in .gitignore excludes new files by default. Always check the diff before changing the example or program files.
+
+## License
+
+HArmony 3D is available under the [MIT License](LICENSE). Three.js is bundled under [its own license](custom_components/harmony_3d/frontend/LICENSE).
+
+# Version history
+
+The sections below describe each feature in the version that introduced it. Later versions may have changed details.
+
+## Release candidate · 1.0.0-rc.1
+
+The installation guide now covers the Marketplace in Home Assistant 2026.11 and later. The integration's metadata passes Home Assistant's own validation and links to the issue tracker.
+
+Device bubbles now stay within a short distance of their device. Before, a room label could push a bubble far enough that it seemed to belong to something else, or hide it on a phone.
+
+There are no new functions.
 
 ## 0.6.0
 The example integration uses the shared panel with a fictional plan. Only panel.js and three.js are served statically. Personal floor plans belong in the local configuration. The frontend folder is not a place to store private data.
@@ -78,16 +141,6 @@ On touch screens a tap just beside the tree also counts, and small finger moveme
 This is the beta for 1.0. Installation, updates from 0.70.0, permissions, restarts, model import and rollback are tested on a real Home Assistant server. See the [test guide](tests/README.md).
 
 If the floor plan or the saved setup cannot be read, the integration page now names the cause. An invalid harmony_3d.json can be corrected, or replaced by importing a model under **Configure**. If the saved setup comes from a newer version, HArmony 3D asks you to install the latest version and leaves the stored data unchanged.
-
-**Known limitations**
-
-- Administrators can edit and restore furnishings. All signed-in users can see the model. Device control follows Home Assistant's own permissions.
-- Open panels show changes made by others after reloading.
-- Favorite views and display settings are saved per browser.
-- Only one previous model is kept for rollback.
-- Large models can rotate slowly on older wall tablets. Try the power-saving mode under **Favorite views**.
-
-**Reporting a problem:** open an [issue](https://github.com/frcarlo/HArmony-3D/issues) with the HArmony 3D and Home Assistant versions, device, browser or app, the steps, and the expected and actual result. Leave out floor plans, photos, model files, backups and entity lists from your home.
 
 ## Languages, device bubbles and keyboard control · 0.80.0
 

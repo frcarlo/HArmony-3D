@@ -6,10 +6,12 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import config_validation as cv
 
 DOMAIN = "harmony_3d"
 ROOT = Path(__file__).parent
 URL = "/harmony_3d_assets"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([
@@ -81,7 +83,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, webcomponent_name="harmony-house", frontend_url_path="harmony-3d",
         sidebar_title="HArmony 3D", sidebar_icon="mdi:home-floor-0",
-        module_url=f"{URL}/panel.js?v=0.90.2", config=config,
+        module_url=f"{URL}/panel.js?v=1.0.0-rc.1", config=config,
         embed_iframe=False, require_admin=False,
     )
     return True

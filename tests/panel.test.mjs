@@ -589,6 +589,32 @@ test('public demo with simulated Home Assistant states', async t => {
     });
     assert.deepEqual(result,[['light.studio','light',1,[120,140,130]],['light.second','light',1,[240,140,250]]]);
   });
+  await t.test('bubbles avoid labels without drifting away from their device',async()=>{
+    const result=await page.evaluate(()=>{
+      const {markers,pins,h:hass,positionMarkers}=h;h.pins=true;
+      const at=(id,x,y)=>({id,room:0,piece:{visible:true},button:document.createElement('button'),
+        pos:h.camera.position.clone().set(x/200-1,1-y/200,0)});
+      const cam={matrixWorldInverse:h.camera.matrix.clone().identity(),projectionMatrix:h.camera.matrix.clone().identity()};
+      const run=(list,labels)=>{
+        h.markers=list;h.positionMarkers(cam,400,400,labels);
+        return list.map(m=>m.button.hidden?null:m.button.style.transform.match(/-?\d+(?=px)/g).slice(0,2).map(v=>+v+22))
+      };
+      const index=h.index,card=h.card,eye=h.eye,frame=h.frame;h.index=0;h.card=h.eye=h.frame=null;
+      const out=[
+        run([at('a',200,200)],[]),
+        run([at('a',200,200)],[[200,190,30]]),
+        run([at('a',200,200)],[[200,200,200],[200,160,200],[200,240,200]]),
+        run([at('a',150,200),at('b',200,220)],[[130,190,30]]),
+      ];
+      Object.assign(h,{markers,pins,index,card,eye,frame});h.redraw();return out
+    });
+    const [free,label,blocked,pair]=result;
+    assert.deepEqual(free,[[200,180]]);
+    assert.ok(Math.hypot(label[0][0]-200,label[0][1]-200)<60,JSON.stringify(label));
+    assert.deepEqual(blocked,[null]);
+    assert.deepEqual(pair[1],[200,200],'a bubble that fits at its device keeps that place');
+    assert.ok(Math.hypot(pair[0][0]-150,pair[0][1]-200)<60,JSON.stringify(pair));
+  });
   await t.test('a wobbling finger still taps and a longer drag turns without a jump',async()=>{
     const result=await page.evaluate(async()=>{
       const f=h.$('figure'),old=h.pick,capture=f.setPointerCapture;let picks=0;

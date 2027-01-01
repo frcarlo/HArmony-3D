@@ -34,3 +34,4 @@
 !/custom_components/harmony_3d/migration.py
 !/tests/test_migration.py
 !/tests/test_install.py
+!/LICENSE

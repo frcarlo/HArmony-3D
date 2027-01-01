@@ -1,7 +1,8 @@
-import {language,translate,templateLabels} from './language.js?v=0.90.2';
-import * as T from './three.js?v=0.90.2';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=0.90.2';
+import {language,translate,templateLabels} from './language.js?v=1.0.0-rc.1';
+import * as T from './three.js?v=1.0.0-rc.1';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.0-rc.1';
 
+const PIN_SPOTS=[[0,-20],[0,28],[0,44],[0,-44],[-46,0],[46,0],[-40,40],[40,40],[-40,-40],[40,-40]];
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t);
 // Low-precision solar position (about 0.5°), enough for light direction and shadows.
@@ -3723,21 +3724,29 @@ class House extends HTMLElement {
     layer.hidden=!this.pins||this.site||!!this.draft||this.thermalActive||!this.h;
     if(layer.hidden)return;
     const taken=[],seen=new Set(),point=new T.Vector3();
+    const place=(m,x,y,spots)=>{
+      const spot=spots.map(([dx,dy])=>[x+dx,y+dy]).find(([px,py])=>px>=23&&px<=w-23&&py>=25&&py<h-26&&
+        !used.some(([u,v,r])=>Math.abs(u-px)<r+24&&Math.abs(v-py)<44)&&
+        !taken.some(([u,v])=>Math.abs(u-px)<46&&Math.abs(v-py)<46));
+      if(!spot)return;
+      const [px,py]=spot,b=m.button;
+      taken.push(spot);seen.add(m.id);b.hidden=false;
+      b.style.transform='translate3d('+Math.round(px-22)+'px,'+Math.round(py-22)+'px,0)';
+      b.style.setProperty('--tip-x',Math.max(-100,Math.min(100,Math.max(120,Math.min(w-120,px))-px))+'px');
+      b.classList.toggle('below',py<70)
+    };
+    const waiting=[];
     for(const m of this.markers||[]){
-      const b=m.button;
-      if(!m.piece.visible||((this.eye||this.card||this.frame)&&m.room!==this.index)||seen.has(m.id)){b.hidden=true;continue}
+      m.button.hidden=true;
+      if(!m.piece.visible||((this.eye||this.card||this.frame)&&m.room!==this.index)||seen.has(m.id))continue;
       point.copy(m.pos).project(cam);
       const x=(point.x+1)*w/2,y=(1-point.y)*h/2;
-      if(Math.abs(point.z)>1||x<23||x>w-23||y<0||y>h){b.hidden=true;continue}
-      const dy=[-20,28,-68,76].find(d=>y+d>=25&&y+d<h-26&&
-        !used.some(([u,v,r])=>Math.abs(u-x)<r+24&&Math.abs(v-y-d)<44)&&
-        !taken.some(([u,v])=>Math.abs(u-x)<46&&Math.abs(v-y-d)<46));
-      b.hidden=dy==null;if(b.hidden)continue;
-      taken.push([x,y+dy]);seen.add(m.id);
-      b.style.transform='translate3d('+Math.round(x-22)+'px,'+Math.round(y+dy-22)+'px,0)';
-      b.style.setProperty('--tip-x',Math.max(-100,Math.min(100,Math.max(120,Math.min(w-120,x))-x))+'px');
-      b.classList.toggle('below',y+dy<70)
+      if(Math.abs(point.z)>1||x<23||x>w-23||y<0||y>h)continue;
+      place(m,x,y,PIN_SPOTS.slice(0,2));
+      if(m.button.hidden)waiting.push([m,x,y])
     }
+    // Only then move the rest aside, never far enough to seem to belong to something else.
+    for(const [m,x,y] of waiting)if(!seen.has(m.id))place(m,x,y,PIN_SPOTS.slice(2))
   }
   closeDevice(){
     this.device=null;this.$?.('aside')?.classList.remove('deviceOpen')

@@ -54,7 +54,7 @@ Run `python tests/test_migration.py` from the project root in the Home Assistant
 
 `python tests/test_install.py` starts real Home Assistant servers on localhost, each with a temporary configuration that is deleted afterwards. It needs a Python environment with `homeassistant` and the matching `home-assistant-frontend`. The scenarios run in parallel:
 
-- **fresh**: first setup, served files, permissions of administrators and other users, saving, conflict, restart, model import and rollback.
+- **fresh**: first setup, served files, permissions of administrators and other users, saving, conflict, restoring a backup, restart, model import and rollback.
 - **damaged**: an unreadable model, an unknown storage format and invalid local plans. Home Assistant must start, name the cause and leave a way to repair the setup.
 - **update**: an older release with a model and furnishings is replaced by the current files. Extract the old release first and pass its folder:
 
@@ -63,4 +63,4 @@ mkdir -p /tmp/harmony-old && git archive v0.70.0 custom_components | tar -x -C /
 python tests/test_install.py --old /tmp/harmony-old/custom_components/harmony_3d
 ```
 
-Use `--model` and `--edits` to repeat the update with a local model and furnishings.
+Use `--model` and `--edits` to repeat the update with a local model and furnishings. Use `--new` to test an extracted release instead of the working tree.

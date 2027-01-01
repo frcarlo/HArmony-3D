@@ -1,7 +1,7 @@
 {
   "domain": "harmony_3d",
   "name": "HArmony 3D",
-  "version": "0.90.2",
+  "codeowners": [],
   "config_flow": true,
   "dependencies": [
     "frontend",
@@ -10,8 +10,9 @@
     "file_upload",
     "websocket_api"
   ],
-  "codeowners": [],
   "documentation": "https://github.com/frcarlo/HArmony-3D",
   "iot_class": "calculated",
-  "single_config_entry": true
+  "issue_tracker": "https://github.com/frcarlo/HArmony-3D/issues",
+  "single_config_entry": true,
+  "version": "1.0.0-rc.1"
 }

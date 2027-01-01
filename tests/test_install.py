@@ -1,11 +1,13 @@
 """Run the integration in real, throwaway Home Assistant servers on localhost.
 
-python tests/test_install.py [--old PATH] [--model FILE] [--edits FILE]
+python tests/test_install.py [--new PATH] [--old PATH] [--model FILE] [--edits FILE]
 Each scenario has its own configuration directory and port. No existing installation is touched.
 """
 import argparse
 import asyncio
 import json
+import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -57,11 +59,14 @@ class Server:
         return self.dir / ".storage" / f"harmony_3d.{key}"
 
     async def start(self):
+        # Uploads share one folder below the temp directory, cleared on every start.
+        temp = self.dir / "tmp"
+        temp.mkdir(exist_ok=True)
         with (self.dir / "output.log").open("ab") as log:
             self.process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "homeassistant", "--config", str(self.dir),
                 # Python would otherwise import custom_components from the caller's directory.
-                stdout=log, stderr=log, cwd=self.dir)
+                stdout=log, stderr=log, cwd=self.dir, env={**os.environ, "TMPDIR": str(temp)})
         for _ in range(240):
             if self.process.returncode is not None:
                 raise AssertionError((self.dir / "output.log").read_text()[-3000:])
@@ -201,6 +206,9 @@ async def fresh(options):
         for name in ("panel.js", "editor.js", "language.js", "three.js"):
             served = await ha.rest("GET", f"/harmony_3d_assets/{name}?v={VERSION}", None)
             assert served == (ROOT / "frontend" / name).read_text(), name
+            if name == "panel.js":
+                # A stale version here would mix cached and new files after an update.
+                assert set(re.findall(r"\.js\?v=([^']+)'", served)) == {VERSION}
         await ha.rest("GET", "/harmony_3d_assets/example.json", None, status=404)
         assert (await ha.ok("guest", {"type": "harmony_3d/edits/get"}))["revision"] == 0
         for kind in ("save", "preview"):
@@ -212,6 +220,16 @@ async def fresh(options):
         save = {"type": "harmony_3d/edits/save", "revision": 0, **EDITS}
         saved = await ha.ok("admin", save)
         assert (await ha.ws("admin", save))["error"]["code"] == "conflict"
+        await ha.restart()
+        assert await ha.ok("guest", {"type": "harmony_3d/edits/get"}) == saved
+        # A backup is checked first and then saved with the revision from that check.
+        emptied = await ha.ok("admin", {"type": "harmony_3d/edits/save",
+                                        "revision": saved["revision"], "rooms": {}, "items": []})
+        preview = await ha.ok("admin", {"type": "harmony_3d/edits/preview", **content(saved)})
+        assert content(preview) == content(saved) and preview["revision"] == emptied["revision"], preview
+        assert content(await ha.ok("admin", {"type": "harmony_3d/edits/get"})) == {"rooms": {}, "items": []}
+        saved = await ha.ok("admin", {"type": "harmony_3d/edits/save",
+                                      "revision": preview["revision"], **content(preview)})
         await ha.restart()
         assert await ha.ok("guest", {"type": "harmony_3d/edits/get"}) == saved
         other = [{"name": "Demo", "rooms": [PLAN[0]["rooms"][0]]}]
@@ -239,9 +257,14 @@ async def update(options):
         await ha.setup_users()
         await ha.add()
         result = await ha.options({}, upload=model)
+        if result["type"] == "form":
+            # Releases since 0.73.0 ask for confirmation.
+            result = await ha.options({}, {"confirm": True}, upload=model)
         assert result["type"] == "create_entry", result
         await ha.wait_plan(floors)
-        before = await ha.ok("admin", {"type": "harmony_3d/edits/save", "revision": 0, **content(edits)})
+        # A confirmed import already counts as a change.
+        revision = (await ha.ok("admin", {"type": "harmony_3d/edits/get"}))["revision"]
+        before = await ha.ok("admin", {"type": "harmony_3d/edits/save", "revision": revision, **content(edits)})
         await ha.stop()
         ha.install(ROOT)
         await ha.start()
@@ -318,11 +341,15 @@ async def damaged(options):
 
 
 async def main():
+    global ROOT, VERSION
     parser = argparse.ArgumentParser()
+    parser.add_argument("--new", type=Path, default=ROOT, help="harmony_3d folder to test, such as a published release")
     parser.add_argument("--old", type=Path, help="harmony_3d folder of an older release")
     parser.add_argument("--model", type=Path, help="model to install before the update")
     parser.add_argument("--edits", type=Path, help="furnishings to save before the update")
     options = parser.parse_args()
+    ROOT = options.new
+    VERSION = json.loads((ROOT / "manifest.json").read_text())["version"]
     scenarios = [fresh, damaged] + ([update] if options.old else [])
     results = await asyncio.gather(*(run(options) for run in scenarios), return_exceptions=True)
     for run, result in zip(scenarios, results):

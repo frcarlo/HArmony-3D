@@ -1,8 +1,11 @@
-import {language,translate,templateLabels} from './language.js?v=1.0.1';
-import * as T from './three.js?v=1.0.1';
-import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.0.1';
+import {language,translate,templateLabels} from './language.js?v=1.1.0';
+import {Tour} from './tour.js?v=1.1.0';
+import * as T from './three.js?v=1.1.0';
+import {CATALOG,EDITOR_CSS,Editor,makePiece,movePiece,cushion,upholstery,bedding as bedLinen,finish,originalTint,surfaceMaterial} from './editor.js?v=1.1.0';
 
 // Ceiling lamps drawn by extended model packages: floor, height and depth per shade.
+// Home Assistant loads the panel with its version in the address.
+const VERSION=new URL(import.meta.url).searchParams.get('v')||'';
 const CEILING_LAMPS=[[[1072,164,155],[1094,164,155],[1116,164,155],[1138,164,155]],[[1045,158,316],[1105,158,316],[1165,158,316]]];
 const PIN_SPOTS=[[0,-20],[0,28],[0,44],[0,-44],[-46,0],[46,0],[-40,40],[40,40],[-40,-40],[40,-40]];
 const RAD=Math.PI/180,ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
@@ -1426,7 +1429,7 @@ class House extends HTMLElement {
   }
   disconnectedCallback(){
     window.removeEventListener('keydown',this.kioskKey);
-    this.stopTest?.();
+    this.stopTest?.();this.tour?.close();
     clearTimeout(this.refreshTimer);clearTimeout(this.editsTimer);
     this.refreshTimer=this.editsTimer=null;this.refreshRetries=this.editsRetries=this.energyRetries=this.energyNext=0;
     this.recovered=this.refreshRequest=this.editsRequest=this.energyRequest=this.connectionState=this.staleStates=null;
@@ -1677,6 +1680,13 @@ class House extends HTMLElement {
       main.kiosk header,:host(.narrow) main.kiosk header{padding-left:62px}
       main.kiosk #exitKiosk{position:absolute;left:10px;bottom:8px;margin:0}
     }
+    main.touring>:not(article,#tour,#connection){display:none!important}
+    main.touring article{pointer-events:none}main.touring #markers{display:none}
+    #tour[hidden]{display:none}#tour{position:absolute;inset:0;z-index:4;pointer-events:none}
+    #veil{position:absolute;inset:0;display:grid;place-items:center;padding:24px;box-sizing:border-box;text-align:center;background:#101820;color:#fff;font-size:30px;font-weight:600;opacity:0}
+    #tourBar{position:absolute;left:50%;bottom:calc(20px + var(--pad-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px 6px 6px 20px;border-radius:28px;background:var(--card);box-shadow:var(--shade);pointer-events:auto}
+    #tourRoom{min-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+    #tourStop{flex:none;height:44px;padding:0 18px;border-radius:22px;background:var(--accent);color:#fff;font-weight:600}
     #glass,#kiosk{flex:none;width:18px;height:18px;accent-color:var(--accent)}
     @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
       :host(.glass){--pane:rgba(251,254,255,.64);--rim:#ffffffcc;--glint:#ffffff80;--soft:#33484b}
@@ -1709,7 +1719,7 @@ class House extends HTMLElement {
     ${EDITOR_CSS}</style><main><div id="connection" role="status" hidden></div><article><figure></figure><div id="markers" hidden></div></article>
     <header><div><button id="menu" aria-label="Seitenleiste"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><button id="exitKiosk" title="Kioskmodus beenden (Esc)" aria-label="Kioskmodus beenden"><svg viewBox="0 0 24 24"><path d="M9 3v6H3v2h8V3zm6 0v6h6v2h-8V3zM3 13h8v8H9v-6H3zm10 0h8v2h-6v6h-2z"/></svg></button><h1></h1><span id="weather"></span><button id="bookmark" title="Lieblingsansichten" aria-label="Lieblingsansichten" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1z"/></svg></button></div><small><span id="time"></span><span id="status"></span></small></header>
     <div id="scale" hidden aria-label="Temperaturskala"><span></span><i></i><span></span></div><div id="cards"></div><div id="angles" hidden></div>
-    <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="heatmap" aria-label="Temperaturkarte" title="Temperaturkarte" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v9m6-12h2m-2 4h1"/><circle cx="12" cy="18" r="1"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
+    <div id="tools"><button id="info" aria-label="Räume und Geräte" title="Räume und Geräte"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 10.5h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></button><button id="heatmap" aria-label="Temperaturkarte" title="Temperaturkarte" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z"/><path d="M12 9v9m6-12h2m-2 4h1"/><circle cx="12" cy="18" r="1"/></svg></button><button id="tourStart" aria-label="Rundgang starten" title="Rundgang starten"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button id="sun" aria-label="Tageszeit" title="Tageszeit" aria-expanded="false"><svg viewBox="0 0 24 24">${WEATHER.sun}</svg></button><button id="top" aria-label="Draufsicht" title="Draufsicht"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zm2 2v5h5V6zm7 0v5h5V6zm-7 7v5h5v-5zm7 0v5h5v-5z"/></svg></button><button id="reset" aria-label="Zurücksetzen" title="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5V1L6.5 6 12 11V7a5.5 5.5 0 1 1-5.5 5.500h-2A7.500 7.500 0 1 0 12 5"/></svg></button><button id="plus" aria-label="Vergrößern"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button id="minus" aria-label="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
     <div id="sky" hidden><output></output><input type="range" min="0" max="1435" step="5" aria-label="Tageszeit für den Sonnenstand"><div><button id="now" class="active">Jetzt</button><button id="shadows">Schatten</button></div></div>
     <aside><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m6.400 5 5.600 5.600L17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600L5 6.400z"/></svg></button><small id="level"></small><h2></h2><div id="climate"></div><div id="summary"></div><button id="inside" class="plain">Innenansicht</button><select aria-label="Raum"></select><p></p><div id="live"></div><div id="devices"></div><details id="power" hidden><summary></summary></details><button id="edit" class="plain" hidden>Raum bearbeiten</button><button id="tree" class="plain">Weihnachtsdeko</button><section id="deviceDetail" aria-labelledby="deviceName">
     <button id="backRoom">Zurück zum Raum</button>
@@ -1719,6 +1729,7 @@ class House extends HTMLElement {
     <button data-cover="1" hidden>Öffnen</button> <button data-cover="8" hidden>Stopp</button> <button data-cover="2" hidden>Schließen</button>
     <div id="deviceError" role="alert"></div></section></aside>
     <nav aria-label="Etagen"></nav>
+    <div id="tour" hidden><div id="veil"></div><div id="tourBar"><span id="tourRoom" role="status"></span><button id="tourStop">Beenden</button></div></div>
     <dialog id="presence" aria-labelledby="presenceTitle"><button id="presenceClose" aria-label="Schließen" autofocus>×</button><h2 id="presenceTitle">Anwesenheit</h2><div id="presenceList"></div></dialog>
     <dialog id="favorites" aria-labelledby="viewsTitle"><button id="viewsClose" aria-label="Schließen">×</button>
     <h2 id="viewsTitle">Lieblingsansichten</h2><p>Speichere den aktuellen Blickwinkel in diesem Browser.</p>
@@ -1836,6 +1847,7 @@ class House extends HTMLElement {
     $('select').onchange=e=>this.select(+e.target.value);
     $('#bookmark').hidden=!this.renderer;
     $('#bookmark').onclick=()=>this.favorites();
+    $('#tourStart').onclick=()=>this.startTour();
     $('#testDevice').onclick=()=>this.deviceTest();
     $('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
     this.editor=new Editor(this,{T,isDevice,rank,containsPoint,movePiece});
@@ -3113,7 +3125,7 @@ class House extends HTMLElement {
         if(results.length===3){
           const canvas=this.renderer.domElement;
           const mode=this.saver?this.t('Sparmodus'):this.t('Automatik');
-          return stop([width+' × '+height+' · DPR '+devicePixelRatio,
+          return stop([(VERSION?VERSION+' · ':'')+width+' × '+height+' · DPR '+devicePixelRatio,
             mode+this.t(' · zuletzt ')+canvas.width+' × '+canvas.height+this.t(' Pixel'),...results].join('\n'))
         }
         times.length=0
@@ -3240,14 +3252,22 @@ class House extends HTMLElement {
       if(!name||views.some(v=>v!==editing&&v.name===name)){
         message.textContent=this.t('Bitte gib einen neuen Namen ein.');input.select();return
       }
-      const f=this.$('figure'),frame=this.frame;
-      const view=editing&&!replace.checked?{...editing,name}:{name,start:editing?.start,card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
-        camera:this.eye?this.viewIndex:null,eye:this.eye?.toArray(),wallKey:this.eye&&!this.site?this.viewWall:undefined,
-        frame:frame?[frame.min.toArray(),frame.max.toArray()]:null,
-        angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:[this.pan[0]/f.clientWidth,this.pan[1]/f.clientHeight]};
+      const view=editing&&!replace.checked?{...editing,name}:{name,start:editing?.start,...this.currentView()};
       if(persist(editing?views.map(v=>v===editing?view:v):[view,...views]))dialog.close()
     };
     dialog.showModal();input.select()
+  }
+  currentView(){
+    const f=this.$('figure'),frame=this.frame;
+    return {card:!!this.card,floor:this.site?null:this.plan[this.floor].key,room:this.rooms?.[this.index].key,
+      camera:this.eye?this.viewIndex:null,eye:this.eye?.toArray(),wallKey:this.eye&&!this.site?this.viewWall:undefined,
+      frame:frame?[frame.min.toArray(),frame.max.toArray()]:null,
+      angle:this.angle,pitch:this.pitch,zoom:this.zoom,pan:[this.pan[0]/f.clientWidth,this.pan[1]/f.clientHeight]}
+  }
+  startTour(){
+    if(!this.renderer||this.draft||this.tour||!this.ready)return;
+    cancelAnimationFrame(this.flight);this.$('#sky').hidden=true;this.$('#sun').setAttribute('aria-expanded','false');
+    this.tour=new Tour(this,T)
   }
   restoreView(v,initial=false){
     const vector=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);

@@ -108,6 +108,8 @@ const english = {
   "Einrichtung wiederhergestellt.": "Furnishings restored.",
   "Test abgebrochen": "Test cancelled",
   "Gerätetest starten": "Start device test",
+  "Rundgang starten": "Start tour",
+  "Beenden": "End",
   "Abbrechen": "Cancel",
   "Lauf ": "Run ",
   " ms · über 50 ms ": " ms · over 50 ms ",

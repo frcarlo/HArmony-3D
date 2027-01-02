@@ -66,6 +66,14 @@ HArmony 3D is available under the [MIT License](LICENSE). Three.js is bundled un
 
 The sections below describe each feature in the version that introduced it. Later versions may have changed details.
 
+## Tour through the house · 1.1.0
+
+The new play button in the toolbar starts a camera tour. It walks through every room of every floor at eye level, opens the doors on its way and looks around in each room. It fades over between floors and to rooms it cannot walk to. **Beenden** or Escape stops the tour and restores the previous view. The tour only moves the camera and the doors in the picture, it does not operate any devices.
+
+Simple floor plans without an interior get a flight over their rooms. With reduced motion set in the system, the tour shows still pictures of the rooms instead.
+
+The device test now also shows the installed version.
+
 ## Faster camera movement · 1.0.1
 
 Turning the model takes less graphics work, above all in rooms with many lamps. Lamps that are off or too far away to light a surface are now skipped. The picture stays the same.

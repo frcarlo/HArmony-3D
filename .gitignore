@@ -23,6 +23,7 @@
 !/custom_components/harmony_3d/edits.py
 !/custom_components/harmony_3d/frontend/editor.js
 !/custom_components/harmony_3d/frontend/language.js
+!/custom_components/harmony_3d/frontend/tour.js
 !/tests/
 !/tests/package.json
 !/tests/package-lock.json

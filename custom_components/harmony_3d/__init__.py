@@ -16,7 +16,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([
         StaticPathConfig(f"{URL}/{name}", str(ROOT / "frontend" / name), False)
-        for name in ("panel.js", "editor.js", "language.js", "three.js")
+        for name in ("panel.js", "editor.js", "language.js", "three.js", "tour.js")
     ])
     hass.data[DOMAIN] = edits = async_register(hass)
     try:
@@ -83,7 +83,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, webcomponent_name="harmony-house", frontend_url_path="harmony-3d",
         sidebar_title="HArmony 3D", sidebar_icon="mdi:home-floor-0",
-        module_url=f"{URL}/panel.js?v=1.0.1", config=config,
+        module_url=f"{URL}/panel.js?v=1.1.0", config=config,
         embed_iframe=False, require_admin=False,
     )
     return True

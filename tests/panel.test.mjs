@@ -23,7 +23,7 @@ test('public demo with simulated Home Assistant states', async t => {
     if (url.origin === 'http://demo.test') {
       if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body:
         '<style>body{margin:0}</style><script type="module" src="/panel.js"></script>'});
-      if (['/panel.js', '/three.js', '/editor.js', '/language.js'].includes(url.pathname)) {
+      if (['/panel.js', '/three.js', '/editor.js', '/language.js', '/tour.js'].includes(url.pathname)) {
         if (url.pathname !== '/panel.js' && url.searchParams.get('v') !== version) errors.push(url.href);
         return route.fulfill({contentType: 'text/javascript', body:
           await readFile(new URL('frontend' + url.pathname, component))});
@@ -713,6 +713,49 @@ test('public demo with simulated Home Assistant states', async t => {
       return [sources.length>0,sources.every(s=>s.includes('if ( lampReaches )')),gl.getError()]
     });
     assert.deepEqual(result,[true,true,0])
+  });
+  await t.test('tour visits every room and restores the previous view',async()=>{
+    const result=await page.evaluate(()=>{
+      h.build(0);h.redraw();
+      const before=JSON.stringify(h.currentView()),rooms=new Set();
+      h.$('#tourStart').click();
+      const hidden=getComputedStyle(h.$('header')).display,during=h.$('#tour').hidden;
+      let time=1000,steps=0;
+      while(h.tour&&steps++<2000){
+        cancelAnimationFrame(h.tour.frame);h.tour.step(time+=50);
+        if(h.tour){cancelAnimationFrame(h.tour.frame);const name=h.$('#tourRoom').textContent;if(name)rooms.add(name)}
+      }
+      const done=[!h.tour,JSON.stringify(h.currentView())===before,h.$('#tour').hidden];
+      h.startTour();cancelAnimationFrame(h.tour.frame);
+      for(let i=0;i<60;i++){h.tour.step(time+=50);cancelAnimationFrame(h.tour.frame)}
+      window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+      return {hidden,during,rooms:[...rooms],all:h.rooms.map(r=>r.label),done,
+        aborted:[!h.tour,JSON.stringify(h.currentView())===before,getComputedStyle(h.$('header')).display!=='none']}
+    });
+    assert.equal(result.hidden,'none');assert.equal(result.during,false);
+    assert.deepEqual(result.rooms,result.all);
+    assert.deepEqual(result.done,[true,true,true]);assert.deepEqual(result.aborted,[true,true,true])
+  });
+  await t.test('tour walks through the door, around furniture and never through walls',async()=>{
+    const result=await page.evaluate(async version=>{
+      const T=await import('/three.js?v='+version),{planFloor}=await import('/tour.js?v='+version);
+      const scene=new T.Scene(),box=(x,y,z,w,h,d)=>{
+        const mesh=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial());
+        mesh.position.set(x,y,z);mesh.scale.set(w,h,d);scene.add(mesh);return mesh
+      };
+      // Two rooms with a wall at x=400, a closed door at z=300 and a table in the first room.
+      box(400,120,130,10,240,260);box(400,120,370,10,240,60);box(400,225,300,10,30,80);
+      const door=box(400,100,300,4,200,76);box(394,100,328,6,3,12);box(200,40,200,120,75,120);
+      const pts=(a,b)=>[[a,0],[b,0],[b,400],[a,400]];
+      const house={scene,furniture:null,floor:0,plan:[{}],home:new T.Box3(new T.Vector3(0,0,0),new T.Vector3(800,0,400)),
+        parts:[{pts:pts(0,400)},{pts:pts(400,800)}],wallViews:()=>[],rooms:[
+          {label:'A',views:[['a',60,150,60,300,100,200]]},{label:'B',views:[['b',700,150,60,500,100,200]]}]};
+      const {route}=planFloor(T,house),line=route[1].path.line;
+      const cross=line.filter(p=>Math.abs(p[0]-400)<8).map(p=>p[1]);
+      return {rooms:route.map(r=>r.index),doors:route[1].doors.length,parts:route[1].doors[0]?.parts.length,
+        cross:cross.length>0&&cross.every(z=>z>270&&z<330),table:line.some(([x,z])=>x>140&&x<260&&z>140&&z<260),closed:door.visible}
+    },version);
+    assert.deepEqual(result,{rooms:[0,1],doors:1,parts:2,cross:true,table:false,closed:true})
   });
   await t.test('a wobbling finger still taps and a longer drag turns without a jump',async()=>{
     const result=await page.evaluate(async()=>{
